@@ -6,7 +6,6 @@ import { source } from "@/lib/source";
 
 // Everything is made during the build. A page that needs a request would fail it.
 export const dynamic = "error";
-export const dynamicParams = false;
 
 export const generateStaticParams = () => source.generateParams();
 

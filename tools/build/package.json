@@ -6,7 +6,8 @@
   "exports": {
     ".": "./src/index.ts",
     "./bundle": "./src/bundle.ts",
-    "./packed-files": "./src/packed-files.ts"
+    "./packed-files": "./src/packed-files.ts",
+    "./start-next": "./src/start-next.ts"
   },
   "scripts": {
     "typecheck": "tsc -p .",

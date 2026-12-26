@@ -26,6 +26,7 @@
     "react-dom": "catalog:"
   },
   "devDependencies": {
+    "@tidebase-ui/build": "workspace:*",
     "@tailwindcss/postcss": "^4.3.5",
     "@types/mdx": "^2.0.14",
     "@types/node": "catalog:",

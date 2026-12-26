@@ -1,0 +1,146 @@
+import { globSync, readFileSync } from "node:fs";
+import { createRequire } from "node:module";
+import { join } from "node:path";
+import { themeCookieName } from "@tidebase-ui/react";
+import type { AxeResults } from "axe-core";
+import type { Page } from "playwright";
+import { describe, expect, inject, test } from "vitest";
+import { readProps } from "../lib/props";
+import { DESKTOP, open, PHONE, useBrowser } from "./open";
+
+const url = inject("url");
+const axe = readFileSync(createRequire(import.meta.url).resolve("axe-core/axe.min.js"), "utf8");
+const articles = globSync("*.mdx", { cwd: join(import.meta.dirname, "../content/docs") }).map(
+  (name) => `/${name.replace(/\.mdx$/, "").replace(/^index$/, "")}`,
+);
+const checks = ["install", "examples", "unused/server", "unused/client", "csp"].map(
+  (name) => `/checks/${name}`,
+);
+
+useBrowser();
+
+async function findViolations(page: Page) {
+  // Not a script tag, which the policy of /checks/csp would stop.
+  await page.evaluate(axe);
+  const { violations } = await page.evaluate(
+    () =>
+      (window as unknown as { axe: { run(options: object): Promise<AxeResults> } }).axe.run({
+        rules: { "target-size": { enabled: true } },
+      }) as Promise<AxeResults>,
+  );
+  return violations.flatMap(({ id, nodes }) => nodes.map(({ html }) => `${id}: ${html}`));
+}
+
+describe.each(["light", "dark"] as const)("%s", (colorScheme) => {
+  test.each([...articles, ...checks])("%s fits on a phone and axe finds nothing", async (path) => {
+    const { page, problems, close } = await open(url + path, { colorScheme });
+    expect(await page.evaluate(() => document.documentElement.lang)).toBe("ko");
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(PHONE.width);
+    expect(await findViolations(page)).toEqual([]);
+    expect(problems).toEqual([]);
+    await close();
+  });
+});
+
+test.each(articles)("%s on a wide screen: axe finds nothing", async (path) => {
+  const { page, problems, close } = await open(url + path, { viewport: DESKTOP });
+  expect(await findViolations(page)).toEqual([]);
+  expect(problems).toEqual([]);
+  await close();
+});
+
+test("no link in an article or in the menu leads nowhere", async () => {
+  const links = new Set<string>();
+  for (const path of articles) {
+    const { page, close } = await open(url + path, { viewport: DESKTOP });
+    const found = await page.evaluate(() =>
+      [...document.querySelectorAll("a[href]")].map((it) => (it as HTMLAnchorElement).href),
+    );
+    for (const link of found) if (link.startsWith(url)) links.add(link);
+    await close();
+  }
+  expect(links.size).toBeGreaterThan(articles.length);
+  for (const link of links) {
+    const response = await fetch(link);
+    expect(response.status, link).toBe(200);
+    const id = decodeURIComponent(new URL(link).hash.slice(1));
+    if (id) expect(await response.text(), link).toContain(`id="${id}"`);
+  }
+});
+
+test("the tables in the built page are what the code says", async () => {
+  const { page, close } = await open(`${url}/icon-button`);
+  for (const component of ["IconButton", "Icon"]) {
+    const rows = page.locator(`[data-props-of=${component}] > [data-prop]`);
+    const shown = await rows.evaluateAll((elements) =>
+      elements.map((element) => element.textContent),
+    );
+    const props = await readProps(component);
+    expect(shown).toEqual(
+      props.map(
+        ({ name, type, isRequired, description, default: initial }) =>
+          `${name}${isRequired ? "필수" : ""}${type}${initial ? `기본값 ${initial}` : ""}${description.replaceAll("`", "")}`,
+      ),
+    );
+  }
+  await close();
+});
+
+test("the words of Fumadocs are Korean, and the search finds Korean text", async () => {
+  const { page, close } = await open(`${url}/button`, { viewport: DESKTOP });
+  await expect.poll(() => page.getByText("이 글의 목차").count()).toBeGreaterThan(0);
+  const names = await page.evaluate(() =>
+    [...document.querySelectorAll("button")].map(
+      (it) => it.getAttribute("aria-label") ?? it.textContent ?? "",
+    ),
+  );
+  expect(names.filter((name) => !/[가-힣]/.test(name))).toEqual([]);
+
+  await page.getByRole("button", { name: /^검색/ }).first().click();
+  const field = page.getByRole("dialog").getByRole("textbox").or(page.getByRole("combobox"));
+  await expect.poll(() => field.getAttribute("placeholder")).toBe("검색");
+  await field.fill("처리 중");
+  const results = page.getByRole("dialog").locator("button, a, [role=option]");
+  await expect.poll(async () => (await results.allTextContents()).join()).toContain("버튼");
+  await field.fill("없는낱말입니다");
+  await expect.poll(() => page.getByRole("dialog").textContent()).toContain("찾은 글이 없습니다");
+  await close();
+});
+
+test("the whole site follows the theme of tidebase, also after a reload", async () => {
+  const { page, problems, close } = await open(`${url}/theme`, { viewport: DESKTOP });
+  const background = () =>
+    page.evaluate(() => {
+      const probe = document.body.appendChild(document.createElement("div"));
+      probe.style.background = "var(--tide-color-bg-page)";
+      const colors = [probe, document.body].map((it) => getComputedStyle(it).backgroundColor);
+      probe.remove();
+      return colors;
+    });
+  const [light] = await background();
+  const example = page.locator('[data-example="theme/picker"]');
+  await example.getByRole("button", { name: "어둡게" }).click();
+  const [dark, body] = await background();
+  expect(dark).not.toBe(light);
+  expect(body).toBe(dark);
+  await page.reload();
+  expect(await background()).toEqual([dark, dark]);
+  // The switch in the side bar is another copy of the same component.
+  await expect
+    .poll(() =>
+      page
+        .locator('button[aria-pressed="true"]')
+        .evaluateAll((all) => all.map((it) => it.ariaLabel)),
+    )
+    .toEqual(["어둡게", "어둡게"]);
+  const saved = (await page.context().cookies()).map(({ name, value }) => `${name}=${value}`);
+  expect(saved).toEqual([`${themeCookieName}=dark`]);
+  expect(problems).toEqual([]);
+  await close();
+});
+
+test("an address without an article says so in Korean", async () => {
+  const response = await fetch(`${url}/slider`);
+  expect(response.status).toBe(404);
+  expect(await response.text()).toContain("없는 글입니다");
+});
