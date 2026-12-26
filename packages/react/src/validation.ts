@@ -79,9 +79,21 @@ export function watch(control: Control): () => void {
   };
 }
 
-/** Checks a control again if it shows an error. The error can only change or go away. */
+/**
+ * Checks a control again if it shows an error. The error can only change or go away. It
+ * stays when the function of the product throws: that is a bug, but nothing is being sent
+ * now, so it must neither take the page down nor keep other fields from being checked.
+ */
 export function recheck(control: Control): void {
-  if (control.error !== undefined) show(control, findError(control));
+  if (control.error === undefined) return;
+  let error: string | undefined;
+  try {
+    error = findError(control);
+  } catch (bug) {
+    reportError(bug);
+    return;
+  }
+  show(control, error);
 }
 
 function findError(control: Control): string | undefined {

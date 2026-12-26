@@ -1031,7 +1031,7 @@ describe("sending with the cursor in the field, where focus has no way to go", (
   });
 });
 
-test("a `validate` that throws keeps the form from being sent, and the browser hears of it", async () => {
+describe("a `validate` that throws", () => {
   const thrown: unknown[] = [];
   const note = (event: ErrorEvent) => {
     // Vitest would count it as an error of the test.
@@ -1039,13 +1039,19 @@ test("a `validate` that throws keeps the form from being sent, and the browser h
     event.stopImmediatePropagation();
     thrown.push(event.error);
   };
-  window.addEventListener("error", note, true);
-  try {
-    const bug = new Error("A bug of the product.");
-    const validate = (value: string) => {
-      if (value === "bug") throw bug;
-      return undefined;
-    };
+  beforeEach(() => {
+    thrown.length = 0;
+    window.addEventListener("error", note, true);
+  });
+  afterEach(() => window.removeEventListener("error", note, true));
+
+  const bug = new Error("A bug of the product.");
+  const validate = (value: string) => {
+    if (value === "bug") throw bug;
+    return notTaken(value);
+  };
+
+  test("keeps the form from being sent, and the browser hears of it", async () => {
     render(
       form(
         <Field label="Shop">
@@ -1060,9 +1066,65 @@ test("a `validate` that throws keeps the form from being sent, and the browser h
     await box().fill("free");
     await press();
     expect(onSubmit).toHaveBeenCalledTimes(1);
-  } finally {
-    window.removeEventListener("error", note, true);
-  }
+  });
+
+  test.each(["the product", "the field"])(
+    "while an error shows, leaves the page and that error, with the value held by %s",
+    async (holder) => {
+      function Shop() {
+        const [shop, setShop] = useState("taken");
+        const value =
+          holder === "the product"
+            ? { value: shop, onValueChange: setShop }
+            : { defaultValue: "taken" };
+        return form(
+          <Field label="Shop">
+            <TextField validate={validate} {...value} />
+          </Field>,
+        );
+      }
+      render(<Shop />);
+      await press();
+      await expect.poll(shopError).toBe("That one is taken.");
+      await box().fill("bug");
+      await settle();
+      expect(new Set(thrown)).toEqual(new Set([bug]));
+      await expect.element(box()).toHaveValue("bug");
+      expect(errorOf()).toBe("That one is taken.");
+      await press();
+      expect(onSubmit).not.toHaveBeenCalled();
+      await box().fill("free");
+      await expect.poll(shopError).toBe("");
+      await press();
+      expect(onSubmit).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  test("does not keep the other fields from being checked again", async () => {
+    let isBroken = false;
+    render(
+      form(
+        <>
+          <Field label="Shop">
+            <TextField
+              defaultValue="taken"
+              validate={(value) => validate(isBroken ? "bug" : value)}
+            />
+          </Field>
+          <Field label="Memo">
+            <TextField defaultValue="taken" validate={notTaken} />
+          </Field>
+        </>,
+      ),
+    );
+    await press();
+    await expect.poll(() => errorOf("Memo")).toBe("That one is taken.");
+    isBroken = true;
+    await box("Memo").fill("free");
+    await expect.poll(() => errorOf("Memo")).toBe("");
+    expect(errorOf()).toBe("That one is taken.");
+    expect(thrown).toContain(bug);
+  });
 });
 
 test("the error is on the page before focus gets there", async () => {
