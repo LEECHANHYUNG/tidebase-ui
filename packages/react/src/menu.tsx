@@ -23,7 +23,10 @@ export interface MenuTriggerProps extends PartProps<"button"> {
   children: ReactNode;
 }
 
-/** The button that opens the menu. */
+/**
+ * The button that opens the menu. `onClick` runs once per press with a mouse, a
+ * finger, Enter or Space. The arrow keys open the menu without running it.
+ */
 export const MenuTrigger: (props: MenuTriggerProps) => ReactNode = menu.part("trigger", "button");
 
 export interface MenuContentProps extends PartProps<"div"> {
@@ -35,7 +38,10 @@ export const MenuContent: (props: MenuContentProps) => ReactNode = menu.part("co
 
 export interface MenuItemProps extends Omit<PartProps<"div">, "onSelect"> {
   children: ReactNode;
-  /** Runs after the menu has closed and focus is back on the trigger. */
+  /**
+   * Runs after the menu has closed. Focus is back on the trigger, or still in the
+   * text field if the menu was opened by touch while one had focus.
+   */
   onSelect: () => void;
 }
 

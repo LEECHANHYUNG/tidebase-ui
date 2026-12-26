@@ -217,7 +217,8 @@ export function createPopup(options: PopupOptions): Popup {
         event.preventDefault();
         // A key still held down after choosing an item must not reopen the menu.
         if (event.repeat) return;
-        if (isOpen) close("trigger");
+        // A real click, so the caller's own click handlers run as with a mouse.
+        if (press) element.click();
         else open(event.key === "ArrowUp" ? "last" : "first");
       },
       { signal },

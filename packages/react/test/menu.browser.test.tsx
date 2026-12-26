@@ -142,6 +142,68 @@ test.each([10, 36])(
   },
 );
 
+describe("onClick on the trigger", () => {
+  const onClick = vi.fn();
+  const onSelect = vi.fn();
+
+  beforeEach(async () => {
+    onClick.mockClear();
+    onSelect.mockClear();
+    render(
+      <Menu>
+        <MenuTrigger onClick={onClick}>Edit</MenuTrigger>
+        <MenuContent>
+          <MenuItem onSelect={onSelect}>One</MenuItem>
+        </MenuContent>
+      </Menu>,
+    );
+    await expect.element(trigger("Edit")).toBeVisible();
+    (trigger("Edit").element() as HTMLElement).focus();
+  });
+
+  test.each([
+    ["mouse", () => trigger("Edit").click()],
+    [
+      "a finger",
+      () => {
+        const button = trigger("Edit").element() as HTMLElement;
+        for (const type of ["pointerdown", "pointerup"]) {
+          button.dispatchEvent(new PointerEvent(type, { bubbles: true, pointerType: "touch" }));
+        }
+        button.click();
+      },
+    ],
+    ["Enter", () => userEvent.keyboard("{Enter}")],
+    ["Space", () => userEvent.keyboard("[Space]")],
+    ["held Enter", () => userEvent.keyboard("{Enter>5/}")],
+    ["held Space", () => userEvent.keyboard("[Space>5/]")],
+  ])("%s runs it once and opens the menu", async (_name, press) => {
+    await press();
+    await expect.element(menu("Edit")).toBeVisible();
+    expect(onClick).toHaveBeenCalledTimes(1);
+    expect(onSelect).not.toHaveBeenCalled();
+  });
+
+  test.each(["{ArrowDown}", "{ArrowUp}"])("%s opens the menu without it", async (key) => {
+    await userEvent.keyboard(key);
+    await expect.element(menu("Edit")).toBeVisible();
+    expect(onClick).not.toHaveBeenCalled();
+  });
+
+  test.each(["{Enter>5/}", "[Space>5/]"])(
+    "%s held on an item neither runs it nor reopens the menu",
+    async (keys) => {
+      await userEvent.keyboard("{ArrowDown}");
+      await expect.element(item("One")).toHaveFocus();
+      await userEvent.keyboard(keys);
+      expect(onSelect).toHaveBeenCalledTimes(1);
+      expect(onClick).not.toHaveBeenCalled();
+      await expect.element(menu("Edit")).not.toBeInTheDocument();
+      await expect.element(trigger("Edit")).toHaveFocus();
+    },
+  );
+});
+
 test("opening one menu closes the other, and nothing gets mixed up", async () => {
   const onAction = vi.fn<(action: string) => void>();
   render(<TwoMenus onAction={onAction} />);
