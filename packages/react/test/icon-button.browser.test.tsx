@@ -70,6 +70,67 @@ test.each(["bold", "subtle"] as const)(
   },
 );
 
+describe("in a flex or grid box that is larger", () => {
+  const boxes = {
+    row: { display: "flex", height: 76 },
+    column: { display: "flex", flexDirection: "column", height: 200 },
+    grid: { display: "grid", height: 76 },
+  } as const;
+  const kinds = [
+    { kind: "button", render: undefined },
+    { kind: "link", render: <a href="#add" /> },
+  ];
+  const cases = Object.keys(boxes).flatMap((box) =>
+    kinds.map((kind) => ({ box: box as keyof typeof boxes, ...kind })),
+  );
+  /** Where the button is in its box, and how large. */
+  const place = () => {
+    const element = container.querySelector("a, button")!;
+    const box = element.parentElement!.getBoundingClientRect();
+    const { x, y, width, height } = element.getBoundingClientRect();
+    return { x: x - box.x, y: y - box.y, width, height };
+  };
+
+  test.each(cases)("$box: a $kind does not stretch", async ({ box, render: link }) => {
+    render(
+      <div style={{ ...boxes[box], width: 300 }}>
+        <IconButton label="Add" {...(link && { render: link })}>
+          <Plus />
+        </IconButton>
+      </div>,
+    );
+    await expect.poll(() => container.querySelector("svg")).not.toBeNull();
+    expect(place()).toEqual({ x: 0, y: 0, width: 44, height: 44 });
+    // The icon needs more room now, and the button stays round.
+    document.documentElement.style.fontSize = "200%";
+    expect(place()).toEqual({ x: 0, y: 0, width: 62, height: 62 });
+  });
+
+  test.each(cases)("$box: a $kind goes where the box puts it", async ({ box, render: link }) => {
+    const free = {
+      row: { x: 0, y: 76 - 44 },
+      column: { x: 300 - 44, y: 0 },
+      grid: { x: 300 - 44, y: 76 - 44 },
+    }[box];
+    for (const [align, share] of [
+      ["start", 0] as const,
+      ["center", 0.5] as const,
+      ["end", 1] as const,
+    ]) {
+      const items = { alignItems: align, justifyItems: align };
+      render(
+        <div key={align} data-align={align} style={{ ...boxes[box], ...items, width: 300 }}>
+          <IconButton label="Add" {...(link && { render: link })}>
+            <Plus />
+          </IconButton>
+        </div>,
+      );
+      await expect.poll(() => container.querySelector(`[data-align=${align}] svg`)).not.toBeNull();
+      expect(place()).toEqual({ x: free.x * share, y: free.y * share, width: 44, height: 44 });
+    }
+  });
+});
+
 describe("pressing", () => {
   test.each([
     ["the mouse", () => button().click()],

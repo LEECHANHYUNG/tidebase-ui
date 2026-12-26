@@ -1,10 +1,9 @@
-/* #region order */
-@layer reset, tidebase;
+/* #region styles */
 @import "@tidebase-ui/react/styles.css";
-/* #endregion order */
+/* #endregion styles */
 
 /* #region reset */
-@layer reset {
+@layer tidebase.reset {
   * {
     box-sizing: border-box;
   }

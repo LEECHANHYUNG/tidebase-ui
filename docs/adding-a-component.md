@@ -59,7 +59,7 @@
 | `pnpm test:firefox`, `pnpm test:webkit` | 컴포넌트 테스트를 다른 브라우저로 |
 | `pnpm test:visual` | 기준 사진과 비교. PR 검사에서만 돌고, 내 컴퓨터에서는 아무것도 비교하거나 만들지 않고 실패한다 |
 | `pnpm test:trial` | Next.js의 개발 서버와 배포용 서버에서 시험 앱 확인 |
-| `pnpm test:docs` | 배포용으로 만든 문서 사이트 확인 |
+| `pnpm test:docs` | 배포용으로 만든 문서 사이트와, 안내 글의 코드를 그대로 옮긴 새 Next.js 앱 확인 |
 | `pnpm lint`, `pnpm format` | Biome 검사, 고치기 |
 | `pnpm typecheck` | 타입 검사 |
 | `pnpm build` | 패키지, 시험 앱, 문서 사이트, Storybook 빌드 |
@@ -105,4 +105,5 @@ PR을 열면 GitHub Actions가 위의 명령을 돌린다(`.github/workflows/che
 - **`No public file exports …Props`:** 컴포넌트의 prop 타입을 `<컴포넌트>Props`라는 이름으로 함께 내보낸다.
 - **`every example is in an article`:** 예제 파일이 `examples/index.ts`나 글에 없다.
 - **`examples of … look the same with only styles.css`:** 예제의 모양이 tidebase가 아니라 문서 사이트의 CSS나 물려받은 값에 기대고 있다. 그 값을 컴포넌트의 `.css.ts`에 직접 적는다.
+- **`installing in an app …`, `following the article about the theme`:** 설치 글이나 테마 글에 나온 코드를 저장소 밖의 새 앱에 옮기면 되지 않는다. 문서 사이트에서는 멀쩡할 수 있다. 문서 사이트에는 Tailwind와 이 사이트만의 설정이 있기 때문이다. 코드는 글의 제목과 파일 이름으로 찾으니, 제목을 바꿨다면 `apps/docs/test/guide.test.ts`도 고친다.
 - **검사를 새로 더했다:** `all-checks`의 `needs`에도 적는다. 빠뜨리면 `tools/ci`의 테스트가 실패한다.

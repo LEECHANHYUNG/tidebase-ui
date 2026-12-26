@@ -44,6 +44,11 @@ export function Counter() {
   );
 }
 
+/** Wrong on purpose: the browser draws other text than the server did. */
+export function Mismatch() {
+  return <p>{typeof window === "undefined" ? "서버" : "브라우저"}가 그린 글자</p>;
+}
+
 /** Parts of the page with a theme of their own, each with a menu. */
 export function Regions() {
   return choices.map(({ theme, name }) => (

@@ -254,6 +254,73 @@ export function checkThemes(mode: "dev" | "start") {
     await context.close();
   });
 
+  // React then draws the page again from the code, where `<html>` says `system`.
+  test.each([
+    { saved: "dark", device: "light", seen: "dark" },
+    { saved: "light", device: "dark", seen: "light" },
+    { saved: undefined, device: "dark", seen: "dark" },
+  ] as const)(
+    "a hydration error of the product changes no color: saved $saved, device $device",
+    async ({ saved, device, seen }) => {
+      const { context, page, problems } = await visit({ saved, device });
+      await page.addInitScript(recordFrames);
+      for (const load of [() => page.goto(`${slow.url}/theme/broken`), () => page.reload()]) {
+        problems.length = 0;
+        await load();
+        await hydrated(page);
+        const frames = await framesOf(page);
+        // Or else React had no reason to start over, and nothing was tested.
+        expect(problems.join()).toContain("#418");
+        expect(await page.getByText("브라우저가 그린 글자").count()).toBe(1);
+        expect(frames.filter(({ state }) => state === "loading").length).toBeGreaterThan(3);
+        expect(await looksOf(page, frames)).toEqual([`${seen} ${seen}`]);
+        expect(await current(page)).toBe(saved ?? "system");
+      }
+      await context.close();
+    },
+  );
+
+  describe("in a browser that keeps a page in memory after leaving it", () => {
+    let remembering: Browser;
+    // Playwright turns that off. Its smaller Chromium for tests cannot do it at all, so this
+    // takes the whole one. Starting it can take longer than a test may.
+    beforeAll(async () => {
+      remembering = await chromium.launch({
+        channel: "chromium",
+        ignoreDefaultArgs: ["--disable-back-forward-cache"],
+      });
+    });
+    afterAll(() => remembering?.close());
+
+    test("going back shows the theme that was chosen on the next page", async () => {
+      const page = await remembering.newPage({ colorScheme: "light" });
+      await page.addInitScript(recordFrames);
+      await page.goto(`${server.url}/theme/static`);
+      await hydrated(page);
+      await page.evaluate(() => {
+        addEventListener("pageshow", ({ persisted }) => {
+          if (persisted) window.frames_ = [];
+        });
+      });
+      await page.getByRole("link", { name: "다음 페이지로" }).click();
+      await page.waitForURL("**/theme/static?again");
+      await hydrated(page);
+      await page.getByRole("button", { name: "어둡게", exact: true }).click();
+
+      // `page.goBack()` waits for a page that loads, and this one does not. The answer to
+      // `evaluate` can get lost with the page.
+      await page.evaluate(() => history.back()).catch(() => {});
+      await expect.poll(() => page.url()).toBe(`${server.url}/theme/static`);
+      // The count is still there, so this is the page from before and not a new one.
+      expect(await page.getByLabel("누른 횟수").textContent()).not.toBe("0번");
+      const frames = await framesOf(page);
+      expect(frames.length).toBeGreaterThan(0);
+      expect(await looksOf(page, frames)).toEqual(["dark dark"]);
+      expect(await current(page)).toBe("dark");
+      await page.close();
+    });
+  });
+
   // Safari keeps a cookie from a script for 7 days, so every visit has to start them anew.
   test.each(paths)("%s saves the theme again on every visit", async (path) => {
     const { context, page } = await visit({ saved: "dark", device: "light", expires: 3600 });

@@ -43,7 +43,7 @@ test("a reset in its layer leaves the button alone, and one outside of a layer b
   expect(before.padding).toBe("24px");
   expect(before.background).not.toBe("rgba(0, 0, 0, 0)");
   const reset = "button { padding: 0; background: none; transition: none }";
-  await page.addStyleTag({ content: `@layer reset { ${reset} }` });
+  await page.addStyleTag({ content: `@layer tidebase.reset { ${reset} }` });
   expect(await look()).toEqual(before);
   await page.addStyleTag({ content: reset });
   expect(await look()).toEqual({ background: "rgba(0, 0, 0, 0)", padding: "0px" });
