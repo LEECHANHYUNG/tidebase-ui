@@ -113,6 +113,56 @@ describe.each(both)("%s", (_name, Control) => {
     render(null);
     await vi.waitFor(() => expect(cleanup).toHaveBeenCalled());
   });
+
+  test("a `ref` that stays the same runs once, however often the product draws", async () => {
+    const calls: unknown[] = [];
+    const plain = (tag: unknown) => void calls.push(["plain", tag]);
+    const withCleanup = (tag: unknown) => {
+      calls.push(["with cleanup", tag]);
+      return () => void calls.push(["cleaned up"]);
+    };
+    const object = createRef<HTMLInputElement>();
+    const controls = (step: number) => (
+      <>
+        <Control aria-label="Shop" ref={plain} data-step={step} />
+        <Control aria-label="Second" ref={withCleanup} data-step={step} />
+        <Control aria-label="Third" ref={object} data-step={step} />
+      </>
+    );
+    render(controls(1));
+    // Both run once, and then StrictMode takes them back and runs them again.
+    await vi.waitFor(() => expect(calls).toHaveLength(6));
+    calls.length = 0;
+    for (const step of [2, 3]) {
+      render(controls(step));
+      await expect.element(box()).toHaveAttribute("data-step", String(step));
+      expect(object.current).toBe(box("Third").element());
+    }
+    expect(calls).toEqual([]);
+    render(null);
+    await vi.waitFor(() => expect(object.current).toBeNull());
+    expect(calls).toEqual([["plain", null], ["cleaned up"]]);
+  });
+
+  test("a `ref` that gives focus at the start does not take it back later", async () => {
+    const focus = (tag: HTMLElement | null) => tag?.focus();
+    function Form() {
+      const [memo, setMemo] = useState("");
+      return (
+        <>
+          <Control aria-label="Shop" ref={focus} />
+          <Control aria-label="Memo" value={memo} onValueChange={setMemo} />
+        </>
+      );
+    }
+    render(<Form />);
+    await expect.element(box()).toHaveFocus();
+    await box("Memo").click();
+    await userEvent.keyboard("abc");
+    await expect.element(box("Memo")).toHaveValue("abc");
+    await expect.element(box("Memo")).toHaveFocus();
+    await expect.element(box()).toHaveValue("");
+  });
 });
 
 test("`size` is the one of HTML", async () => {

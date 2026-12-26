@@ -62,7 +62,8 @@ export function useTextControl<Element extends Tag, Given extends Props<Element>
   }: Given & Props<Element>,
 ) {
   const node = useRef<Element>(null);
-  useImperativeHandle(ref, () => node.current as Element);
+  // The list keeps a `ref` that stays the same from running again every time this draws.
+  useImperativeHandle(ref, () => node.current as Element, []);
   const { value } = props as { value?: unknown };
   // biome-ignore lint/correctness/useExhaustiveDependencies: only about the moment React arrives.
   useEffect(() => {
