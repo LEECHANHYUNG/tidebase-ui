@@ -12,11 +12,10 @@ export function checkPackage(cwd: string): TsdownPlugin {
       order: "post",
       handler(_options, bundle) {
         const files = Object.values(bundle);
-        // Type declarations are written in a pass of their own.
-        if (files.some(({ fileName }) => fileName.endsWith(".d.ts"))) return;
-
         const modules: Module[] = files
           .filter((file) => file.type === "chunk")
+          // Type declarations come out of the same build.
+          .filter(({ fileName }) => fileName.endsWith(".js"))
           .map(({ fileName, code, imports, isEntry }) => ({
             fileName,
             imports,

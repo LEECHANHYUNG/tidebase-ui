@@ -18,7 +18,6 @@ const run = () =>
   build({
     ...definePackage({ cwd, entry: { index: "src/index.ts" }, css: "styles.css" }),
     config: false,
-    dts: false,
     logLevel: "silent",
   });
 
@@ -30,6 +29,11 @@ const manifest = (fields: object) =>
 /** A package that is right. Each test below breaks one thing. */
 const good = {
   "package.json": manifest({ sideEffects: ["**/*.css"] }),
+  "tsconfig.json": JSON.stringify({
+    extends: "../../../../tsconfig.base.json",
+    compilerOptions: { strict: false },
+    include: ["src"],
+  }),
   "src/index.ts": `
     export { Counter } from "./counter.tsx";
     export { Title } from "./title.tsx";
@@ -68,7 +72,10 @@ afterAll(() => rmSync(cwd, { recursive: true, force: true }));
 
 test("writes one JavaScript file per source file and one CSS file in the layer", async () => {
   await run();
-  expect(readdirSync(join(cwd, "dist")).sort()).toEqual([
+  const written = readdirSync(join(cwd, "dist")).sort();
+  // Real packages write these too, in the same go. They must not get in the way of the check.
+  expect(written).toContain("counter.d.ts");
+  expect(written.filter((name) => !name.endsWith(".d.ts"))).toEqual([
     "add.js",
     "counter.css.js",
     "counter.js",
@@ -95,7 +102,7 @@ test("puts the CSS of other packages first", async () => {
     css: "styles.css",
     cssBefore: ["other/other.css"],
   });
-  await build({ ...config, config: false, dts: false, logLevel: "silent" });
+  await build({ ...config, config: false, logLevel: "silent" });
   expect(read("styles.css")).toMatch(
     /^@layer tidebase \{ :root [^\n]+\n@layer tidebase \{\n\.counter_root/,
   );
