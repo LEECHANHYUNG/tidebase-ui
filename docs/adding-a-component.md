@@ -4,7 +4,10 @@
 
 ## 순서
 
-1. **토큰.** 시안의 값을 `packages/tokens/src/primitives.ts`에 적고, `semantic.ts`에서 뜻으로 이름 지어 밝은 테마와 어두운 테마에 함께 더한다. 글자와 바탕의 짝이 늘면 `test/tokens.test.ts`의 명암비 검사에도 더한다. `hover` 같은 상태는 `default` 아래가 아니라 옆에 더한다. `text.brand.default`를 `text.brand.default.hover`처럼 늘리면 이미 있는 CSS 이름이 바뀐다.
+1. **토큰.** 먼저 `packages/tokens/src/semantic.ts`에 쓸 토큰이 있는지 본다. 없으면 시안의 값을 `primitives.ts`에 적고, `semantic.ts`에서 뜻으로 이름 지어 밝은 테마와 어두운 테마에 함께 더한다.
+   - **색은 늘 상태로 끝난다.** 상태가 하나뿐이어도 `card: { default: … }`로 적고, 상태를 더할 때는 `default` 옆에 `hover`를 적는다. 그래야 이미 있는 `vars` 경로와 CSS 이름이 바뀌지 않는다. 어기면 타입 오류가 난다. 세기가 `default`이면 그 칸은 뺀다. 기본 글자는 `text.neutral.default`, 옅은 글자는 `text.neutral.subtle.default`다.
+   - **글자, 아이콘, 테두리, 분류 색을 더하면** `test/pairs.ts`에 어느 바탕 위에 놓이는지 적는다. 적지 않으면 테스트가 실패한다. 새 바탕을 더해도 그 위에 놓일 글자와 함께 적는다.
+   - 이름의 목록은 `test/names.txt`에 있다. `packages/tokens`에서 `pnpm exec vitest run -u`로 다시 만들고, 이미 있던 줄이 사라지지 않았는지 본다.
 2. **스타일.** `packages/react/src/<이름>.css.ts`에 `vars`만 써서 적는다. 레이어는 빌드가 씌우므로 적지 않는다. 초점 표시는 `shared.css.ts`의 `focusRing`을 쓴다. 맨 바깥 태그에 `display`를 적으면 제품이 `hidden`으로 숨겨도 그대로 보이니, `"&[hidden]": { display: "none" }`을 함께 적고 숨겨지는지 테스트로 확인한다. `Button`에 클래스를 더해 모양을 바꿀 때는 선택자에 `button.css.ts`의 `root`를 함께 적는다. 적지 않으면 파일 이름이 `button`보다 앞서는 컴포넌트의 스타일이 진다.
 3. **컴포넌트.** `packages/react/src/<이름>.tsx`에 만든다. prop마다 영어로 설명을 단다. 태그를 바꿀 수 있으면 `render.ts`의 `useRender`를, 화면 변화를 소리로 알려야 하면 `announce.ts`를 쓴다. 여닫기나 화살표 키 같은 동작이 있으면 `behaviors/`의 조각을 `create-react-parts.tsx`로 잇는다. 본보기는 `menu.tsx`다.
 4. **내보내기.** 단순한 컴포넌트는 `src/index.ts`, 직접 확인할 컴포넌트는 `src/experimental.ts`에 더한다. 어느 쪽인지는 [결정 목록](./decisions.md)의 '완성도'에 있다.

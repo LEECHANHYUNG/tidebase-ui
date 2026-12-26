@@ -77,7 +77,7 @@ function look(background: typeof bg.brand.bold, color: string) {
 }
 
 const bold = styleVariants({ neutral: bg.neutral, brand: bg.brand, danger: bg.danger }, (it) => [
-  look(it.bold, text.onBold),
+  look(it.bold, text.onBold.default),
   { boxShadow: vars.shadow.low },
 ]);
 
