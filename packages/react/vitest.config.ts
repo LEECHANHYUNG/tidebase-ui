@@ -44,9 +44,19 @@ const holdMouse: BrowserCommand<[selector: string, press: boolean]> = async (
   if (press) await page.mouse.down();
 };
 
-const releaseMouse: BrowserCommand<[]> = async ({ page }) => {
+/**
+ * Lets go and moves the mouse to the place that test/setup.ts keeps free for it. Not off the
+ * page: Firefox sometimes misses that, and keeps showing hover. It also needs a moment to
+ * notice the move, so this waits until the mouse has arrived.
+ */
+const releaseMouse: BrowserCommand<[]> = async ({ page, frame }) => {
   await page.mouse.up();
   await page.mouse.move(0, 0);
+  await (await frame()).waitForFunction(
+    () => document.querySelector("[data-mouse-rest]:hover"),
+    undefined,
+    { timeout: 5000 },
+  );
 };
 
 /** Chromium, unless a script asks for "firefox" or "webkit". */
@@ -78,6 +88,7 @@ export default defineConfig({
         test: {
           name: "browser",
           include: ["test/**/*.browser.test.{ts,tsx}"],
+          setupFiles: ["test/setup.ts"],
           browser: {
             enabled: true,
             headless: true,

@@ -79,7 +79,6 @@ describe("pressing", () => {
       probe.remove();
       return backgroundColor;
     };
-    await commands.releaseMouse();
     const background = () => styleOf(button()).backgroundColor;
     render(<Button data-testid="target">Save</Button>);
     await expect.element(button()).toBeVisible();
