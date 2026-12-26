@@ -1,6 +1,7 @@
+import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
-import { dirname, join, matchesGlob } from "node:path";
+import { join, matchesGlob } from "node:path";
 import type { TsdownPlugin } from "tsdown";
 import { findBoundaryProblems, importedNames, type Module, type Node } from "./client-boundary.ts";
 
@@ -38,17 +39,25 @@ export function checkPackage(cwd: string): TsdownPlugin {
   };
 }
 
-/** Everything React leaves out of the version that server components get. */
+/** Everything React and React DOM leave out of the versions that server components get. */
 function clientOnlyNames(cwd: string): Set<string> {
   const load = createRequire(join(cwd, "package.json"));
-  let folder: string;
-  try {
-    folder = dirname(load.resolve("react/package.json"));
-  } catch {
-    return new Set();
-  }
-  const onServer = load(join(folder, "react.react-server.js"));
-  return new Set(Object.keys(load(folder)).filter((name) => !(name in onServer)));
+  const names = ["react", "react-dom"].flatMap((name) => {
+    try {
+      load.resolve(name);
+    } catch {
+      return [];
+    }
+    // React DOM refuses to load for the server next to the React of the browser.
+    const onServer = execFileSync(
+      "node",
+      ["--conditions=react-server", "-p", `JSON.stringify(Object.keys(require("${name}")))`],
+      { cwd, encoding: "utf8" },
+    );
+    const shared = new Set(JSON.parse(onServer) as string[]);
+    return Object.keys(load(name)).filter((it) => !shared.has(it));
+  });
+  return new Set(names);
 }
 
 /**

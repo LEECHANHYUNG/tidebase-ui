@@ -24,7 +24,12 @@ const run = () =>
 const read = (name: string) => readFileSync(join(cwd, "dist", name), "utf8");
 
 const manifest = (fields: object) =>
-  JSON.stringify({ name: "fixture", type: "module", peerDependencies: { react: "*" }, ...fields });
+  JSON.stringify({
+    name: "fixture",
+    type: "module",
+    peerDependencies: { react: "*", "react-dom": "*" },
+    ...fields,
+  });
 
 /** A package that is right. Each test below breaks one thing. */
 const good = {
@@ -62,6 +67,13 @@ const good = {
   `,
   "src/title.tsx": "export const Title = ({ onRead, text }) => <h1 title={onRead}>{text}</h1>;",
   "src/add.ts": "export const add = (value: number) => value + 1;",
+};
+
+/** A package from someone else. Whether it needs the browser cannot be seen from here. */
+const other = {
+  "package.json": manifest({ sideEffects: ["**/*.css"], dependencies: { other: "*" } }),
+  "node_modules/other/package.json": '{ "name": "other", "type": "module", "main": "index.js" }',
+  "node_modules/other/index.js": "export const Chart = () => null;",
 };
 
 beforeEach(() => {
@@ -130,8 +142,39 @@ test.each<[string, Record<string, string>, RegExp]>([
     /title\.js uses useState/,
   ],
   [
+    '"use client" is missing where a hook of React DOM is used',
+    {
+      "src/title.tsx": `
+        import { useFormStatus } from "react-dom";
+        export const Title = () => <h1>{String(useFormStatus().pending)}</h1>;
+      `,
+    },
+    /title\.js uses useFormStatus/,
+  ],
+  [
+    '"use client" is missing where a portal is used through the whole of React DOM',
+    {
+      "src/title.tsx": `
+        import * as ReactDOM from "react-dom";
+        export const Title = ({ to }) => ReactDOM.createPortal(<h1>Title</h1>, to);
+      `,
+    },
+    /title\.js uses createPortal/,
+  ],
+  [
     '"use client" is on a component without anything client-only',
     { "src/title.tsx": '"use client"; export const Title = () => <h1>Title</h1>;' },
+    /title\.js does not need "use client": nothing in it is client-only/,
+  ],
+  [
+    '"use client" is on a component that only has styles',
+    {
+      "src/title.tsx": `
+        "use client";
+        import * as styles from "./counter.css.ts";
+        export const Title = () => <h1 className={styles.root}>Title</h1>;
+      `,
+    },
     /title\.js does not need "use client": nothing in it is client-only/,
   ],
   [
@@ -142,6 +185,30 @@ test.each<[string, Record<string, string>, RegExp]>([
   [
     '"use client" is on a file that only client files import',
     { "src/use-count.ts": `"use client"; ${good["src/use-count.ts"]}` },
+    /use-count\.js does not need "use client": only client files import it/,
+  ],
+  [
+    '"use client" is on a component that uses React DOM for what also works on the server',
+    {
+      "src/title.tsx": `
+        "use client";
+        import { preload } from "react-dom";
+        export const Title = () => (preload("/a.css", { as: "style" }), <h1>Title</h1>);
+      `,
+    },
+    /title\.js does not need "use client": nothing in it is client-only/,
+  ],
+  [
+    '"use client" is on the public file, and every client file has its own',
+    { "src/index.ts": `"use client"; ${good["src/index.ts"]}` },
+    /index\.js does not need "use client": nothing in it is client-only/,
+  ],
+  [
+    '"use client" is on a file with another package that only client files import',
+    {
+      ...other,
+      "src/use-count.ts": `"use client"; import "other"; ${good["src/use-count.ts"]}`,
+    },
     /use-count\.js does not need "use client": only client files import it/,
   ],
   ["`sideEffects` is missing", { "package.json": manifest({}) }, /needs a `sideEffects` list/],
@@ -176,4 +243,57 @@ test.each<[string, Record<string, string>, RegExp]>([
 ])("the build fails when %s", async (_name, change, message) => {
   write(change);
   await expect(run()).rejects.toThrow(message);
+});
+
+test.each<[string, Record<string, string>]>([
+  [
+    "a hook of React DOM",
+    {
+      "src/title.tsx": `
+        "use client";
+        import { useFormStatus } from "react-dom";
+        export const Title = () => <h1>{String(useFormStatus().pending)}</h1>;
+      `,
+    },
+  ],
+  [
+    "a portal",
+    {
+      "src/title.tsx": `
+        "use client";
+        import { createPortal } from "react-dom";
+        export const Title = ({ to }) => createPortal(<h1>Title</h1>, to);
+      `,
+    },
+  ],
+  [
+    "a component of another package",
+    {
+      ...other,
+      "src/title.tsx": `
+        "use client";
+        import { Chart } from "other";
+        export const Title = () => <Chart />;
+      `,
+    },
+  ],
+  [
+    "a component of another package, through a file without a mark of its own",
+    {
+      ...other,
+      "src/title.tsx": `
+        "use client";
+        import { Wrapped } from "./wrapped.tsx";
+        export const Title = () => <Wrapped />;
+      `,
+      "src/wrapped.tsx": `
+        import { Chart } from "other";
+        export const Wrapped = () => <Chart />;
+      `,
+    },
+  ],
+])('"use client" may stay on a file whose only reason is %s', async (_name, change) => {
+  write(change);
+  await run();
+  expect(read("title.js")).toMatch(/^"use client";/);
 });

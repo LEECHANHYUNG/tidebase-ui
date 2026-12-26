@@ -16,15 +16,23 @@ export interface Node {
 
 const DIRECTIVE = "use client";
 
+/** The packages that clientOnlyNames() in check-package.ts knows. */
+const REACT = /^(react(\/.*)?|react-dom)$/;
+
 /**
  * "use client" belongs on the first file that needs the browser on every path from a
  * public file, and nowhere else. Without it a server component cannot render the file.
  * Where it is not needed, it sends code to the browser for nothing and turns plain
  * functions into ones that the server cannot call.
+ *
+ * Other packages cannot be judged from here, so a file that uses one may have it.
  */
 export function findBoundaryProblems(modules: Module[], clientOnly: Set<string>): string[] {
   const byName = new Map(modules.map((module) => [module.fileName, module]));
   const isClient = (module: Module) => hasDirective(module.program);
+  /** Is it another package? The CSS of every `.css.ts` file is in the list as well. */
+  const isUnjudged = (name: string) =>
+    !byName.has(name) && !REACT.test(name) && !name.endsWith(".css");
 
   /** Walks the imports of a file, but not past the next "use client". */
   function reach(start: Module, seen = new Set<Module>()): Set<Module> {
@@ -60,7 +68,8 @@ export function findBoundaryProblems(modules: Module[], clientOnly: Set<string>)
     const needed = [...reach(module)].some(
       (part) =>
         (part === module || !isClient(part)) &&
-        findClientFeature(part.program, clientOnly) !== undefined,
+        (findClientFeature(part.program, clientOnly) !== undefined ||
+          part.imports.some(isUnjudged)),
     );
     return needed
       ? []
@@ -82,10 +91,10 @@ function hasDirective(program: Node): boolean {
 
 /** Names the first thing in a file that a server component cannot use. */
 function findClientFeature(program: Node, clientOnly: Set<string>): string | undefined {
-  const fromReact = importsOf(program).filter((it) => /^react(\/|$)/.test(sourceOf(it)));
+  const fromReact = importsOf(program).filter((it) => REACT.test(sourceOf(it)));
   if (fromReact.length === 0) return undefined;
 
-  /** Local names of the whole of React, as in `import * as React`. */
+  /** Local names of a whole package, as in `import * as React`. */
   const wholes = new Set<string>();
   for (const statement of fromReact) {
     for (const specifier of statement.specifiers as Node[]) {

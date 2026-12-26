@@ -32,6 +32,7 @@
 
 - **`needs "use client"`:** 훅이나 이벤트를 쓰는 파일인데 표시가 없다. 공개된 파일에서 처음 만나는 파일 맨 위에 적는다.
 - **`does not need "use client"`:** 브라우저 전용 코드가 없거나, 이미 표시된 파일만 불러오는 파일이다. 지운다.
+- **다른 패키지를 감싼 파일:** `react`와 `react-dom` 말고 다른 패키지를 쓰면 표시가 필요한지 빌드가 알지 못한다. 그 패키지가 브라우저에서만 도는지 보고 직접 정한다.
 - **`sideEffects`:** `package.json`의 `sideEffects`에는 CSS만 적는다.
 - **`Use a color token instead of a raw color`:** 색을 직접 적었다. 1번으로 돌아가 토큰을 더한다.
 - **`isn't specified in ... package.json`:** 쓰는 패키지의 `package.json`에 없는 의존성이다. 그 패키지에 적는다. 여러 패키지가 쓰는 버전은 `pnpm-workspace.yaml`의 `catalog`에 있다.
