@@ -21,6 +21,7 @@ import { useMessages } from "./messages.tsx";
 import { Tick } from "./tick.tsx";
 import { type CheckControlProps, useCheckControl } from "./use-check-control.ts";
 import type { ErrorMessages } from "./validation.ts";
+import { watchReset } from "./watch-reset.ts";
 
 /** What a checkbox gets from the group around it. */
 interface Group {
@@ -36,8 +37,10 @@ interface Group {
   errorId: string | undefined;
   /** The checkbox is there now. Returns a way to undo it. */
   add(item: HTMLInputElement): () => void;
-  /** The user has turned one on or off. */
-  changed(): void;
+  /** The values that are on right now. */
+  read(): string[];
+  /** The user has turned one on or off, and these are on now. */
+  changed(value: string[]): void;
 }
 
 const GroupContext = createContext<Group | undefined>(undefined);
@@ -111,8 +114,10 @@ function joinGroup(group: Group, props: CheckboxProps): CheckboxProps {
     "aria-describedby": join(group.errorId, props["aria-describedby"]),
     "aria-invalid": group.isInvalid || props["aria-invalid"],
     onChange(event) {
+      // A product that sends the form in `onChange` can bring the old value back.
+      const value = group.read();
       props.onChange?.(event);
-      group.changed();
+      group.changed(value);
     },
   };
 }
@@ -132,8 +137,8 @@ export interface CheckboxGroupProps
   defaultValue?: readonly string[] | undefined;
   /**
    * Runs when the user turns one on or off, with the values of all that are on now, in the
-   * order in which they were turned on. With `value`, it also hears of a press before React
-   * was there.
+   * order in which they were turned on. Also with those that are not on the page right now,
+   * which a form does not send. With `value`, it also hears of a press before React was there.
    */
   onValueChange?: ((value: string[]) => void) | undefined;
   /** What the form calls every one of them. It sends one entry for each that is on. */
@@ -151,13 +156,14 @@ export interface CheckboxGroupProps
    */
   readOnly?: boolean | undefined;
   /**
-   * A form is only sent while at least one is on. It needs a `Field` around it.
+   * A form is only sent while it has at least one of them to send. It needs a `Field` around it.
    * @default false
    */
   required?: boolean | undefined;
   /**
-   * Checks the values when the form is sent, and on every change while an error shows. Return
-   * what is wrong, or nothing. It needs a `Field` around it. The server has to check as well.
+   * Checks what the form is about to send, in the order of the page, and again on every change
+   * while an error shows. Return what is wrong, or nothing. It needs a `Field` around it. The
+   * server has to check as well.
    */
   validate?: ((value: string[]) => string | undefined) | undefined;
   /**
@@ -198,31 +204,47 @@ export function CheckboxGroup({
   useImperativeHandle(ref, () => node.current as HTMLDivElement, []);
 
   // The tags know what is on, also after a reset or a press before React was there. So this
-  // asks them, and holds nothing that could be old.
+  // asks them, and only has to remember those that are not on the page.
   const [items] = useState(() => new Set<HTMLInputElement>());
+  const isNew = useRef(true);
+  const held = useRef(value !== undefined);
+  const last = useRef<readonly string[]>(value ?? defaultValue);
   const [add] = useState(() => (item: HTMLInputElement) => {
     items.add(item);
-    return () => void items.delete(item);
+    // One that comes back is as it was. When the product holds the values, it says so itself.
+    if (!isNew.current && !held.current) item.checked = last.current.includes(item.value);
+    return () => {
+      items.delete(item);
+      const others = last.current.filter((it) => it !== item.value);
+      if (!item.checked) last.current = others;
+      else if (others.length === last.current.length) last.current = [...others, item.value];
+    };
   });
-  /** Only for the order. */
-  const last = useRef<readonly string[]>(value ?? defaultValue);
+  /** What the product hears of. It may show only some of them, such as those of a search. */
   const read = () => {
     const all = inOrder(items);
     const before = value ?? last.current;
     const isOff = (it: string) => all.some((item) => item.value === it && !item.checked);
     const added = all.filter((it) => it.checked && !before.includes(it.value));
-    // The product may show only some of them, such as those that match a search.
     return [...before.filter((it) => !isOff(it)), ...added.map((it) => it.value)];
   };
-  const tell = () => {
-    const next = read();
+  /** What the form sends, in its order. */
+  const readSent = () =>
+    inOrder(items)
+      .filter((it) => it.checked && !it.matches(":disabled"))
+      .map((it) => it.value);
+  const tell = (next: string[]) => {
     last.current = next;
     onValueChange?.(next);
   };
 
   const [target] = useState(() => ({
     get current(): HTMLElement | null {
-      return inOrder(items).find((it) => !it.matches(":disabled")) ?? node.current;
+      const item = inOrder(items).find((it) => !it.matches(":disabled"));
+      if (item) return item;
+      // Only now, or a press between the checkboxes would move focus to the group.
+      node.current?.setAttribute("tabindex", "-1");
+      return node.current;
     },
   }));
   const link = useFieldControl({
@@ -235,7 +257,7 @@ export function CheckboxGroup({
         ? () => {
             // Nobody can fix it then. The browser skips a field like that too.
             if (items.size > 0 && [...items].every((it) => it.matches(":disabled"))) return;
-            const now = read();
+            const now = readSent();
             if (required && now.length === 0) return errorMessages?.valueMissing || askBrowser();
             return validate?.(now);
           }
@@ -245,12 +267,23 @@ export function CheckboxGroup({
   });
 
   // Runs after the same of every checkbox, so all of them are there.
-  const isNew = useRef(true);
   useLayoutEffect(() => {
     if (!isNew.current) return;
     isNew.current = false;
-    if (value && [...items].some((it) => it.checked !== value.includes(it.value))) tell();
+    if (value && [...items].some((it) => it.checked !== value.includes(it.value))) tell(read());
   });
+  const start = useRef(defaultValue);
+  useLayoutEffect(() => {
+    held.current = value !== undefined;
+    start.current = defaultValue;
+  });
+  useLayoutEffect(
+    () =>
+      watchReset(input.current as HTMLInputElement, () => {
+        if (!held.current) last.current = start.current;
+      }),
+    [],
+  );
 
   // `Field` waits for the `focus` of the tag with the label, to not say an error that is read
   // there anyway. The group itself never has focus, and that of a checkbox does not bubble.
@@ -316,10 +349,11 @@ export function CheckboxGroup({
             isInvalid,
             errorId: field?.isInvalid ? field.errorId : undefined,
             add,
-            changed() {
+            read,
+            changed(next) {
               // The event came from a tag that the `Field` does not know.
               field?.changed();
-              tell();
+              tell(next);
             },
           }}
         >

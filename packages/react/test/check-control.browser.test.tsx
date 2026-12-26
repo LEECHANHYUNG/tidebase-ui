@@ -426,7 +426,7 @@ describe.each(both)("%s", (_name, Control, role) => {
       expect(onChecked.mock.calls).toEqual([[false]]);
       await control().click();
       await expect.poll(() => tag().checked).toBe(!isOn);
-      expect(onChecked).toHaveBeenLastCalledWith(!isOn);
+      expect(onChecked.mock.calls).toEqual([[false], [!isOn]]);
     });
 
     test("React resets the form after its action: the answer of the server and the value stay", async () => {

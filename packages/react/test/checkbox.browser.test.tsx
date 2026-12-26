@@ -364,6 +364,146 @@ describe("a group", () => {
     await expect.element(box("Monday")).toBeChecked();
   });
 
+  describe("a checkbox that goes away while it is on", () => {
+    const errorOf = () => container.querySelector("[id$=-error]")?.textContent ?? "";
+    const missing = { valueMissing: "Pick a day." };
+
+    describe.each(["the product", "the tags"] as const)("held by %s", (by) => {
+      const heard = vi.fn();
+      const validate = vi.fn((_value: string[]): string | undefined => undefined);
+      beforeEach(() => {
+        heard.mockClear();
+        validate.mockClear();
+      });
+      const show = (days: string[], start: string[], props: GroupProps = {}) =>
+        render(
+          form(
+            <Held by={by} start={start} onValueChange={heard} validate={validate} {...props}>
+              <Items days={days} />
+            </Held>,
+          ),
+        );
+
+      test("required: the form waits, because it would send nothing", async () => {
+        const props = { required: true, errorMessages: missing };
+        show(week, ["Monday"], props);
+        await expect.element(box("Monday")).toBeChecked();
+        show(["Tuesday"], ["Monday"], props);
+        await expect.element(box("Monday")).not.toBeInTheDocument();
+        await press("Save");
+        expect(sent()).toEqual([]);
+        expect(onSubmit).not.toHaveBeenCalled();
+        await expect.poll(errorOf).toBe("Pick a day.");
+        await expect.element(box("Tuesday")).toHaveFocus();
+        await box("Tuesday").click();
+        await expect.poll(errorOf).toBe("");
+        await press("Save");
+        expect(onSubmit).toHaveBeenCalledTimes(1);
+      });
+
+      test("required, and all of them are gone: focus goes to the group", async () => {
+        const props = { required: true, errorMessages: missing };
+        show(week, ["Monday"], props);
+        await expect.element(box("Monday")).toBeChecked();
+        show([], ["Monday"], props);
+        await expect.element(box("Monday")).not.toBeInTheDocument();
+        await press("Save");
+        expect(onSubmit).not.toHaveBeenCalled();
+        await expect.poll(errorOf).toBe("Pick a day.");
+        await expect.element(group()).toHaveFocus();
+      });
+
+      test("`validate` gets what is sent", async () => {
+        show(week, ["Monday", "Tuesday"]);
+        await expect.element(box("Monday")).toBeChecked();
+        show(["Tuesday", "Wednesday"], ["Monday", "Tuesday"]);
+        await expect.element(box("Monday")).not.toBeInTheDocument();
+        await press("Save");
+        expect(sent()).toEqual(["Tuesday"]);
+        expect(validate.mock.calls).toEqual([[["Tuesday"]]]);
+      });
+
+      test("the product still hears of it, and it comes back as it was", async () => {
+        show(week, ["Monday", "Tuesday"]);
+        await box("Tuesday").click();
+        await box("Wednesday").click();
+        show(["Tuesday"], ["Monday", "Tuesday"]);
+        await expect.element(box("Monday")).not.toBeInTheDocument();
+        await box("Tuesday").click();
+        expect(heard).toHaveBeenLastCalledWith(["Monday", "Wednesday", "Tuesday"]);
+        await box("Tuesday").click();
+        expect(heard).toHaveBeenLastCalledWith(["Monday", "Wednesday"]);
+        show(week, ["Monday", "Tuesday"]);
+        await expect.element(box("Monday")).toBeChecked();
+        await expect.element(box("Tuesday")).not.toBeChecked();
+        await expect.element(box("Wednesday")).toBeChecked();
+        expect(sent()).toEqual(["Monday", "Wednesday"]);
+      });
+
+      test("a reset in between also counts for it", async () => {
+        show(week, ["Monday"]);
+        await box("Monday").click();
+        await box("Wednesday").click();
+        show(["Tuesday"], ["Monday"]);
+        await expect.element(box("Monday")).not.toBeInTheDocument();
+        await press("Reset");
+        await settle();
+        show(week, ["Monday"]);
+        await expect.element(box("Monday")).toBeVisible();
+        await expect.poll(sent).toEqual(by === "the tags" ? ["Monday"] : ["Wednesday"]);
+      });
+    });
+
+    test("one that arrives together with its value is on", async () => {
+      const days = (all: string[]) => (
+        <Days value={all}>
+          <Items days={all} />
+        </Days>
+      );
+      render(days(["Monday"]));
+      await expect.element(box("Monday")).toBeChecked();
+      render(days(["Monday", "Tuesday"]));
+      await expect.element(box("Tuesday")).toBeChecked();
+      expect(tag("Tuesday").defaultChecked).toBe(true);
+    });
+
+    test("hidden instead of gone, it is still sent", async () => {
+      render(
+        form(
+          <Days defaultValue={["Monday"]} required>
+            <Field label="Monday" hidden>
+              <Checkbox value="Monday" />
+            </Field>
+            <Items days={["Tuesday"]} />
+          </Days>,
+        ),
+      );
+      await expect.element(box("Tuesday")).toBeVisible();
+      await press("Save");
+      expect(onSubmit).toHaveBeenCalledTimes(1);
+      expect(sent()).toEqual(["Monday"]);
+    });
+  });
+
+  test("one that is disabled is not sent either, so it is not enough", async () => {
+    const validate = vi.fn();
+    render(
+      form(
+        <Days required defaultValue={["Monday"]} validate={validate}>
+          <Items days={["Monday"]} disabled />
+          <Items days={["Tuesday"]} />
+        </Days>,
+      ),
+    );
+    await press("Save");
+    expect(onSubmit).not.toHaveBeenCalled();
+    await expect.element(box("Tuesday")).toHaveFocus();
+    await box("Tuesday").click();
+    await press("Save");
+    expect(sent()).toEqual(["Tuesday"]);
+    expect(validate).toHaveBeenLastCalledWith(["Tuesday"]);
+  });
+
   test("focus goes to the first one on the page, not the first one that was drawn", async () => {
     const Late = () => {
       const [isThere, setThere] = useState(false);

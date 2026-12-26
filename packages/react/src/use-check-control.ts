@@ -8,6 +8,7 @@ import {
 } from "react";
 import { useFieldControl } from "./field-control.ts";
 import type { ErrorMessages } from "./validation.ts";
+import { watchReset } from "./watch-reset.ts";
 
 /** What makes no sense for something that is only on or off. */
 type LeftOut = "type" | "role" | "value" | "defaultValue" | "children";
@@ -115,6 +116,16 @@ export function useCheckControl(
     return () => tag.removeEventListener("click", keep);
   }, [readOnly]);
 
+  useLayoutEffect(() => {
+    const tag = node.current as HTMLInputElement;
+    // React compares every press with the value that it saw last, and does not see a reset.
+    // Without this it would miss a press that leads back to that value.
+    return watchReset(tag, () => {
+      const { checked } = tag;
+      tag.checked = checked;
+    });
+  }, []);
+
   const link = useFieldControl({
     component,
     input: node,
@@ -143,8 +154,10 @@ export function useCheckControl(
       onChange || onCheckedChange || readOnly || indeterminate
         ? (event: ChangeEvent<HTMLInputElement, HTMLInputElement>) => {
             const { currentTarget: tag } = event;
+            // A product that sends the form in `onChange` can bring the old value back.
+            const { checked } = tag;
             onChange?.(event);
-            onCheckedChange?.(tag.checked);
+            onCheckedChange?.(checked);
             // The browser ends it with every press. Here it lasts as long as the product says.
             tag.indeterminate = indeterminate;
           }
