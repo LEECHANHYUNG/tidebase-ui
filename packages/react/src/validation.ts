@@ -180,7 +180,9 @@ function onInvalid(event: Event): void {
   const all = controlsOf(input.form);
   if (input === firstInvalid(input.form)) {
     const first = checkAll(all);
-    if (first && !isBefore(input, first.target)) goTo(first);
+    // The browser goes to a field of the product in front of ours by itself. A hidden tag of
+    // ours can be in front of its own target, and then nobody else would go anywhere.
+    if (first && (own || !isBefore(input, first.target))) goTo(first);
   } else if (own && own.error === undefined) {
     // Not part of sending a form: the product called `reportValidity()` on this one tag.
     checkAll([own]);
