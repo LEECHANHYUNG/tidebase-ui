@@ -10,6 +10,7 @@ import {
 } from "@tidebase-ui/react";
 import { Menu, MenuContent, MenuItem, MenuTrigger } from "@tidebase-ui/react/experimental";
 import { Plus } from "lucide-react";
+import { useState } from "react";
 
 export function TwoMenus({ onAction = () => {} }: { onAction?: (action: string) => void }) {
   return (
@@ -163,6 +164,24 @@ export const FieldsFromServer = () => (
   </MessagesProvider>
 );
 
+/** Fields that already have a value, held by the product or by the tag. */
+export function FilledFields({ onValue = () => {} }: { onValue?: (value: string) => void }) {
+  const [shop, setShop] = useState("Corner");
+  return (
+    <>
+      <TextField
+        aria-label="held"
+        value={shop}
+        onValueChange={(value) => {
+          setShop(value);
+          onValue(value);
+        }}
+      />
+      <TextField aria-label="own" defaultValue="Corner" />
+    </>
+  );
+}
+
 /** Built-in words that the product replaced. */
 export const Messages = () => (
   <MessagesProvider messages={koMessages}>
@@ -178,4 +197,5 @@ export const fixtures = {
   icons: <Icons />,
   messages: <Messages />,
   fields: <FieldsFromServer />,
+  filledFields: <FilledFields />,
 };

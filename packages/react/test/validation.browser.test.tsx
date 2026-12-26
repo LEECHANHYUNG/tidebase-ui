@@ -124,6 +124,7 @@ describe.each(both)("%s", (_name, Control) => {
 
 describe("several fields", () => {
   const Plain = ({ name }: { name: string }) => <input aria-label={name} required />;
+  const onFocus = vi.fn();
   const Ours = ({ name, ...props }: { name: string } & ComponentProps<typeof TextField>) => (
     <Field label={name}>
       <TextField required errorMessages={{ valueMissing: `Enter ${name}.` }} {...props} />
@@ -198,7 +199,7 @@ describe("several fields", () => {
         {form(
           <>
             <Plain name="One" />
-            <Ours name="Two" />
+            <Ours name="Two" onFocus={onFocus} />
           </>,
         )}
       </div>,
@@ -207,6 +208,8 @@ describe("several fields", () => {
     await expect.element(box("One")).toHaveFocus();
     await expect.poll(() => errorOf("Two")).toBe("Enter Two.");
     expect(stopped).toEqual([false, true]);
+    // Not even for a moment: screen readers would start to read it.
+    expect(onFocus).not.toHaveBeenCalled();
   });
 
   test("a field outside of the form that names it with `form` belongs to it", async () => {

@@ -1,10 +1,10 @@
 import { Field, koMessages, MessagesProvider, Textarea, TextField } from "@tidebase-ui/react";
 import { Plus } from "lucide-react";
-import { afterEach, describe, expect, test } from "vitest";
+import { afterEach, describe, expect, test, vi } from "vitest";
 import { cdp, commands, page, server, userEvent } from "vitest/browser";
 import "@tidebase-ui/react/styles.css";
 import { expectAccessible } from "./axe.ts";
-import { Fields, FieldsFromServer } from "./fixture.tsx";
+import { Fields, FieldsFromServer, FilledFields } from "./fixture.tsx";
 import { container, hydrate, render, watchProblems } from "./render.tsx";
 
 const box = (name = "Shop") => page.getByRole("textbox", { name, exact: true });
@@ -376,4 +376,24 @@ test("what was typed before React arrives is still there", async () => {
   await expect.element(box("가게")).toHaveValue("모퉁이");
   await expect.element(box("메모")).toHaveValue("커피\n빵");
   expect(problems).toEqual([]);
+});
+
+test("what replaced a value before React arrives is still there, and the product hears of it", async () => {
+  container.innerHTML = await commands.renderOnServer("filledFields");
+  for (const name of ["held", "own"]) await box(name).fill("Harbor");
+  const values: string[] = [];
+  const problems = hydrate(undefined, <FilledFields onValue={(it) => values.push(it)} />);
+  await expect.poll(() => values).toContain("Harbor");
+  for (const name of ["held", "own"]) {
+    await expect.element(box(name)).toHaveValue("Harbor");
+  }
+  expect(problems).toEqual([]);
+});
+
+test("a value that is there from the start is not a change", async () => {
+  const onValueChange = vi.fn();
+  render(<Textarea aria-label="Shop" value={"a\r\nb"} onValueChange={onValueChange} />);
+  await expect.element(box()).toHaveValue("a\nb");
+  await new Promise((done) => setTimeout(done, 50));
+  expect(onValueChange).not.toHaveBeenCalled();
 });

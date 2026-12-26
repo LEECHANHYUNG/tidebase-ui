@@ -3,6 +3,7 @@ import {
   type ChangeEvent,
   type KeyboardEvent,
   type Ref,
+  useEffect,
   useImperativeHandle,
   useRef,
 } from "react";
@@ -14,7 +15,10 @@ type Tag = HTMLInputElement | HTMLTextAreaElement;
 
 /** The props that a field for text has on top of those of its HTML tag. */
 export interface TextControlProps {
-  /** Runs on every change, after `onChange`, with the text alone. */
+  /**
+   * Runs on every change, after `onChange`, with the text alone. With a `value`, it also
+   * hears of what the user typed before React was there. `onChange` does not.
+   */
   onValueChange?: ((value: string) => void) | undefined;
   /**
    * Checks the text once the browser finds nothing wrong with it. Return what is wrong, or
@@ -59,6 +63,15 @@ export function useTextControl<Element extends Tag, Given extends Props<Element>
 ) {
   const node = useRef<Element>(null);
   useImperativeHandle(ref, () => node.current as Element);
+  const { value } = props as { value?: unknown };
+  // biome-ignore lint/correctness/useExhaustiveDependencies: only about the moment React arrives.
+  useEffect(() => {
+    // The user can type before React arrives. React leaves that in the field but tells nobody,
+    // and would undo it the next time it draws the value of the product.
+    const typed = node.current?.value;
+    if (value == null || typed === undefined) return;
+    if (typed !== String(value).replace(/\r\n?/g, "\n")) onValueChange?.(typed);
+  }, []);
   const link = useFieldControl({
     component,
     input: node,
