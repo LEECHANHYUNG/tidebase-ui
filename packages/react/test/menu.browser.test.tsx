@@ -5,6 +5,7 @@ import { commands, page, userEvent } from "vitest/browser";
 import { Menu, MenuContent, MenuItem, MenuTrigger } from "@tidebase-ui/react/experimental";
 import { createReactParts } from "../src/create-react-parts.tsx";
 import { TwoMenus } from "./fixture.tsx";
+import { watchRunning } from "./running.ts";
 
 declare module "vitest/browser" {
   interface BrowserCommands {
@@ -141,6 +142,38 @@ test.each([10, 36])(
     }
   },
 );
+
+test("a menu that the browser hides because its row moved is closed, and one press reopens it", async () => {
+  const running = watchRunning();
+  let reorder = (_names: string[]) => {};
+  function Rows() {
+    const [names, setNames] = useState(["A", "B", "C"]);
+    reorder = setNames;
+    return names.map((name) => (
+      <div key={name}>
+        <Menu>
+          <MenuTrigger>{name}</MenuTrigger>
+          <MenuContent>
+            <MenuItem onSelect={() => {}}>{`${name} item`}</MenuItem>
+          </MenuContent>
+        </Menu>
+      </div>
+    ));
+  }
+  render(<Rows />);
+  await trigger("A").click();
+  await expect.element(menu("A")).toBeVisible();
+  expect(running()).toBeGreaterThan(0);
+
+  reorder(["C", "A", "B"]);
+  await expect.element(menu("A")).not.toBeInTheDocument();
+  await expect.element(trigger("A")).toHaveAttribute("aria-expanded", "false");
+  expect(running()).toBe(0);
+  await expect.element(trigger("A")).toHaveFocus();
+
+  await trigger("A").click();
+  await expect.element(menu("A")).toBeVisible();
+});
 
 describe("onClick on the trigger", () => {
   const onClick = vi.fn();

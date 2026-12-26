@@ -10,6 +10,7 @@ export type CloseReason =
   | "outside-press"
   | "focus-out"
   | "anchor-hidden"
+  | "content-hidden"
   | "unmount";
 
 /**
@@ -69,10 +70,17 @@ function isTextField(element: Element | null): boolean {
   );
 }
 
+const isShown = (content: HTMLElement) => content.matches(":popover-open");
+
 export function createPopup(options: PopupOptions): Popup {
   const { ids, items, name } = options;
   const listeners = new Set<() => void>();
-  let isOpen = false;
+  /** The content while the popup is open. */
+  let opened: HTMLElement | undefined;
+  /** While the content is being hidden or unmounted, it cannot be shown. */
+  let isLeaving = false;
+  /** Whether focus was last seen in the content. Tells a removed item from a blur elsewhere. */
+  let hadFocus = false;
   let trigger: HTMLElement | undefined;
   let content: HTMLElement | undefined;
   let stopWatching: (() => void) | undefined;
@@ -87,32 +95,68 @@ export function createPopup(options: PopupOptions): Popup {
   };
 
   function open(focus: "first" | "last" | "keep" = "first") {
-    if (isOpen) return;
+    if (opened || isLeaving) return;
     if (!trigger || !content) {
       throw new Error("A popup needs both its trigger and its content on the page.");
     }
-    isOpen = true;
-    content.showPopover();
+    opened = content;
+    try {
+      content.showPopover();
+    } catch (error) {
+      opened = undefined;
+      throw error;
+    }
+    // A `beforetoggle` listener ran in between. It can cancel, or call close().
+    if (opened !== content || !isShown(content)) {
+      opened = undefined;
+      content.hidePopover();
+      return;
+    }
     const stopPosition = position.start(trigger, content);
     const stopDismiss = watchDismiss(trigger, content);
+    const stopHidden = watchHidden(content);
     stopWatching = () => {
       stopPosition();
       stopDismiss();
+      stopHidden();
     };
     notify();
     if (focus !== "keep") items.focus(focus);
   }
 
   function close(reason: CloseReason) {
-    if (!isOpen) return;
-    isOpen = false;
+    if (!opened) return;
+    const closing = opened;
+    opened = undefined;
     stopWatching?.();
-    // Focus that is already elsewhere, such as in a text field, stays there.
-    if (content?.contains(document.activeElement)) {
-      trigger?.focus({ preventScroll: !MAY_SCROLL.has(reason) });
-    }
-    content?.hidePopover();
+    const returnsFocus = reason !== "focus-out" && ownsFocus(closing);
+    hadFocus = false;
+    isLeaving = true;
+    if (isShown(closing)) closing.hidePopover();
+    // From here a focus listener may open the popup again, unless it is unmounting.
+    isLeaving = reason === "unmount";
+    if (returnsFocus) trigger?.focus({ preventScroll: !MAY_SCROLL.has(reason) });
+    isLeaving = false;
     notify();
+  }
+
+  /** Focus that is already elsewhere, such as in a text field, stays there. */
+  function ownsFocus(content: HTMLElement): boolean {
+    const active = document.activeElement;
+    // The browser drops focus to the body when it removes or hides the focused item.
+    return content.contains(active) || (hadFocus && (!active || active === document.body));
+  }
+
+  /**
+   * Moving an element in the document, as React does to reorder a list, hides its
+   * popover without any event. Its size dropping to zero is the only sign.
+   */
+  function watchHidden(content: HTMLElement) {
+    const observer = new ResizeObserver(() => {
+      if (!isShown(content)) close("content-hidden");
+    });
+    observer.observe(content, { box: "border-box" });
+    return () => observer.disconnect();
   }
 
   /**
@@ -124,6 +168,12 @@ export function createPopup(options: PopupOptions): Popup {
     const listening = new AbortController();
     const always = { capture: true, signal: listening.signal };
     let press: { id: number; x: number; y: number } | undefined;
+
+    const noteFocus = (target: EventTarget | null) => {
+      hadFocus = target instanceof Node && content.contains(target);
+    };
+    noteFocus(document.activeElement);
+    document.addEventListener("focusin", (event) => noteFocus(event.target), always);
 
     document.addEventListener(
       "pointerdown",
@@ -203,7 +253,7 @@ export function createPopup(options: PopupOptions): Popup {
       () => {
         const byTouch = pointerType === "touch" || pointerType === "pen";
         pointerType = "";
-        if (isOpen) close("trigger");
+        if (opened) close("trigger");
         else open(byTouch && isTextField(document.activeElement) ? "keep" : "first");
       },
       { signal },
@@ -234,9 +284,9 @@ export function createPopup(options: PopupOptions): Popup {
     );
 
     return () => {
+      trigger = undefined;
       close("unmount");
       listening.abort();
-      trigger = undefined;
     };
   }
 
@@ -268,17 +318,17 @@ export function createPopup(options: PopupOptions): Popup {
     );
 
     return () => {
+      content = undefined;
       close("unmount");
       unmountItems();
       listening.abort();
-      content = undefined;
     };
   }
 
-  const openMark = () => (isOpen ? "" : undefined);
+  const openMark = () => (opened ? "" : undefined);
 
   return {
-    isOpen: () => isOpen,
+    isOpen: () => opened !== undefined,
     open,
     close,
     subscribe(listener) {
@@ -293,7 +343,7 @@ export function createPopup(options: PopupOptions): Popup {
           id: ids.trigger,
           type: "button",
           "aria-haspopup": options.role,
-          "aria-expanded": isOpen,
+          "aria-expanded": opened !== undefined,
           "aria-controls": ids.content,
           "data-open": openMark(),
         }),
