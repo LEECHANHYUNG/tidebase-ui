@@ -3,7 +3,7 @@ import { once } from "node:events";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { join } from "node:path";
-import { afterEach, beforeEach, expect, test } from "vitest";
+import { afterEach, beforeEach, describe, expect, test } from "vitest";
 import { createWorkspace, type Workspace } from "./workspace.ts";
 
 const script = join(import.meta.dirname, "../src/changed-pictures.ts");
@@ -18,15 +18,22 @@ interface Comment {
 let workspace: Workspace;
 let server: Server;
 /** What GitHub knows about pull request 7. */
+let base: string | undefined;
+let baseStatus: number;
 let comments: Comment[];
 let asked: number;
 let status: number;
 
 beforeEach(async () => {
+  [base, baseStatus] = ["main", 200];
   [comments, asked, status] = [[], 0, 200];
   server = createServer(({ url, headers }, response) => {
-    asked++;
     const { pathname, searchParams } = new URL(url!, "http://localhost");
+    if (pathname === "/repos/owner/name/pulls/7" && headers.authorization === "Bearer secret") {
+      response.writeHead(baseStatus).end(JSON.stringify({ base: { ref: base } }));
+      return;
+    }
+    asked++;
     const isKnown =
       pathname === "/repos/owner/name/issues/7/comments" &&
       headers.authorization === "Bearer secret";
@@ -49,9 +56,10 @@ afterEach(() => {
   workspace.dispose();
 });
 
+const author = ["-c", "user.name=test", "-c", "user.email=test@example.com"];
+
 function commit() {
   workspace.run("git", "add", "--all");
-  const author = ["-c", "user.name=test", "-c", "user.email=test@example.com"];
   workspace.run("git", ...author, "commit", "--quiet", "--message", "test");
 }
 
@@ -60,21 +68,32 @@ function change(files: Record<string, string>) {
   commit();
 }
 
-/** Runs the step as the workflow does. */
-async function run(base = "main") {
-  const step = spawn("node", [script, base], {
+/**
+ * Runs the step as the workflow does: with every branch, and with the pull request merged into
+ * the base that it had when the run was new. Running it again later does not change that base.
+ */
+async function run(oldBase = "main") {
+  const git = (...args: string[]) => workspace.run("git", ...args).trim();
+  const [branch, head] = [git("branch", "--show-current"), git("rev-parse", "HEAD")];
+  git("fetch", "--quiet", "--prune", ".", "+refs/heads/*:refs/remotes/origin/*");
+  git("switch", "--quiet", "--detach", oldBase);
+  git(...author, "merge", "--quiet", "--no-ff", "--message", "test", head);
+  const step = spawn("node", [script], {
     cwd: workspace.root,
     env: {
       PATH: process.env.PATH,
       GITHUB_API_URL: `http://localhost:${(server.address() as AddressInfo).port}`,
       GITHUB_REPOSITORY: "owner/name",
+      GITHUB_BASE_REF: oldBase,
       GITHUB_TOKEN: "secret",
+      HEAD_SHA: head,
       PULL_REQUEST: "7",
     } as unknown as NodeJS.ProcessEnv,
   });
   let output = "";
   for (const stream of [step.stdout, step.stderr]) stream.on("data", (text) => (output += text));
   const [code] = await once(step, "close");
+  git("switch", "--quiet", branch);
   return { code, output, approval: /^기준 사진 확인: \w+$/m.exec(output)?.[0] ?? "" };
 }
 
@@ -162,12 +181,57 @@ test("a pull request on top of another one answers for its own pictures only", a
   change({ [LIGHT]: "other" });
   workspace.run("git", "switch", "--quiet", "--create", "feat/above");
   change({ "packages/react/src/index.js": "changed" });
+  base = "feat/change";
   expect((await run("feat/change")).code).toBe(0);
+  base = "main";
   expect((await run("main")).code).toBe(1);
 });
 
+describe("a run from before the base changed, when it runs again", () => {
+  beforeEach(() => {
+    change({ [LIGHT]: "other" });
+    workspace.run("git", "switch", "--quiet", "--create", "feat/above");
+    change({ "packages/react/src/index.js": "changed" });
+  });
+
+  test("compares with the base of now, and asks for the same approval as a new run", async () => {
+    const again = await run("feat/change");
+    expect(again.code).toBe(1);
+    expect(again.output).toContain(LIGHT);
+    expect(again.approval).toBe((await run("main")).approval);
+    comments = [{ body: again.approval, author_association: "OWNER" }];
+    expect((await run("feat/change")).code).toBe(0);
+  });
+
+  test("finds a picture that the old base has put back since", async () => {
+    workspace.run("git", "switch", "--quiet", "feat/change");
+    change({ [LIGHT]: "light" });
+    workspace.run("git", "switch", "--quiet", "feat/above");
+    const again = await run("feat/change");
+    expect(again.code).toBe(1);
+    expect(again.output).toContain(LIGHT);
+  });
+
+  test.each<[string, () => void]>([
+    ["GitHub does not answer", () => (baseStatus = 500)],
+    ["the answer has no base", () => (base = undefined)],
+    ["the branch is gone", () => (base = "nowhere")],
+  ])("fails when %s, and does not go back to the old base", async (_name, prepare) => {
+    prepare();
+    expect((await run("feat/change")).code).not.toBe(0);
+  });
+});
+
+test("a tag with the name of the base does not take its place", async () => {
+  change({ [LIGHT]: "other" });
+  workspace.run("git", "tag", "origin/main");
+  expect((await run()).code).toBe(1);
+});
+
 test("it fails, and does not let the pictures through, when it cannot tell", async () => {
-  expect((await run("origin/nowhere")).code).not.toBe(0);
+  base = "nowhere";
+  expect((await run()).code).not.toBe(0);
+  base = "main";
   change({ [LIGHT]: "other" });
   const { approval } = await run();
   comments = [{ body: approval, author_association: "OWNER" }];
