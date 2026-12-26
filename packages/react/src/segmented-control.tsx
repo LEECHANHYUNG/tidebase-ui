@@ -86,7 +86,7 @@ interface OwnProps extends Omit<PropsOf<typeof Group>, "defaultValue" | "onChang
   readOnly?: boolean | undefined;
   /**
    * Says that an answer is needed. One item is always chosen, so this stops a form only when
-   * the value of that item is empty.
+   * the value of that item is empty, or when the item is not on the page.
    * @default false
    */
   required?: boolean | undefined;

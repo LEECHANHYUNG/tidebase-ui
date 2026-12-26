@@ -535,6 +535,18 @@ describe("in a form", () => {
     expect(onSubmit).toHaveBeenCalledTimes(1);
   });
 
+  test("`onInput` of the form hears of a choice, with the new value, and `onChange` does not", async () => {
+    const heard: unknown[] = [];
+    render(
+      <form onInput={() => heard.push(...dataOf())} onChange={() => heard.push("change")}>
+        {inField({ name: "kind" })}
+      </form>,
+    );
+    await radio("In").click();
+    await settle();
+    expect(heard).toEqual([["kind", "in"]]);
+  });
+
   test("it can belong to a form somewhere else", async () => {
     render(
       <>
