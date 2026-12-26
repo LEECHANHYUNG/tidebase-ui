@@ -1,30 +1,23 @@
 import type { ReactNode } from "react";
-import { afterAll, afterEach, expect, test } from "vitest";
+import { afterEach, expect, test } from "vitest";
 import { page } from "vitest/browser";
 import "@tidebase-ui/react/styles.css";
 // The letters must not depend on which fonts a computer has.
 import "pretendard/dist/web/variable/pretendardvariable-dynamic-subset.css";
 import { render } from "./render.tsx";
 
-declare global {
-  interface ImportMeta {
-    /** Vite replaces it with the files that match. */
-    glob: (pattern: string) => Record<string, unknown>;
-  }
-}
-
 const FONT = '"Pretendard Variable"';
-const taken: string[] = [];
 
 /**
  * Compares what `ui` looks like in both themes with the pictures in __screenshots__.
  * `prepare` brings it into the state to show, and has to check that it got there.
  */
 export function picture(name: string, ui: ReactNode, prepare?: () => Promise<void>): void {
-  test.each(["light", "dark"])(`${name}, %s`, async (theme) => {
+  test.for(["light", "dark"])(`${name}, %s`, async (theme, { task }) => {
     // The same as Vitest makes of a name with spaces.
     const id = `${name}-${theme}`.replaceAll(" ", "-");
-    taken.push(id);
+    // vitest.visual.config.ts looks for a stored picture that no test said this of.
+    task.meta.picture = id;
     document.documentElement.dataset.theme = theme;
     render(
       <main
@@ -64,15 +57,4 @@ async function loadFont(text: string): Promise<void> {
 
 afterEach(() => {
   delete document.documentElement.dataset.theme;
-});
-
-// A picture that nothing compares any more would hide that a component changed: a new one
-// under another name needs no approval, while deleting the old one does.
-afterAll(() => {
-  const file = expect.getState().testPath!.split("/").at(-1)!;
-  const stored = Object.keys(import.meta.glob("./__screenshots__/**/*.png"))
-    .filter((path) => path.split("/").at(-2) === file)
-    .map((path) => path.split("/").at(-1)!.replace("-chromium-linux.png", ""));
-  const unused = stored.filter((name) => !taken.includes(name));
-  expect(unused, `Delete these pictures of ${file}. No test takes them.`).toEqual([]);
 });

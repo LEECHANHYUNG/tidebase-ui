@@ -98,7 +98,8 @@ PR의 base를 바꾸면 모든 검사가 처음부터 다시 돈다. 제목이�
 - **`변경 설명 파일이 없습니다`:** 경고일 뿐 막지 않는다. 10번을 한다.
 - **`Screenshot does not match the stored reference`:** 모양이 바뀌었다. 실행 화면 아래의 Artifacts에서 `index.html`을 열고 실패한 시험을 누르면 기준, 실제, 차이 사진이 나온다. 압축하지 않은 파일이라 `gh run download`로는 받지 못한다. 뜻한 변화가 아니면 코드를 고친다. 뜻한 변화이면 [기준 사진 넣기](#기준-사진-넣기)를 따른다. 같은 코드가 어떤 때만 실패하면 사진을 바꾸지 말고 무엇이 움직이는지 찾는다.
 - **`No existing reference screenshot found`:** 새 모습의 기준 사진이 없다. [기준 사진 넣기](#기준-사진-넣기)를 따른다.
-- **`Delete these pictures of`, `no pictures are left of a test that is gone`:** 찍지 않는 사진이 남았다. 지운다. 남겨 두면 이름만 바꿔 모양이 바뀐 것을 숨길 수 있다.
+- **`Nothing was compared with these pictures`:** 저장된 기준 사진과 비교한 테스트가 없다. 테스트를 건너뛰었거나, 이름을 바꿨거나, 지웠다. 테스트를 다시 돌게 하거나 사진을 지운다. 남겨 두면 모양이 바뀐 것을 숨길 수 있다. 사진을 지우면 관리자의 확인이 필요하다. 테스트 파일이 없어진 것은 `pnpm test`의 `no pictures are left of a test that is gone`도 알린다.
+- **`These visual tests were skipped`:** `skip`이나 `todo`로 건너뛴 화면 테스트가 있다. 기준 사진이 아직 없어도 막는다. 다시 돌게 한다.
 - **`이미 있던 기준 사진이 바뀌었습니다`:** 관리자가 볼 때까지 기다린다. [기준 사진 넣기](#기준-사진-넣기)의 마지막 두 문단을 본다.
 - **`every public component is in a picture`:** 내보낸 컴포넌트의 기준 사진이 없다. 6번을 한다.
 - **`Changesets failed`:** 변경 설명 파일이나 `.changeset/config.json`을 읽지 못했다. 함께 나온 글을 본다.
