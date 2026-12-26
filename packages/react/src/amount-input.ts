@@ -39,6 +39,7 @@ export class AmountInput {
   /** The text in the field is not put right yet. */
   #isOpen = false;
   #isOwn = false;
+  #isStopped = false;
 
   constructor(node: HTMLInputElement, rules: AmountRules) {
     this.#node = node;
@@ -61,7 +62,10 @@ export class AmountInput {
     node.addEventListener("compositionend", () => this.#onCompositionEnd(), { signal });
     node.addEventListener("blur", () => this.#onBlur(), { signal });
     this.#takeOver();
-    return () => stop.abort();
+    return () => {
+      stop.abort();
+      this.#isStopped = true;
+    };
   }
 
   /**
@@ -175,7 +179,8 @@ export class AmountInput {
   /** Runs once the browser is done with a change, if the text still has to be put right. */
   #later(action: () => void): void {
     setTimeout(() => {
-      if (!this.#isOpen || this.#isComposing || !this.#node.isConnected) return;
+      // While developing, React stops this and starts another one for the same tag.
+      if (!this.#isOpen || this.#isComposing || this.#isStopped) return;
       action();
       this.#rules.onSettled();
     });

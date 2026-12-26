@@ -30,6 +30,8 @@ export function checkAmounts(mode: "dev" | "start") {
     const page = await context.newPage();
     const problems: string[] = [];
     page.on("console", (message) => {
+      // Firefox says this about every page of the development server, also those without a field.
+      if (message.text().includes("execution of microtasks on this page was reordered")) return;
       if (["error", "warning"].includes(message.type())) problems.push(message.text());
     });
     page.on("pageerror", (error) => problems.push(error.message));
@@ -120,6 +122,36 @@ export function checkAmounts(mode: "dev" | "start") {
     await expect.poll(() => said(page, "받은 답"), { timeout: 5000 }).toBe("3번");
     expect(await said(page, "보낸 값")).toBe("500000 / 12.5");
     expect(await amount(page).inputValue()).toBe("");
+    expect(problems).toEqual([]);
+    await context.close();
+  });
+
+  test("text that is dropped on it is read like a paste", async () => {
+    const { context, page, problems } = await visit();
+    await page.goto(`${server.url}/amount`, { waitUntil: "networkidle" });
+    const drop = async (text: string) => {
+      await page.evaluate((it) => {
+        const source = document.querySelector("h1") as HTMLElement;
+        source.textContent = it;
+        getSelection()?.selectAllChildren(source);
+      }, text);
+      const from = await page.locator("h1").boundingBox();
+      const to = await amount(page).boundingBox();
+      if (!from || !to) throw new Error("Nothing to drag.");
+      await page.mouse.move(from.x + 15, from.y + from.height / 2);
+      await page.mouse.down();
+      // Without a pause the browser takes it for selecting text.
+      await page.waitForTimeout(300);
+      await page.mouse.move(to.x + to.width - 60, to.y + to.height / 2, { steps: 10 });
+      await page.mouse.up();
+    };
+    await drop("12,000원");
+    await expect.poll(() => amount(page).inputValue()).toBe("12,000");
+    await drop("1만 2천원");
+    await page.waitForTimeout(200);
+    expect(await amount(page).inputValue()).toBe("12,000");
+    await save(page).click();
+    await expect.poll(() => said(page, "보낸 값"), { timeout: 5000 }).toBe("12000 / 12.5");
     expect(problems).toEqual([]);
     await context.close();
   });
