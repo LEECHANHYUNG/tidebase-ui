@@ -54,4 +54,6 @@ PR을 열면 GitHub Actions가 위의 명령을 돌린다(`.github/workflows/che
 - **`변경 설명 파일이 없습니다`:** 경고일 뿐 막지 않는다. 8번을 한다.
 - **`Changesets failed`:** 변경 설명 파일이나 `.changeset/config.json`을 읽지 못했다. 함께 나온 글을 본다.
 - **`cannot be told apart`:** 공개 파일이 무언가를 직접 만들거나 다른 패키지를 `export *`로 내보낸다. 만드는 코드는 `src/<이름>.tsx`로 옮기고, 공개 파일에는 `export { ... } from "./<이름>.tsx"`만 적는다. 컴포넌트 수만큼 여러 줄이어도 되고 `as`로 이름을 바꿔도 된다.
+- **`is a test that never runs`:** 테스트 파일의 이름이 그 패키지의 `vitest.config.ts`가 찾는 이름과 달라 실행되지 않는다. 5번의 이름으로 바꾼다.
+- **`has no "typecheck" script`, `has tests but no "test" script`, `has browser tests but no "test:firefox" script`:** 그 패키지의 `package.json`에 스크립트가 없어 검사가 말없이 빠진다. `packages/react`의 것을 보고 더한다.
 - **검사를 새로 더했다:** `all-checks`의 `needs`에도 적는다. 빠뜨리면 `tools/ci`의 테스트가 실패한다.

@@ -11,10 +11,10 @@ beforeAll(() => {
 });
 afterAll(() => workspace.dispose());
 
-/** Builds with the same hash share one result in the cache. */
+/** Runs of a task with the same hash share one result in the cache. */
 function hashOf(task: string, env: Record<string, string> = {}): string {
   const { CI, NODE_ENV, NODE_OPTIONS, ...rest } = process.env;
-  const { stdout, stderr } = spawnSync(turbo, ["run", "build", "--dry=json"], {
+  const { stdout, stderr } = spawnSync(turbo, ["run", task.split("#")[1]!, "--dry=json"], {
     cwd: workspace.root,
     env: { ...rest, ...env } as NodeJS.ProcessEnv,
     encoding: "utf8",
@@ -42,6 +42,11 @@ test("a build is shared between commands that run it in different ways", () => {
   expect(hashOf(BUILD, { npm_lifecycle_event: "test" })).toBe(hashOf(BUILD));
 });
 
+function touch(file: string) {
+  if (workspace.exists(file)) workspace.edit(file, (text) => `${text}\n`);
+  else workspace.write(file, "");
+}
+
 test.each([
   ".node-version",
   "pnpm-workspace.yaml",
@@ -50,7 +55,35 @@ test.each([
   "packages/tokens/src/index.js",
 ])("packages/react is built again when %s changes", (file) => {
   const before = hashOf(BUILD);
-  if (workspace.exists(file)) workspace.edit(file, (text) => `${text}\n`);
-  else workspace.write(file, "");
+  touch(file);
   expect(hashOf(BUILD)).not.toBe(before);
+});
+
+const CI = "@tidebase-ui/ci#test";
+
+// test-gaps.test.ts looks at these files, and size.test.ts runs the real build.
+test.each([
+  "packages/react/package.json",
+  "packages/react/vitest.config.ts",
+  "packages/react/test/checkbox.test.tsx",
+  "packages/react/test/button.browser.spec.tsx",
+  "packages/react/src/deep/Slider.Test.tsx",
+  "apps/storybook/test/start_test.ts",
+  "tools/build/src/check-package.ts",
+  "pnpm-lock.yaml",
+])("the tests of this package run again when %s changes", (file) => {
+  const before = hashOf(CI);
+  touch(file);
+  expect(hashOf(CI)).not.toBe(before);
+});
+
+test.each([
+  "packages/react/src/button.tsx",
+  "packages/react/node_modules/some/some.test.ts",
+  "packages/react/dist/some.test.js",
+  "packages/react/.turbo/turbo-test.log",
+])("the tests of this package do not run again when %s changes", (file) => {
+  const before = hashOf(CI);
+  touch(file);
+  expect(hashOf(CI)).toBe(before);
 });

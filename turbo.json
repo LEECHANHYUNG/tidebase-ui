@@ -37,16 +37,21 @@
     "@tidebase-ui/lint#test": {
       "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/biome.json", "$TURBO_ROOT$/.gitignore"]
     },
-    // It tests the settings of the repository itself.
+    // It tests the settings of the repository itself, runs the real build, and looks for tests
+    // that never run. Inputs do not follow .gitignore, so what that hides is taken out again.
     "@tidebase-ui/ci#test": {
       "inputs": [
         "$TURBO_DEFAULT$",
         "$TURBO_ROOT$/turbo.json",
         "$TURBO_ROOT$/.gitignore",
+        "$TURBO_ROOT$/pnpm-lock.yaml",
         "$TURBO_ROOT$/.changeset/config.json",
         "$TURBO_ROOT$/.github/**",
         "$TURBO_ROOT$/{packages,apps,tools}/*/package.json",
-        "$TURBO_ROOT$/tools/build/src/bundle.ts"
+        "$TURBO_ROOT$/{packages,apps,tools}/*/vitest.config.ts",
+        "$TURBO_ROOT$/{packages,apps,tools}/**/*{[tT]est,[sS]pec}*",
+        "$TURBO_ROOT$/tools/build/src/**",
+        "!$TURBO_ROOT$/**/{node_modules,dist,storybook-static,.next,.turbo,.tmp}/**"
       ]
     },
     "storybook-app#build": {
