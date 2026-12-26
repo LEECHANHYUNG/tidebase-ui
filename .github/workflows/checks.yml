@@ -86,6 +86,8 @@ jobs:
       - uses: ./.github/actions/setup
         with:
           browser: chromium
+      # The small Chromium from above never brings a page back from memory. One test needs that.
+      - run: pnpm --filter trial exec playwright install --no-shell chromium
       - run: pnpm test:trial
 
   # The one check to require before merging. GitHub counts a required check that was

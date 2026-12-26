@@ -280,6 +280,43 @@ export function checkThemes(mode: "dev" | "start") {
     },
   );
 
+  test("going back shows the theme that was chosen on the next page", async () => {
+    // Playwright turns off what keeps a page in memory after leaving it. Its smaller Chromium
+    // for tests cannot do that at all, so this takes the whole one.
+    const remembering = await chromium.launch({
+      channel: "chromium",
+      ignoreDefaultArgs: ["--disable-back-forward-cache"],
+    });
+    try {
+      const page = await remembering.newPage({ colorScheme: "light" });
+      await page.addInitScript(recordFrames);
+      await page.goto(`${server.url}/theme/static`);
+      await hydrated(page);
+      await page.evaluate(() => {
+        addEventListener("pageshow", ({ persisted }) => {
+          if (persisted) window.frames_ = [];
+        });
+      });
+      await page.getByRole("link", { name: "다음 페이지로" }).click();
+      await page.waitForURL("**/theme/static?again");
+      await hydrated(page);
+      await page.getByRole("button", { name: "어둡게", exact: true }).click();
+
+      // `page.goBack()` waits for a page that loads, and this one does not. The answer to
+      // `evaluate` can get lost with the page.
+      await page.evaluate(() => history.back()).catch(() => {});
+      await expect.poll(() => page.url()).toBe(`${server.url}/theme/static`);
+      // The count is still there, so this is the page from before and not a new one.
+      expect(await page.getByLabel("누른 횟수").textContent()).not.toBe("0번");
+      const frames = await framesOf(page);
+      expect(frames.length).toBeGreaterThan(0);
+      expect(await looksOf(page, frames)).toEqual(["dark dark"]);
+      expect(await current(page)).toBe("dark");
+    } finally {
+      await remembering.close();
+    }
+  });
+
   // Safari keeps a cookie from a script for 7 days, so every visit has to start them anew.
   test.each(paths)("%s saves the theme again on every visit", async (path) => {
     const { context, page } = await visit({ saved: "dark", device: "light", expires: 3600 });

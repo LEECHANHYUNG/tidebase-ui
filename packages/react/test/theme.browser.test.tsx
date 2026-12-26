@@ -332,6 +332,35 @@ describe("the script for <head>", () => {
     });
   });
 
+  test("a page that comes back from memory gets the theme that was saved meanwhile", () => {
+    const show = (persisted: boolean) =>
+      dispatchEvent(new PageTransitionEvent("pageshow", { persisted }));
+    save("light");
+    html.dataset.theme = "system";
+    run();
+    save("dark");
+    show(false);
+    expect(html.dataset.theme).toBe("light");
+    show(true);
+    expect(html.dataset.theme).toBe("dark");
+  });
+
+  test("on a page that comes back, background and text change at the same moment", async () => {
+    save("light");
+    html.dataset.theme = "system";
+    run();
+    render(<Button>Save</Button>);
+    const button = page.getByRole("button", { name: "Save" });
+    await expect.element(button).toBeVisible();
+    save("dark");
+    dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true }));
+    const { backgroundColor, color } = getComputedStyle(button.element());
+    expect({ backgroundColor, color }).toEqual({
+      backgroundColor: "oklch(0.82 0.11 338)",
+      color: "oklch(0.22 0.05 335)",
+    });
+  });
+
   describe("does not undo what someone else set", () => {
     /** Long enough for whatever watches the page to act. */
     const settle = () => new Promise((done) => setTimeout(done));
