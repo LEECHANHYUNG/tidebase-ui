@@ -132,3 +132,42 @@ describe("installing in an app without Tailwind", () => {
     120_000,
   );
 });
+
+describe("installing in an app with Tailwind", () => {
+  const postcss = 'export default { plugins: { "@tailwindcss/postcss": {} } };';
+  const files = (): Files => ({
+    ...installed(true),
+    "app/page.tsx": page,
+    "postcss.config.mjs": postcss,
+  });
+
+  test("the code of both steps works as it is, and so do utilities", async () => {
+    const app = apps.add("tailwind", files());
+    build(app);
+    expect(await visit(app, "start", look)).toEqual({ ...good, margin: "16px" });
+  }, 120_000);
+
+  test("CSS of the product goes into the layer that the article names", async () => {
+    const { "app/globals.css": css, ...rest } = files();
+    expect(css).toContain("@layer tidebase.reset {");
+    const app = apps.add("tailwind-base", {
+      ...rest,
+      "app/globals.css": `${css!.replace("@layer tidebase.reset {", "@layer base {")}
+@layer components { .own { padding: 7px } }`,
+      "app/page.tsx": page.replace(
+        "</main>",
+        '<button className="own">제품의 버튼</button></main>',
+      ),
+    });
+    build(app);
+    const own = await visit(app, "start", async (url) => {
+      expect(await look(url)).toEqual({ ...good, margin: "16px" });
+      const { page, close } = await open(url);
+      const button = page.getByRole("button", { name: "제품의 버튼" });
+      const padding = await button.evaluate((it) => getComputedStyle(it).paddingTop);
+      await close();
+      return padding;
+    });
+    expect(own).toBe("7px");
+  }, 120_000);
+});

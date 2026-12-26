@@ -41,6 +41,8 @@ Tailwind를 쓴다면 레이어의 순서도 적는다. 뒤에 적은 레이어�
 
 <include lang="css" meta='title="globals.css"'>../../app/(install)/globals.css#reset</include>
 
+Tailwind를 쓴다면 태그의 초기화는 Tailwind가 이미 한다. 제품의 전역 CSS는 `tidebase.reset` 대신 Tailwind의 `base` 레이어에 넣는다. 그래야 `components` 레이어에 적은 제품의 스타일이 이긴다.
+
 **Tailwind 없이 `@layer reset, tidebase;`처럼 순서를 적는 방법은 쓰지 않는다.** Next.js는 `@import`한 파일을 앞으로 옮기고, CSS 파일을 다시 묶으면서 순서를 바꾼다. `styles.css`가 순서를 적은 줄보다 먼저 실리면 초기화 CSS가 이긴다. 오류는 나지 않는다.
 
 ## 4. 테마가 깜빡이지 않게 한다
