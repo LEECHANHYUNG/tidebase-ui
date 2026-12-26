@@ -1,0 +1,57 @@
+/* A page the way a product would write it: its colors are tokens of tidebase. */
+@layer reset, tidebase;
+
+@layer reset {
+  * {
+    box-sizing: border-box;
+  }
+  body,
+  section {
+    background: var(--tide-color-bg-page);
+    color: var(--tide-color-text-neutral);
+  }
+  body {
+    margin: 0;
+    padding: 16px;
+    font: var(--tide-font-body-size) / 1.5 var(--tide-font-family);
+  }
+  h1 {
+    font-size: var(--tide-font-title-size);
+  }
+  section {
+    margin-block: 24px;
+    padding: 16px;
+    border-radius: var(--tide-radius-card);
+  }
+  .row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 12px;
+  }
+  .menu {
+    min-height: 44px;
+    padding-inline: 16px;
+    border: 1px solid var(--tide-color-border-neutral);
+    border-radius: var(--tide-radius-full);
+    background: var(--tide-color-bg-card);
+    color: inherit;
+    font: inherit;
+  }
+  [role="menu"] {
+    padding: 8px;
+    border: 0;
+    border-radius: var(--tide-radius-menu);
+    background: var(--tide-color-bg-raised);
+    color: var(--tide-color-text-neutral);
+    box-shadow: var(--tide-shadow-high);
+  }
+  [role="menuitem"] {
+    min-height: var(--tide-size-menu-item);
+    padding: 10px 14px;
+    border-radius: var(--tide-radius-menu-item);
+  }
+  [role="menuitem"]:is(:hover, :focus-visible) {
+    background: var(--tide-color-bg-neutral-subtle);
+  }
+}
