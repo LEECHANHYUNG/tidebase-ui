@@ -7,6 +7,7 @@ import {
   useLayoutEffect,
   useState,
 } from "react";
+import { announce } from "./announce.ts";
 import { join } from "./join.ts";
 import { type Control, type ErrorMessages, recheck, watch } from "./validation.ts";
 
@@ -69,6 +70,7 @@ export function useFieldControl(options: FieldControlOptions) {
     if (control.error !== undefined) control.draw();
     return () => {
       stop();
+      control.silence();
       // The `Field` can outlive the control.
       control.current.field?.setError(undefined);
     };
@@ -123,10 +125,12 @@ type Latest = Pick<FieldControlOptions, "input" | "target" | "validate" | "error
 };
 
 /** Stays the same for as long as the component is there, and reads what it needs from `current`. */
-function createControl(): Control & { current: Latest } {
+function createControl(): Control & { current: Latest; silence: () => void } {
   return {
     current: undefined as unknown as Latest,
     error: undefined,
+    /** Takes back what `say` said. */
+    silence() {},
     get input() {
       return this.current.input.current as Control["input"];
     },
@@ -143,8 +147,15 @@ function createControl(): Control & { current: Latest } {
       return this.current.validate?.();
     },
     draw() {
+      // Said again with every letter, an error that changes while typing would be noise.
+      this.silence();
       this.current.field?.setError(this.error);
       this.current.setOwnError(this.error);
+    },
+    say() {
+      this.silence();
+      // Without the label: the cursor is in the field, so that is known.
+      if (this.error !== undefined) this.silence = announce(this.error, this.target);
     },
     changed() {
       this.current.field?.changed();

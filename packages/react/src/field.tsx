@@ -82,8 +82,8 @@ export function Field({
     [controlId, labelId, descriptionId, errorId, isInvalid, changed, sent, isWaiting],
   );
 
-  // An error of the browser or of `validate` moves focus to the field, where it is read.
-  // An answer of the server moves nothing, so it has to be said.
+  // An error of the browser or of `validate` moves focus to the field, where it is read, or
+  // else validation.ts says it. An answer of the server moves nothing, so it has to be said.
   const isAnswer = ownError === undefined && shownServerError !== undefined;
   const target = ownId ?? controlId;
   // biome-ignore lint/correctness/useExhaustiveDependencies: `answer` says it again when the server does.

@@ -38,6 +38,8 @@ export interface Control {
   error: string | undefined;
   /** Tells React about `error`. */
   draw(): void;
+  /** Has screen readers say `error`, until `draw` or the next time. */
+  say(): void;
   /** The value is another one now, so what a server said about the old one is over. */
   changed(): void;
   /** The form is on its way, and the server will have something new to say. */
@@ -121,12 +123,17 @@ function checkAll(all: Control[]): Control | undefined {
 }
 
 /**
- * Moves focus there. Safari on an iPhone leaves scrolling to the keyboard that comes up, and
- * none does for a control that is a button. The CSS of a control says how much around it has
- * to be seen as well.
+ * Moves focus there, and screen readers read the error with the field. After Enter in the
+ * field itself focus is there already, nothing moves, and they would stay silent.
+ *
+ * Safari on an iPhone leaves scrolling to the keyboard that comes up, and none does for a
+ * control that is a button. The CSS of a control says how much around it has to be seen as
+ * well.
  */
-function goTo({ target }: Control): void {
-  target.focus();
+function goTo(control: Control): void {
+  const { target } = control;
+  if (target.ownerDocument.activeElement === target) control.say();
+  else target.focus();
   target.scrollIntoView({ block: "nearest" });
 }
 
@@ -141,13 +148,16 @@ function onSubmit(event: Event): void {
   const isUnchecked =
     (form as HTMLFormElement).noValidate ||
     (submitter as HTMLButtonElement | null)?.formNoValidate === true;
+  const stop = () => {
+    event.preventDefault();
+    event.stopImmediatePropagation();
+  };
   const first = isUnchecked ? undefined : checkAll(all);
   if (!first) {
     for (const control of all) control.sent();
     return;
   }
-  event.preventDefault();
-  event.stopImmediatePropagation();
+  stop();
   goTo(first);
 }
 
