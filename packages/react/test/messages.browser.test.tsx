@@ -4,7 +4,7 @@ import { afterEach, expect, test } from "vitest";
 import { commands, page } from "vitest/browser";
 import "@tidebase-ui/react/styles.css";
 import { Messages } from "./fixture.tsx";
-import { container, hydrate, render } from "./render.tsx";
+import { container, hydrateFully, render } from "./render.tsx";
 
 const button = (name: string) => page.getByRole("button", { name, exact: true });
 const said = () => document.querySelector("[data-tide-announcer]")?.textContent;
@@ -50,8 +50,13 @@ test("the HTML of the server already has the words of the bundle", async () => {
   const html = await commands.renderOnServer("messages");
   expect(html).toContain("처리 중");
   expect(html).not.toContain("In progress");
-  const problems = hydrate(html, <Messages />);
+  const problems = await hydrateFully(html, <Messages />);
   await expect.element(button("저장")).toHaveAccessibleDescription("처리 중");
   expect(container.innerHTML).toContain("처리 중");
   expect(problems).toEqual([]);
+});
+
+test("the check above does notice a mismatch", async () => {
+  const html = await commands.renderOnServer("messages");
+  expect(await hydrateFully(html.replace("처리 중", "In progress"), <Messages />)).not.toEqual([]);
 });

@@ -5,7 +5,7 @@ import { commands, page } from "vitest/browser";
 import "@tidebase-ui/react/styles.css";
 import { expectAccessible } from "./axe.ts";
 import { Icons, OwnIcon, tones } from "./fixture.tsx";
-import { container, hydrate, render } from "./render.tsx";
+import { container, hydrateFully, render } from "./render.tsx";
 
 afterEach(() => {
   delete document.documentElement.dataset.theme;
@@ -113,7 +113,13 @@ test("server HTML has no inline styles and hydrates without a warning", async ()
   const html = await commands.renderOnServer("icons");
   expect(html).not.toMatch(/<[^>]+\sstyle=|<style/);
   expect(html.match(/role="img"/g)).toHaveLength(tones.length + 1);
-  const problems = hydrate(html, <Icons />);
+  const problems = await hydrateFully(html, <Icons />);
   await expect.element(image("own")).toBeVisible();
   expect(problems).toEqual([]);
+});
+
+test("the check above does notice a mismatch", async () => {
+  const html = await commands.renderOnServer("icons");
+  const other = html.replace('aria-label="danger"', 'aria-label="other"');
+  expect(await hydrateFully(other, <Icons />)).not.toEqual([]);
 });
