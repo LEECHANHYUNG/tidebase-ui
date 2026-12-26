@@ -26,7 +26,10 @@ export interface RenderOptions {
   allowed: { selector: string; words: string };
   /** Receives the tag that ends up on the page. */
   node: RefObject<HTMLElement | null>;
-  /** While true, pressing does nothing: no handler runs, no form is sent, no link opens. */
+  /**
+   * While true, a click does nothing: `onClick` does not run, no form is sent, no link
+   * opens. Handlers of other events, such as `onMouseDown`, still run.
+   */
   blocked?: boolean;
   /** Everything the component puts on its tag. */
   props: Props & { ref?: Ref<HTMLElement> | undefined };

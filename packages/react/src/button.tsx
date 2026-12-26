@@ -28,7 +28,8 @@ export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   size?: "small" | "medium";
   /**
    * The action is still running. The button keeps focus and its name, but pressing it
-   * does nothing, and screen readers are told. Wins over `disabled`.
+   * does nothing, and screen readers are told. Wins over `disabled`, but not over a
+   * `<fieldset disabled>` around it: there the browser itself takes the focus away.
    * @default false
    */
   pending?: boolean;
