@@ -1,4 +1,5 @@
 import type { ComponentType } from "react";
+import BehaviorsColorPicker from "./behaviors/color-picker";
 import ButtonDisabled from "./button/disabled";
 import ButtonLink from "./button/link";
 import ButtonLooks from "./button/looks";
@@ -7,10 +8,16 @@ import ButtonSave from "./button/save";
 import FieldBasic from "./field/basic";
 import FieldServerError from "./field/server-error";
 import FieldValidate from "./field/validate";
+import FilterChipsBasic from "./filter-chips/basic";
+import FilterChipsValue from "./filter-chips/value";
 import IconButtonIcon from "./icon-button/icon";
 import IconButtonLink from "./icon-button/link";
 import IconButtonLooks from "./icon-button/looks";
 import IconButtonOwnIcon from "./icon-button/own-icon";
+import SegmentedControlBasic from "./segmented-control/basic";
+import SegmentedControlChips from "./segmented-control/chips";
+import SegmentedControlStates from "./segmented-control/states";
+import SegmentedControlValue from "./segmented-control/value";
 import TextFieldIcon from "./text-field/icon";
 import TextFieldStates from "./text-field/states";
 import TextFieldTypes from "./text-field/types";
@@ -37,6 +44,13 @@ export const examples = {
   "text-field/value": TextFieldValue,
   "text-field/states": TextFieldStates,
   "textarea/basic": TextareaBasic,
+  "segmented-control/basic": SegmentedControlBasic,
+  "segmented-control/chips": SegmentedControlChips,
+  "segmented-control/value": SegmentedControlValue,
+  "segmented-control/states": SegmentedControlStates,
+  "filter-chips/basic": FilterChipsBasic,
+  "filter-chips/value": FilterChipsValue,
+  "behaviors/color-picker": BehaviorsColorPicker,
   "theme/picker": ThemePicker,
 } satisfies Record<string, ComponentType>;
 

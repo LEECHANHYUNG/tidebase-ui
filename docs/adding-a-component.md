@@ -9,7 +9,7 @@
    - **글자, 아이콘, 테두리, 분류 색을 더하면** `test/pairs.ts`에 어느 바탕 위에 놓이는지 적는다. 적지 않으면 테스트가 실패한다. 새 바탕을 더해도 그 위에 놓일 글자와 함께 적는다.
    - 이름의 목록은 `test/names.txt`에 있다. `packages/tokens`에서 `pnpm exec vitest run -u`로 다시 만들고, 이미 있던 줄이 사라지지 않았는지 본다.
 2. **스타일.** `packages/react/src/<이름>.css.ts`에 `vars`만 써서 적는다. 레이어는 빌드가 씌우므로 적지 않는다. 초점 표시는 `shared.css.ts`의 `focusRing`을 쓴다. 맨 바깥 태그에 `display`를 적으면 제품이 `hidden`으로 숨겨도 그대로 보이니, `"&[hidden]": { display: "none" }`을 함께 적고 숨겨지는지 테스트로 확인한다. `Button`에 클래스를 더해 모양을 바꿀 때는 선택자에 `button.css.ts`의 `root`를 함께 적는다. 적지 않으면 파일 이름이 `button`보다 앞서는 컴포넌트의 스타일이 진다. 본보기는 `icon-button.css.ts`다. 테마를 구분하는 스타일은 적지 않는다. 색 토큰이 [테마](../apps/docs/content/docs/theme.mdx)를 따라간다.
-3. **컴포넌트.** `packages/react/src/<이름>.tsx`에 만든다. prop마다 영어로 설명을 단다. 태그를 바꿀 수 있으면 `render.ts`의 `useRender`를, 화면 변화를 소리로 알려야 하면 `announce.ts`를 쓴다. 여닫기나 화살표 키 같은 동작이 있으면 `behaviors/`의 조각을 `create-react-parts.tsx`로 잇는다. 본보기는 `menu.tsx`다. 값을 받는 컴포넌트는 아래 ['입력 틀에 잇기'](#입력-틀에-잇기)를 따른다. 스크린리더가 읽는 문구를 안에 넣으면 `messages.tsx`의 `Messages`와 `ko.ts`에 함께 더하고, 제품이 바꿀 수 있게 prop도 둔다. 한쪽에만 더하면 타입 오류가 난다.
+3. **컴포넌트.** `packages/react/src/<이름>.tsx`에 만든다. prop마다 영어로 설명을 단다. 태그를 바꿀 수 있으면 `render.ts`의 `useRender`를, 화면 변화를 소리로 알려야 하면 `announce.ts`를 쓴다. 여닫기, 고르기, 화살표 키 같은 동작이 있으면 `behaviors/`의 조각을 `create-react-parts.tsx`로 잇는다. 본보기는 `menu.tsx`와 `segmented-control.tsx`다. 값을 받는 컴포넌트는 아래 ['입력 틀에 잇기'](#입력-틀에-잇기)를 따른다. 스크린리더가 읽는 문구를 안에 넣으면 `messages.tsx`의 `Messages`와 `ko.ts`에 함께 더하고, 제품이 바꿀 수 있게 prop도 둔다. 한쪽에만 더하면 타입 오류가 난다.
 4. **내보내기.** 단순한 컴포넌트는 `src/index.ts`, 직접 확인할 컴포넌트는 `src/experimental.ts`에 더한다. 어느 쪽인지는 [결정 목록](./decisions.md)의 '완성도'에 있다.
 5. **테스트.** `packages/react/test/<이름>.browser.test.tsx`에서 공개 주소로 불러와 사용자가 하는 대로 누르고 친다. 상태마다 `expectAccessible`로 axe를 돌리고, 서버 렌더링할 모습은 `fixture.tsx`에 더한다. 포커스를 옮길 때는 `keys.ts`의 `TAB`을 쓴다. 타입이 막아야 하는 실수가 있으면 `<이름>.types.tsx`에 `@ts-expect-error`로 적는다. `pnpm typecheck`가 확인한다. 테두리나 색으로 상태를 보여 주면 `forced-colors.browser.test.tsx`에 더해 Windows 고대비 모드에서도 보이는지 확인한다.
 6. **기준 사진.** `packages/react/test/<이름>.visual.test.tsx`에서 `picture.tsx`의 `picture`로 2~5가지 모습을 찍는다. 두 테마는 저절로 함께 찍는다. 본보기는 `button.visual.test.tsx`다.
@@ -56,13 +56,15 @@
 - **`input`:** 브라우저가 검사하고 폼에 넣는 태그다. `type="hidden"`은 브라우저가 검사하지 않으니 쓰지 않는다.
 - **`target`:** 포커스를 받는 태그가 `input`과 다를 때만 적는다. 선택 상자라면 `input`은 화면에서 숨긴 `<select>`, `target`은 버튼이다. 숨긴 태그는 `Tab`과 스크린리더에서 뺀다.
 - **`validate`:** 제품의 함수를 지금 값으로 부르는 함수를 넘긴다. 체크박스는 켜졌는지, 금액 입력창은 숫자를 넘기면 된다. `setCustomValidity`는 쓰지 않는다. 이유는 `validation.ts`에 있다.
-- **묶음:** `role="group"`인 태그에 속성을 펼친다. 이름은 `aria-labelledby`로 이어진다. 이름표를 눌러도 포커스는 옮겨지지 않는다. 오류가 났을 때 포커스를 받을 수 있게 `tabIndex={-1}`을 적거나 `target`을 첫 번째 버튼으로 한다.
+- **묶음:** 돌려받은 속성은 `role="radiogroup"`이나 `role="group"`인 태그에 펼치고, `target`은 그 안에서 `Tab`이 가는 버튼으로 한다. `isGroup: true`를 함께 적는다. 이름은 묶음에 `aria-labelledby`로 이어지고, 이름이 빠졌는지는 `createSelection`이 본다. 적지 않으면 이름이 있어도 버튼에 이름이 없다는 경고가 나온다. 이름표를 눌러도 포커스는 옮겨지지 않는다. 본보기는 `segmented-control.tsx`다.
 - **보이는 글자와 보내는 값이 다르면** 보이는 `<input>`을 `input`으로 하고 `name`은 적지 않는다. 보내는 값은 `name`이 있는 `type="hidden"`에 따로 둔다.
 - **상태:** `data-required`와 `data-disabled`를 태그에 붙인다. `Field`가 이것을 보고 "필수"를 보여 주고 이름표의 색을 바꾼다.
-- **`input` 이벤트 없이 값이 바뀌면** 서버의 오류가 저절로 사라지지 않는다. 값을 바꾸는 곳에서 `FieldContext`의 `changed()`를 부른다.
+- **`input` 이벤트 없이 값이 바뀌면** 서버의 오류가 저절로 사라지지 않고, 이 값에 기대는 다른 칸도 다시 검사되지 않는다. 사용자가 바꾼 값이 `input`에 그려진 뒤 `input` 이벤트를 직접 낸다. 폼이 초기화될 때는 내지 않는다. 그때 내면 서버의 답이 사라진다.
+- **초기화:** 조각이 값을 기억하면 브라우저가 되돌리지 못한다. `reset`을 듣고 `defaultValue`로 되돌린다. `value`로 직접 다루는 값은 그대로 둔다.
+- **읽기 전용:** 숨긴 `input`은 `type="text"`로 한다. 체크박스와 `<select>`에는 읽기 전용이 없어 브라우저가 검사한다. 브라우저가 옛 값을 되살리지 않게 `autoComplete="off"`를 적는다.
 - **글자 크기:** 글을 치는 칸은 `max(16px, …)`로 적는다. 더 작으면 iPhone의 Safari가 화면을 키운다.
 
-체크박스, 필터 칩, 선택 상자, 금액 입력창의 시험용 모양을 이 방법으로 이어 봤고 세 브라우저에서 됐다. 체크박스의 이름표를 옆에 놓으려면 `field.css.ts`에 배치를 더해야 한다. 태그의 순서는 바꾸지 않아도 된다.
+전환 버튼은 이 방법으로 이었다. 체크박스, 선택 상자, 금액 입력창은 시험용 모양을 이어 봤고 세 브라우저에서 됐다. 필터 칩은 폼에 값을 넣지 않으므로 잇지 않는다. 체크박스의 이름표를 옆에 놓으려면 `field.css.ts`에 배치를 더해야 한다. 태그의 순서는 바꾸지 않아도 된다.
 
 ## 명령
 
