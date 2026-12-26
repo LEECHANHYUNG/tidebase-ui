@@ -194,10 +194,12 @@ function onInput(event: Event): void {
 
 /** It arrives before the values change, and the product can still stop it. */
 function onReset(event: Event): void {
-  const all = controlsOf(event.target as HTMLFormElement);
+  const form = event.target as HTMLFormElement;
+  const all = controlsOf(form);
   // React resets a form by itself once its action is done, in the same moment in which the
-  // answer of the server arrives. That answer has to stay.
-  const old = all.filter((it) => !it.isWaiting());
+  // answer of the server arrives. That answer has to stay. A control outside of the form
+  // cannot know what it is waiting for, so there it stays in any case.
+  const old = all.filter((it) => form.contains(it.input) && !it.isWaiting());
   setTimeout(() => {
     if (event.defaultPrevented) return;
     for (const control of all) show(control, undefined);

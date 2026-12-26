@@ -680,6 +680,35 @@ describe("an error of the server", () => {
     expect(seen).toEqual(["", "New."]);
   });
 
+  test("a field outside of the form keeps every answer too, also the same one again", async () => {
+    function Outside() {
+      const [state, save] = useActionState<{ error?: string; count: number }, FormData>(
+        async ({ count }) => ({ error: "No such shop.", count: count + 1 }),
+        { count: 0 },
+      );
+      return (
+        <>
+          <Field label="Shop" error={state.error}>
+            <TextField name="shop" form="far" />
+          </Field>
+          <form id="far" action={save}>
+            <Save />
+          </form>
+          <output>{state.count}</output>
+        </>
+      );
+    }
+    render(<Outside />);
+    for (const count of ["1", "2"]) {
+      await box().fill("Corner");
+      await expect.poll(shopError).toBe("");
+      await press();
+      await expect.element(page.getByRole("status")).toHaveTextContent(count);
+      await settle();
+      expect(errorOf()).toBe("No such shop.");
+    }
+  });
+
   test("it does not keep the form from being sent, changed or not", async () => {
     render(
       form(
