@@ -1,6 +1,7 @@
 import type { fixtures } from "./fixture.tsx";
 
 export interface MediaSettings {
+  colorScheme?: "light" | "dark" | null;
   forcedColors?: "active" | "none";
   reducedMotion?: "reduce" | "no-preference";
 }
