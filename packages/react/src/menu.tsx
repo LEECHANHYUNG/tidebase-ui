@@ -1,0 +1,53 @@
+"use client";
+
+import type { ReactNode } from "react";
+import { createPopup, createRovingFocus } from "./behaviors/index.ts";
+import { createReactParts, type PartProps } from "./create-react-parts.tsx";
+
+const menu = createReactParts("Menu", (id) =>
+  createPopup({
+    role: "menu",
+    ids: { trigger: `${id}-trigger`, content: `${id}-content` },
+    name: { from: "trigger" },
+    items: createRovingFocus({ itemRole: "menuitem" }),
+  }),
+);
+
+const Item = menu.part("item", "div");
+
+/** Holds one menu. Renders no element. */
+export const Menu = menu.Root;
+
+export interface MenuTriggerProps extends PartProps<"button"> {
+  /** Also names the menu for screen readers. */
+  children: ReactNode;
+}
+
+/** The button that opens the menu. */
+export const MenuTrigger: (props: MenuTriggerProps) => ReactNode = menu.part("trigger", "button");
+
+export interface MenuContentProps extends PartProps<"div"> {
+  children: ReactNode;
+}
+
+/** The surface that floats next to the trigger. */
+export const MenuContent: (props: MenuContentProps) => ReactNode = menu.part("content", "div");
+
+export interface MenuItemProps extends Omit<PartProps<"div">, "onSelect"> {
+  children: ReactNode;
+  /** Runs after the menu has closed and focus is back on the trigger. */
+  onSelect: () => void;
+}
+
+/** One action in the menu. */
+export function MenuItem({ onSelect, onClick, ...props }: MenuItemProps) {
+  return (
+    <Item
+      {...props}
+      onClick={(event) => {
+        onClick?.(event);
+        onSelect();
+      }}
+    />
+  );
+}
