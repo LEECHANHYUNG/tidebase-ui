@@ -89,23 +89,44 @@ export function computePlacement(input: PlacementInput): {
   };
 }
 
+interface Point {
+  left: number;
+  top: number;
+}
+
+type ViewportReading = Pick<VisualViewport, "pageLeft" | "pageTop" | "width" | "height">;
+
 /**
  * The visible area in the coordinates of getBoundingClientRect().
- * On iOS the on-screen keyboard shrinks and moves only the visual viewport, and
- * fixed elements stay with the layout viewport. The offset is the gap between them.
+ * Browsers disagree on where those start. While the iOS keyboard is up it is the
+ * corner of the visual viewport; in a zoomed-in Chromium it is the corner of the
+ * layout viewport. `offsetTop` is only right for the second. The scroll position
+ * has the same start as the rects in both, so subtracting it works everywhere.
  */
-function visibleArea(): Rect {
-  const viewport = window.visualViewport;
-  if (!viewport) {
-    const { clientWidth, clientHeight } = document.documentElement;
-    return { left: 0, top: 0, width: clientWidth, height: clientHeight };
-  }
+export function visibleArea(viewport: ViewportReading, scroll: Point): Rect {
   return {
-    left: viewport.offsetLeft,
-    top: viewport.offsetTop,
+    left: viewport.pageLeft - scroll.left,
+    top: viewport.pageTop - scroll.top,
     width: viewport.width,
     height: viewport.height,
   };
+}
+
+/**
+ * Where a fixed element without `translate` sits, in the same coordinates. This is
+ * not always 0: with the iOS keyboard up it is above the visible area.
+ */
+export function fixedOrigin(rect: Point, translate: Point): Point {
+  return { left: rect.left - translate.left, top: rect.top - translate.top };
+}
+
+function readVisibleArea(): Rect {
+  const viewport = window.visualViewport;
+  if (viewport) {
+    return visibleArea(viewport, { left: window.scrollX, top: window.scrollY });
+  }
+  const { clientWidth, clientHeight } = document.documentElement;
+  return { left: 0, top: 0, width: clientWidth, height: clientHeight };
 }
 
 function overlaps(a: Rect, b: Rect): boolean {
@@ -130,11 +151,16 @@ function clippingAncestors(element: HTMLElement): HTMLElement[] {
   return found;
 }
 
-function isVisible(anchor: Rect, clips: HTMLElement[], visible: Rect): boolean {
+function isVisible(
+  anchor: Rect,
+  clips: HTMLElement[],
+  visible: Rect,
+  origin: Point,
+): boolean {
   // An anchor behind the keyboard or outside a zoomed-in view still counts as
   // visible, so opening the keyboard or zooming in never closes the popup.
   const { clientWidth, clientHeight } = document.documentElement;
-  const page = { left: 0, top: 0, width: clientWidth, height: clientHeight };
+  const page = { ...origin, width: clientWidth, height: clientHeight };
   return (
     (overlaps(anchor, page) || overlaps(anchor, visible)) &&
     clips.every((clip) => overlaps(anchor, clip.getBoundingClientRect()))
@@ -157,6 +183,7 @@ export function createPosition(options: PositionOptions = {}): Position {
       const edge = (align === "start") === rtl ? "right" : "left";
       let wasVisible = false;
       let frame = 0;
+      let translate: Point = { left: 0, top: 0 };
 
       const set = (name: string, value: string) => {
         if (popup.style.getPropertyValue(name) !== value) {
@@ -170,11 +197,16 @@ export function createPosition(options: PositionOptions = {}): Position {
       set("inset", "0px auto auto 0px");
       set("margin", "0px");
       set("box-sizing", "border-box");
+      set("translate", "0px 0px");
 
       const update = () => {
-        const visible = visibleArea();
+        const visible = readVisibleArea();
         const anchorRect = anchor.getBoundingClientRect();
         set("max-width", `${visible.width - padding * 2}px`);
+
+        // Measured on the popup itself, so moving it with a CSS `transform` or a
+        // transition on `translate` would be undone. Animate an element inside it.
+        const origin = fixedOrigin(popup.getBoundingClientRect(), translate);
 
         const { left, top, maxHeight } = computePlacement({
           anchor: anchorRect,
@@ -190,9 +222,13 @@ export function createPosition(options: PositionOptions = {}): Position {
           padding,
         });
         set("max-height", `${maxHeight}px`);
-        set("translate", `${Math.round(left)}px ${Math.round(top)}px`);
+        translate = {
+          left: Math.round(left - origin.left),
+          top: Math.round(top - origin.top),
+        };
+        set("translate", `${translate.left}px ${translate.top}px`);
 
-        const nowVisible = isVisible(anchorRect, clips, visible);
+        const nowVisible = isVisible(anchorRect, clips, visible, origin);
         const becameHidden = wasVisible && !nowVisible;
         wasVisible = nowVisible;
         return becameHidden;

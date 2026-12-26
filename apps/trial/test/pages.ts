@@ -129,8 +129,9 @@ export function checkPages(mode: "dev" | "start") {
     await page.context().close();
   });
 
-  // Chromium cannot show the iOS keyboard. Zooming in also makes the visual
-  // viewport smaller than the layout viewport and moves it, so it runs the same code.
+  // Zooming in makes the visual viewport smaller than the layout viewport and moves
+  // it. This does not stand in for the iOS keyboard: Safari then measures rects from
+  // another corner. position.test.ts covers that with values read on iOS.
   test("the menu stays inside a visual viewport that is smaller and offset", async () => {
     const { page } = await open("/keyboard");
     const cdp = await page.context().newCDPSession(page);

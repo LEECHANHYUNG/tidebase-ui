@@ -173,3 +173,48 @@ test("createPosition works alone and keeps the popup on screen in the corner", a
   expect(surface.getBoundingClientRect().bottom).toBeLessThanOrEqual(anchor.getBoundingClientRect().top);
   stop();
 });
+
+test("createPosition stays under its anchor where iOS moves fixed elements for the keyboard", async () => {
+  // What Safari does with the keyboard up, rebuilt in Chromium: fixed elements
+  // start 330px above the visible area, and rects are measured from that area.
+  const shifted = document.body.appendChild(document.createElement("div"));
+  shifted.style.cssText = "position: fixed; inset: 0; transform: translateY(-330px)";
+  const surface = shifted.appendChild(document.createElement("div"));
+  surface.style.cssText = "width: 100px; height: 190px";
+  const anchor = document.body.appendChild(document.createElement("button"));
+  anchor.style.cssText = "display: block; margin-top: 500px; height: 44px";
+  document.body.appendChild(document.createElement("div")).style.height = "2000px";
+  vi.spyOn(window, "visualViewport", "get").mockImplementation(
+    () =>
+      ({
+        offsetLeft: 0,
+        offsetTop: 330,
+        pageLeft: window.scrollX,
+        pageTop: window.scrollY,
+        width: 390,
+        height: 384,
+      }) as VisualViewport,
+  );
+  const onAnchorHidden = vi.fn();
+  const gap = () => surface.getBoundingClientRect().top - anchor.getBoundingClientRect().bottom;
+
+  window.scrollTo(0, 400);
+  const stop = createPosition({ onAnchorHidden }).start(anchor, surface);
+  try {
+    expect(Math.abs(gap() - 4)).toBeLessThan(1);
+    window.scrollBy(0, 50);
+    await nextFrames();
+    expect(Math.abs(gap() - 4)).toBeLessThan(1);
+
+    // Above the visible area but not above the layout viewport.
+    window.scrollBy(0, 200);
+    await nextFrames();
+    expect(onAnchorHidden).not.toHaveBeenCalled();
+    window.scrollBy(0, 400);
+    await nextFrames();
+    expect(onAnchorHidden).toHaveBeenCalled();
+  } finally {
+    stop();
+    vi.restoreAllMocks();
+  }
+});
