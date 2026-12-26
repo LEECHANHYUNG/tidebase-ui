@@ -1,4 +1,10 @@
-import { type Browser, type BrowserContextOptions, chromium, type Page } from "playwright";
+import {
+  type Browser,
+  type BrowserContextOptions,
+  chromium,
+  type Page,
+  type Response,
+} from "playwright";
 import { afterAll, beforeAll } from "vitest";
 
 let browser: Browser;
@@ -23,15 +29,19 @@ export async function open(address: string, options: BrowserContextOptions = {})
     if (["error", "warning"].includes(message.type())) problems.push(message.text());
   });
   page.on("pageerror", (error) => problems.push(error.message));
-  const scripts: Promise<string>[] = [];
+  const scripts: Response[] = [];
   page.on("response", (response) => {
-    if (response.request().resourceType() === "script") scripts.push(response.text());
+    if (response.request().resourceType() === "script") scripts.push(response);
   });
   await page.goto(address, { waitUntil: "networkidle" });
   return {
     page,
     problems,
-    readScripts: async () => (await Promise.all(scripts)).join("\n"),
+    /**
+     * Fails if one of them cannot be read. Nothing is read before, because a page that closes
+     * while it is being read fails too, and most tests have nobody to hear that.
+     */
+    readScripts: async () => (await Promise.all(scripts.map((script) => script.text()))).join("\n"),
     close: () => context.close(),
   };
 }
