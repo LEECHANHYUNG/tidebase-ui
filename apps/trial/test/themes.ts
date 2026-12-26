@@ -280,14 +280,19 @@ export function checkThemes(mode: "dev" | "start") {
     },
   );
 
-  test("going back shows the theme that was chosen on the next page", async () => {
-    // Playwright turns off what keeps a page in memory after leaving it. Its smaller Chromium
-    // for tests cannot do that at all, so this takes the whole one.
-    const remembering = await chromium.launch({
-      channel: "chromium",
-      ignoreDefaultArgs: ["--disable-back-forward-cache"],
+  describe("in a browser that keeps a page in memory after leaving it", () => {
+    let remembering: Browser;
+    // Playwright turns that off. Its smaller Chromium for tests cannot do it at all, so this
+    // takes the whole one. Starting it can take longer than a test may.
+    beforeAll(async () => {
+      remembering = await chromium.launch({
+        channel: "chromium",
+        ignoreDefaultArgs: ["--disable-back-forward-cache"],
+      });
     });
-    try {
+    afterAll(() => remembering?.close());
+
+    test("going back shows the theme that was chosen on the next page", async () => {
       const page = await remembering.newPage({ colorScheme: "light" });
       await page.addInitScript(recordFrames);
       await page.goto(`${server.url}/theme/static`);
@@ -312,9 +317,8 @@ export function checkThemes(mode: "dev" | "start") {
       expect(frames.length).toBeGreaterThan(0);
       expect(await looksOf(page, frames)).toEqual(["dark dark"]);
       expect(await current(page)).toBe("dark");
-    } finally {
-      await remembering.close();
-    }
+      await page.close();
+    });
   });
 
   // Safari keeps a cookie from a script for 7 days, so every visit has to start them anew.
