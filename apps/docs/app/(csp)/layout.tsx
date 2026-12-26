@@ -8,7 +8,7 @@ import {
 import { cookies } from "next/headers";
 import type { ReactNode } from "react";
 import "pretendard/dist/web/variable/pretendardvariable-dynamic-subset.css";
-import "../(install)/globals.css";
+import "./globals.css";
 
 export default async function Layout({ children }: { children: ReactNode }) {
   const theme = toTheme((await cookies()).get(themeCookieName)?.value);

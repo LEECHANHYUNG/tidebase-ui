@@ -28,6 +28,14 @@ HTML에 처음부터 맞는 테마가 들어가서 자바스크립트가 꺼져 
 
 <include lang="tsx" meta='title="layout.tsx"'>../../app/(csp)/layout.tsx</include>
 
+`next.config.ts`에서 `cacheComponents`를 켰다면 같은 파일에 한 줄을 더한다. 새로 만든 Next.js 앱은 이 설정이 켜져 있다. 이 줄이 없으면 맨 위 레이아웃이 요청을 기다린다는 오류로 빌드가 멈춘다.
+
+```tsx title="layout.tsx"
+export const instant = false;
+```
+
+**대신 이 레이아웃을 쓰는 모든 페이지가 미리 만들어지지 않고 요청마다 그려진다.** 그것을 원하지 않으면 위의 정적 페이지 방법을 쓴다.
+
 ## 2. 테마를 바꾸고 읽는다
 
 <include lang="tsx" meta='title="theme-picker.tsx"'>../../examples/theme/picker.tsx</include>

@@ -1,4 +1,5 @@
 import { startNext } from "@tidebase-ui/build/start-next";
+import { themeCookieName } from "@tidebase-ui/react";
 import { afterAll, beforeAll, describe, expect, inject, test } from "vitest";
 import { build, type Files, newApps } from "./new-app";
 import { open, useBrowser } from "./open";
@@ -79,8 +80,10 @@ afterAll(apps.remove);
 useBrowser();
 
 let install: Code[];
+let theme: Code[];
 beforeAll(async () => {
   install = await readCode("");
+  theme = await readCode("/theme");
 });
 
 const isForTailwind = ({ code }: Code) => code.includes('@import "tailwindcss"');
@@ -169,5 +172,24 @@ describe("installing in an app with Tailwind", () => {
       return padding;
     });
     expect(own).toBe("7px");
+  }, 120_000);
+});
+
+describe("following the article about the theme", () => {
+  /** An app whose layout reads the cookie, as the article shows it. */
+  const withCookie = (): Files => ({
+    ...installed(false),
+    ...toFiles(theme.filter((it) => it.heading === "쿠키를 읽는 서버 페이지")),
+  });
+
+  test("a layout that reads the cookie builds with the settings of a new app", async () => {
+    const app = apps.add("cookie", { ...withCookie(), "app/page.tsx": page });
+    build(app);
+    const html = await visit(app, "start", async (url) => {
+      expect(await look(url)).toEqual(good);
+      const headers = { cookie: `${themeCookieName}=dark` };
+      return (await fetch(url, { headers })).text();
+    });
+    expect(html).toMatch(/<html[^>]* data-theme="dark"/);
   }, 120_000);
 });
