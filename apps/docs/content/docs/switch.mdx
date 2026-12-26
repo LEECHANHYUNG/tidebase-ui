@@ -1,0 +1,47 @@
+---
+title: 스위치
+description: 설정 하나를 켜고 끈다. HTML의 체크박스와 똑같이 폼에 들어간다.
+---
+
+```tsx
+import { Field, Switch } from "@tidebase-ui/react";
+```
+
+이름표가 있는 [입력 틀](/field) 안에 넣는다. 스위치는 줄의 끝에 놓이고, 이름표를 눌러도 바뀐다. 누르는 곳은 높이가 44px 이상이다. 키보드에서는 `Space`로 바꾼다.
+
+<Example name="switch/basic" />
+
+누르는 순간 바로 적용되는 설정에 쓴다. 저장 버튼을 누르기 전에 고르는 값이나, 여러 개 가운데 고르는 값에는 [체크박스](/checkbox)를 쓴다.
+
+**이름표는 켜졌을 때도 꺼졌을 때도 같은 말로 적는다.** 스크린리더가 이름표 뒤에 켜짐과 꺼짐을 읽는다. "알림 켜짐"처럼 상태를 이름표에 넣으면 "알림 켜짐, 켜짐"이나 "알림 꺼짐, 켜짐"으로 들린다.
+
+이름표를 보여 줄 자리가 없으면 `aria-label`을 적는다. 이름이 없으면 개발 중에 콘솔에 경고가 나온다.
+
+## 값
+
+`checked`와 `onCheckedChange`로 직접 다루거나 `defaultChecked`로 맡긴다.
+
+<Example name="switch/value" />
+
+- 켜져 있으면 폼에 `name`과 `value`가 들어간다. `value`를 적지 않으면 `on`이다. 꺼져 있으면 아무것도 들어가지 않는다.
+- 자바스크립트가 준비되기 전에 누른 것은 `onCheckedChange`로만 전해진다. HTML의 `onChange`에는 오지 않는다.
+- `required`이면 켜야 폼이 보내진다. `validate`는 켜졌는지를 `true`나 `false`로 받는다.
+- 폼을 초기화하면 `defaultChecked`로 돌아간다. `checked`로 직접 다루는 것은 제품의 값이 그대로 남는다.
+
+## 읽기 전용과 비활성
+
+읽기 전용은 포커스가 가고 폼에도 들어간다. 비활성은 둘 다 아니다.
+
+<Example name="switch/states" />
+
+읽기 전용일 때의 동작은 [체크박스](/checkbox#읽기-전용과-비활성)와 같다.
+
+## 고쳐도 되는 것
+
+`className`과 `style`은 맨 바깥 상자에 들어간다. 바깥 여백과 놓이는 자리를 바꾸는 것만 약속한다. `ref`와 나머지 속성은 `<input>`에 들어간다.
+
+## Prop
+
+`<input>`의 HTML 속성도 받는다. 아래는 tidebase가 직접 정한 것이다.
+
+<PropTable component="Switch" />

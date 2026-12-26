@@ -9,6 +9,10 @@ import ButtonLink from "./button/link";
 import ButtonLooks from "./button/looks";
 import ButtonPending from "./button/pending";
 import ButtonSave from "./button/save";
+import CheckboxAll from "./checkbox/all";
+import CheckboxBasic from "./checkbox/basic";
+import CheckboxGroup from "./checkbox/group";
+import CheckboxStates from "./checkbox/states";
 import FieldBasic from "./field/basic";
 import FieldServerError from "./field/server-error";
 import FieldValidate from "./field/validate";
@@ -16,6 +20,9 @@ import IconButtonIcon from "./icon-button/icon";
 import IconButtonLink from "./icon-button/link";
 import IconButtonLooks from "./icon-button/looks";
 import IconButtonOwnIcon from "./icon-button/own-icon";
+import SwitchBasic from "./switch/basic";
+import SwitchStates from "./switch/states";
+import SwitchValue from "./switch/value";
 import TextFieldIcon from "./text-field/icon";
 import TextFieldStates from "./text-field/states";
 import TextFieldTypes from "./text-field/types";
@@ -47,6 +54,13 @@ export const examples = {
   "amount-field/limits": AmountFieldLimits,
   "amount-field/value": AmountFieldValue,
   "amount-field/states": AmountFieldStates,
+  "checkbox/basic": CheckboxBasic,
+  "checkbox/group": CheckboxGroup,
+  "checkbox/all": CheckboxAll,
+  "checkbox/states": CheckboxStates,
+  "switch/basic": SwitchBasic,
+  "switch/value": SwitchValue,
+  "switch/states": SwitchStates,
   "theme/picker": ThemePicker,
 } satisfies Record<string, ComponentType>;
 

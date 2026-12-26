@@ -11,6 +11,8 @@
     "field",
     "text-field",
     "textarea",
-    "amount-field"
+    "amount-field",
+    "checkbox",
+    "switch"
   ]
 }
