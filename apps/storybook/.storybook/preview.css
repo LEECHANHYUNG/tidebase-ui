@@ -1,14 +1,10 @@
-/* Only the background of the stories. The colors of the system stand in for a page. */
+/* Only the page behind the stories. */
 section[data-theme] {
   display: flex;
   flex-wrap: wrap;
   gap: 16px;
   align-items: center;
   padding: 24px;
-  background: Canvas;
-  color: CanvasText;
-  color-scheme: light;
-}
-section[data-theme="dark"] {
-  color-scheme: dark;
+  background: var(--tide-color-bg-page);
+  color: var(--tide-color-text-neutral);
 }
