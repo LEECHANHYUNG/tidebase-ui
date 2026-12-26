@@ -1,4 +1,4 @@
-import { Button, Field, IconButton, Textarea, TextField } from "@tidebase-ui/react";
+import { AmountField, Button, Field, IconButton, Textarea, TextField } from "@tidebase-ui/react";
 import { Plus } from "lucide-react";
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
 import { commands, page, server, userEvent } from "vitest/browser";
@@ -143,8 +143,37 @@ describe.skipIf(server.browser === "webkit")("high contrast mode", () => {
       expect(getComputedStyle(error.previousElementSibling!).display).not.toBe("none");
     });
 
-    test("the focus ring shows", async () => {
-      render(<TextField aria-label="Shop" {...named("shop")} />);
+    test("an amount: the border, the digits and the unit show", async () => {
+      const amount = (name: string, props: object, error?: string) => (
+        <Field key={name} label={name} error={error}>
+          <AmountField defaultValue={18500} {...named(name)} {...props} />
+        </Field>
+      );
+      render(
+        <>
+          {amount("normal", {})}
+          {amount("read-only", { readOnly: true })}
+          {amount("disabled", { disabled: true })}
+          {amount("invalid", {}, "Too much.")}
+        </>,
+      );
+      await expect.element(page.getByTestId("invalid")).toBeVisible();
+      for (const name of ["normal", "read-only", "disabled", "invalid"]) {
+        const { color, borderColor, borderStyle, borderWidth } = getComputedStyle(find(name));
+        expect(borderStyle).toBe("solid");
+        expect(Number.parseFloat(borderWidth)).toBeGreaterThanOrEqual(1);
+        expect([read("Canvas"), "rgba(0, 0, 0, 0)"]).not.toContain(borderColor);
+        expect(color).toBe(read(name === "disabled" ? "GrayText" : "FieldText"));
+        const unit = getComputedStyle(find(name).nextElementSibling!);
+        expect(unit.color).toBe(read(name === "disabled" ? "GrayText" : "CanvasText"));
+      }
+    });
+
+    test.each([
+      ["TextField", TextField],
+      ["AmountField", AmountField],
+    ])("the focus ring shows on %s", async (_name, Control) => {
+      render(<Control aria-label="Shop" {...named("shop")} />);
       await page.getByTestId("shop").click();
       const { outlineStyle, outlineWidth, outlineColor } = getComputedStyle(find("shop"));
       expect({ outlineStyle, outlineWidth }).toEqual({

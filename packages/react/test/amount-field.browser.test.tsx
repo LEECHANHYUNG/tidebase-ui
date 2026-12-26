@@ -1,0 +1,1183 @@
+import {
+  AmountField,
+  Button,
+  Field,
+  koMessages,
+  MessagesProvider,
+  TextField,
+} from "@tidebase-ui/react";
+import { type ComponentProps, createRef, useActionState, useState } from "react";
+import { afterEach, describe, expect, test, vi } from "vitest";
+import { commands, page, server, userEvent } from "vitest/browser";
+import "@tidebase-ui/react/styles.css";
+import "pretendard/dist/web/variable/pretendardvariable-dynamic-subset.css";
+import { box, look, paste, put, REDO, send, tag, UNDO } from "./amount.ts";
+import { expectAccessible } from "./axe.ts";
+import { AmountFields, AmountsFromServer } from "./fixture.tsx";
+import { container, hydrate, render, watchProblems } from "./render.tsx";
+
+type Props = ComponentProps<typeof AmountField>;
+const Amount = (props: Props) => <AmountField aria-label="Amount" {...props} />;
+const inForm = (props: Props = {}) => (
+  <form>
+    <Amount name="amount" {...props} />
+  </form>
+);
+const form = () => container.querySelector("form") as HTMLFormElement;
+/** What the form would send right now. */
+const sent = () => new FormData(form()).get("amount");
+/** Longer than anything here waits before it does something. */
+const settle = () => new Promise((done) => setTimeout(done, 100));
+
+afterEach(() => {
+  document.querySelector("[data-tide-announcer]")?.remove();
+  document.documentElement.removeAttribute("style");
+  document.documentElement.removeAttribute("data-theme");
+  // Closes the bubble of the browser. In Firefox it would outlive its field.
+  (document.activeElement as HTMLElement | null)?.blur();
+});
+
+describe("typing", () => {
+  test("commas come while typing, and every step is told and sent as a plain number", async () => {
+    const onValueChange = vi.fn();
+    render(inForm({ onValueChange }));
+    await box().click();
+    const seen: string[] = [];
+    for (const key of "1234567") {
+      await userEvent.keyboard(key);
+      seen.push(look());
+    }
+    expect(seen).toEqual(["1|", "12|", "123|", "1,234|", "12,345|", "123,456|", "1,234,567|"]);
+    expect(onValueChange.mock.calls.flat()).toEqual([1, 12, 123, 1234, 12345, 123456, 1234567]);
+    expect(sent()).toBe("1234567");
+  });
+
+  test("an empty field is `null`, and not the same as 0", async () => {
+    const onValueChange = vi.fn();
+    render(inForm({ onValueChange }));
+    await box().click();
+    expect(sent()).toBe("");
+    await userEvent.keyboard("0");
+    expect([look(), sent()]).toEqual(["0|", "0"]);
+    await userEvent.keyboard("{Backspace}");
+    expect([look(), sent()]).toEqual(["|", ""]);
+    expect(onValueChange.mock.calls.flat()).toEqual([0, null]);
+  });
+
+  test.each([
+    ["-5000", "5,000|"],
+    ["1a2b3", "123|"],
+    ["12.50", "1,250|"],
+    ["1e3", "13|"],
+    ["+1 2,3", "123|"],
+    ["007", "7|"],
+    ["000", "0|"],
+    ["050", "50|"],
+  ])("won: the keys %s make %s", async (keys, result) => {
+    render(<Amount />);
+    await box().click();
+    await userEvent.keyboard(keys);
+    expect(look()).toBe(result);
+  });
+
+  test.each([
+    [".", "0.|", 0],
+    [".5", "0.5|", 0.5],
+    ["12.", "12.|", 12],
+    ["0.0", "0.0|", 0],
+    ["0.10", "0.10|", 0.1],
+    ["1234.567", "1,234.56|", 1234.56],
+    ["1.2.3", "1.23|", 1.23],
+    ["-1.5", "1.5|", 1.5],
+  ])("dollars: the keys %s make %s", async (keys, result, amount) => {
+    const onValueChange = vi.fn();
+    render(inForm({ currency: "USD", onValueChange }));
+    await box().click();
+    await userEvent.keyboard(keys);
+    await settle();
+    expect(look()).toBe(result);
+    expect(sent()).toBe(String(amount));
+    expect(onValueChange).toHaveBeenLastCalledWith(amount);
+  });
+
+  test.each([
+    ["JPY", "12.5", "125|"],
+    ["KWD", "1.2345", "1.234|"],
+    ["usd", "1.234", "1.23|"],
+    ["IDR", "1.50", "1.50|"],
+  ])("%s has its own number of decimals", async (currency, keys, result) => {
+    render(<Amount currency={currency} />);
+    await box().click();
+    await userEvent.keyboard(keys);
+    expect(look()).toBe(result);
+  });
+
+  test("on leaving, an unfinished amount looks like any other one, and is still the same", async () => {
+    const onValueChange = vi.fn();
+    render(inForm({ currency: "USD", onValueChange }));
+    for (const [keys, text, amount] of [
+      ["12.", "12", "12"],
+      ["0.5", "0.50", "0.5"],
+      [".", "0", "0"],
+      ["0.00", "0", "0"],
+    ] as const) {
+      await box().click();
+      await userEvent.keyboard(keys);
+      expect(sent()).toBe(amount);
+      onValueChange.mockClear();
+      tag().blur();
+      expect([tag().value, sent()]).toEqual([text, amount]);
+      expect(onValueChange).not.toHaveBeenCalled();
+      await userEvent.clear(box());
+    }
+  });
+
+  test("a digit too many does nothing, up to the largest amount that a number keeps", async () => {
+    render(
+      <>
+        <Amount defaultValue={Number.MAX_SAFE_INTEGER} />
+        <Amount aria-label="Dollars" currency="USD" />
+      </>,
+    );
+    await put("9,007,199,254,740,991|");
+    await userEvent.keyboard("0");
+    expect(look()).toBe("9,007,199,254,740,991|");
+    await userEvent.keyboard("{Backspace}2");
+    expect(look()).toBe("900,719,925,474,099|");
+    await userEvent.keyboard("1");
+    expect(look()).toBe("9,007,199,254,740,991|");
+
+    await box("Dollars").click();
+    await userEvent.keyboard("99999999999999.999");
+    expect(look("Dollars")).toBe("9,999,999,999,999.99|");
+  });
+
+  test("letters, signs and digits are gone even for the product: `onChange` has the final text", async () => {
+    const texts: string[] = [];
+    render(<Amount onChange={(event) => texts.push(event.target.value)} />);
+    await box().click();
+    await userEvent.keyboard("12a34");
+    expect(texts).toEqual(["1", "12", "123", "1,234"]);
+  });
+});
+
+describe("the caret", () => {
+  test.each([
+    // From, the key, to.
+    ["1,234,5|67", "{Backspace}", "123,4|67"],
+    ["12,3|45", "{Delete}", "1,23|5"],
+    ["12|,345", "{Delete}", "1,2|45"],
+    ["12,|345", "{Backspace}", "1|,345"],
+    ["12|,345", "{Backspace}", "1|,345"],
+    ["12,|345", "{Delete}", "1,2|45"],
+    ["1,2|34", "9", "12,9|34"],
+    ["|1,234", "5", "5|1,234"],
+    ["123|", "4", "1,234|"],
+    ["1,[23]4", "{Backspace}", "1|4"],
+    ["1,[23]4", "9", "19|4"],
+    ["[1,234]", "7", "7|"],
+    ["1[,]234", "{Backspace}", "|234"],
+    ["1[,2]34", "0", "1,0|34"],
+    ["|1,234", "{Backspace}", "|1,234"],
+    ["1,234|", "{Delete}", "1,234|"],
+    // Whoever deletes the 1 of 1,000 is about to type another digit there.
+    ["1|,000", "{Backspace}", "|000"],
+    ["1|,000", "{Backspace}5", "5|,000"],
+    ["1|,000,000", "{Backspace}25", "25|,000,000"],
+    ["|100", "0", "|100"],
+  ])("%s and %s: %s", async (from, keys, to) => {
+    render(<Amount defaultValue={Number(from.replace(/\D/g, ""))} />);
+    await put(from);
+    await userEvent.keyboard(keys);
+    expect(look()).toBe(to);
+  });
+
+  // Safari says "backward" for both keys once something is selected.
+  test("a selected comma takes the digit after it along with Delete", async () => {
+    render(<Amount defaultValue={1234} />);
+    await put("1[,]234");
+    await userEvent.keyboard("{Delete}");
+    expect(look()).toBe(server.browser === "webkit" ? "|234" : "1|34");
+  });
+
+  test.each([
+    ["|5.25", "{Delete}", "|.25"],
+    ["|5.25", "{Delete}7", "7|.25"],
+    ["12.|50", "{Backspace}", "1,2|50"],
+    ["12.|50", "7", "12.|50"],
+    ["1|,234.50", ".", "1|,234.50"],
+  ])("dollars, %s and %s: %s", async (from, keys, to) => {
+    render(<Amount currency="USD" defaultValue={Number(from.replace(/[|,]/g, ""))} />);
+    await put(from);
+    await userEvent.keyboard(keys);
+    expect(look()).toBe(to);
+  });
+
+  test("zeros that were left at the start are gone after leaving", async () => {
+    render(inForm({ defaultValue: 1050 }));
+    await put("1|,050");
+    await userEvent.keyboard("{Backspace}");
+    expect([look(), sent()]).toEqual(["|050", "50"]);
+    tag().blur();
+    await expect.element(box()).toHaveValue("50");
+  });
+
+  test("a paste in the middle lands there", async () => {
+    render(<Amount defaultValue={1200} />);
+    await put("1,2|00");
+    await paste("34,567");
+    expect(look()).toBe("123,456,7|00");
+  });
+
+  test("a cut takes the digits along, and leaves an amount", async () => {
+    render(inForm({ defaultValue: 1234567 }));
+    await put("1,2[34],567");
+    await userEvent.cut();
+    expect([look(), sent()]).toEqual(["12|,567", "12567"]);
+    await put("12,567|");
+    await userEvent.paste();
+    expect([look(), sent()]).toEqual(["1,256,734|", "1256734"]);
+  });
+});
+
+describe("undo and redo", () => {
+  /**
+   * Presses until the text is there. Not once more: Safari keeps one list for the whole page,
+   * and would go on with the fields of the tests before.
+   */
+  async function pressUntil(text: string, keys: string): Promise<string[]> {
+    const seen: string[] = [];
+    while (tag().value !== text && seen.length < 12) {
+      await userEvent.keyboard(keys);
+      await settle();
+      seen.push(look());
+    }
+    return seen;
+  }
+
+  test("they go through the amounts that were there, and what is sent goes along", async () => {
+    const onValueChange = vi.fn();
+    render(inForm({ onValueChange }));
+    await box().click();
+    const seen = [""];
+    for (const key of ["1", "2", "3", "4", "5", "{ArrowLeft}", "{Backspace}", "8", "a", "9"]) {
+      await userEvent.keyboard(key);
+      seen.push(tag().value);
+    }
+    expect(look()).toBe("123,89|5");
+    const back = await pressUntil("", UNDO);
+    expect([tag().value, sent()]).toEqual(["", ""]);
+    expect(onValueChange).toHaveBeenLastCalledWith(null);
+    const forth = await pressUntil("123,895", REDO);
+    expect([tag().value, sent()]).toEqual(["123,895", "123895"]);
+    expect(onValueChange).toHaveBeenLastCalledWith(123895);
+    for (const it of [...back, ...forth]) {
+      expect(it).toContain("|");
+      expect(seen).toContain(it.replace("|", ""));
+    }
+    // Safari puts everything that was typed without a break into one step.
+    if (server.browser !== "webkit") {
+      expect(back.map((it) => it.replace("|", ""))).toEqual([
+        "12,385",
+        "1,235",
+        "12,345",
+        "1,234",
+        "123",
+        "",
+      ]);
+    }
+  });
+
+  test("they also work when the product holds the amount", async () => {
+    function Held() {
+      const [value, setValue] = useState<number | null>(null);
+      return inForm({ value, onValueChange: setValue });
+    }
+    render(<Held />);
+    await box().click();
+    await userEvent.keyboard("12345");
+    await pressUntil("", UNDO);
+    expect([tag().value, sent()]).toEqual(["", ""]);
+    await pressUntil("12,345", REDO);
+    expect([tag().value, sent()]).toEqual(["12,345", "12345"]);
+  });
+
+  test("a cut and a paste are one step each", async () => {
+    render(inForm({ defaultValue: 1234567 }));
+    await put("1,2[34],567");
+    await userEvent.cut();
+    expect(look()).toBe("12|,567");
+    await settle();
+    await paste("₩8,000");
+    expect(look()).toBe("128,000|,567");
+    const back = await pressUntil("1,234,567", UNDO);
+    expect([tag().value, sent()]).toEqual(["1,234,567", "1234567"]);
+    if (server.browser !== "webkit") expect(back).toHaveLength(2);
+    const forth = await pressUntil("128,000,567", REDO);
+    expect(forth).toHaveLength(back.length);
+    expect([tag().value, sent()]).toEqual(["128,000,567", "128000567"]);
+  });
+
+  // The browser decides how much that is, so the field can only put it right afterwards.
+  test("a word that the browser deletes by itself comes back whole", async () => {
+    const mod = server.platform === "darwin" ? "Alt" : "Control";
+    render(inForm({ defaultValue: 1234567 }));
+    await put("1,234,5|67");
+    await userEvent.keyboard(`{${mod}>}{Backspace}{/${mod}}`);
+    const deleted = sent();
+    await expect.poll(() => tag().value.replaceAll(",", "")).toBe(deleted);
+    await settle();
+    expect(tag().value).toMatch(/^(\d{1,3}(,\d{3})*)?$/);
+    expect(deleted).not.toBe("1234567");
+    await userEvent.keyboard(UNDO);
+    await settle();
+    expect([tag().value, sent()]).toEqual(["1,234,567", "1234567"]);
+    await userEvent.keyboard(REDO);
+    await settle();
+    expect([tag().value.replaceAll(",", ""), sent()]).toEqual([deleted, deleted]);
+  });
+
+  test("a paste that was refused leaves nothing to undo", async () => {
+    render(<Amount />);
+    await box().click();
+    await userEvent.keyboard("12");
+    await paste("1만 2천원");
+    await userEvent.keyboard(UNDO);
+    expect(tag().value).toBe("");
+  });
+});
+
+describe("a paste", () => {
+  const won: [string, string][] = [
+    ["12,000원", "12000"],
+    ["₩12,000", "12000"],
+    [" 12000 ", "12000"],
+    ["￦12,000", "12000"],
+    ["KRW 12,000", "12000"],
+    ["12,000 KRW", "12000"],
+    ["\u00a012,000\u00a0원\n", "12000"],
+    ["１２，０００원", "12000"],
+    ["12,000.00", "12000"],
+    ["0012", "12"],
+    ["1,234,567,890", "1234567890"],
+  ];
+  test.each(won)("won: %j is %s", async (text, amount) => {
+    render(inForm());
+    await box().click();
+    await paste(text);
+    expect(sent()).toBe(amount);
+    expect(look()).toBe(`${Number(amount).toLocaleString("en")}|`);
+  });
+
+  const dollars: [string, string][] = [
+    ["$1,234.5", "1234.5"],
+    ["US$12", "12"],
+    ["12.50 USD", "12.5"],
+    [".5", "0.5"],
+    ["1,234", "1234"],
+  ];
+  test.each(dollars)("dollars: %j is %s", async (text, amount) => {
+    render(inForm({ currency: "USD" }));
+    await box().click();
+    await paste(text);
+    expect(sent()).toBe(amount);
+  });
+
+  test.each([
+    ["KRW", "12.50"],
+    ["KRW", "12.000"],
+    ["KRW", "1만 2천원"],
+    ["KRW", "-5,000"],
+    ["KRW", "−5,000"],
+    ["KRW", "(5,000)"],
+    ["KRW", "$12"],
+    ["KRW", "12,00"],
+    ["KRW", "12 000"],
+    ["KRW", "12,000원 13,000원"],
+    ["KRW", "12,000~13,000"],
+    ["KRW", "1e3"],
+    ["KRW", "원"],
+    ["KRW", "커피"],
+    ["KRW", "99999999999999999"],
+    ["USD", "1.234,56"],
+    ["USD", "1.234"],
+    ["USD", "1,5"],
+    ["USD", "₩12"],
+    ["USD", "CA$12"],
+  ])("%s: %j could be another amount, so everything stays as it is", async (currency, text) => {
+    const onValueChange = vi.fn();
+    render(inForm({ currency, defaultValue: 7000, onValueChange }));
+    for (const from of ["7,[00]0", "[7,000]"]) {
+      await put(from);
+      await paste(text);
+      expect(look()).toBe(from);
+    }
+    expect(sent()).toBe("7000");
+    expect(onValueChange).not.toHaveBeenCalled();
+  });
+});
+
+test("what the browser fills in is read as a whole, also after a key that did nothing", async () => {
+  const onValueChange = vi.fn();
+  render(inForm({ defaultValue: 1234, onValueChange }));
+  const fill = (text: string) => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(tag(), text);
+    tag().dispatchEvent(new InputEvent("input", { bubbles: true }));
+  };
+  await put("1,234|");
+  await userEvent.keyboard("a");
+  fill("1,234,567원");
+  expect([tag().value, sent()]).toEqual(["1,234,567", "1234567"]);
+  await userEvent.keyboard("a");
+  fill("1.234,56");
+  expect([tag().value, sent()]).toEqual(["1,234,567", "1234567"]);
+  fill("");
+  expect([tag().value, sent()]).toEqual(["", ""]);
+  expect(onValueChange.mock.calls).toEqual([[1234567], [null]]);
+});
+
+describe("keyboards that put characters together", () => {
+  /** What Android does: no key that says anything, and nobody can stop it. */
+  describe.skipIf(server.browser !== "chromium")("for real, in Chromium", () => {
+    const compose = (text: string) =>
+      send("Input.imeSetComposition", {
+        text,
+        selectionStart: text.length,
+        selectionEnd: text.length,
+      });
+    const commit = (text: string) => send("Input.insertText", { text });
+
+    test("text that comes without a key lands once", async () => {
+      const onKeyDown = vi.fn();
+      const onValueChange = vi.fn();
+      render(inForm({ onKeyDown, onValueChange }));
+      await box().click();
+      for (const digit of "12345") await commit(digit);
+      expect([look(), sent()]).toEqual(["12,345|", "12345"]);
+      expect(onValueChange.mock.calls.flat()).toEqual([1, 12, 123, 1234, 12345]);
+      expect(onKeyDown).not.toHaveBeenCalled();
+      await commit("커피");
+      await commit("6789원");
+      expect([look(), sent()]).toEqual(["123,456,789|", "123456789"]);
+    });
+
+    test("digits that are put together count once, and get their commas at the end", async () => {
+      const onValueChange = vi.fn();
+      render(inForm({ onValueChange, defaultValue: 9 }));
+      await put("9|");
+      for (const text of ["1", "12", "123", "1234"]) await compose(text);
+      expect(tag().value).toBe("91234");
+      expect(sent()).toBe("91234");
+      expect(onValueChange.mock.calls.flat()).toEqual([91, 912, 9123, 91234]);
+      await commit("1234");
+      await expect.poll(() => look()).toBe("91,234|");
+      expect(onValueChange).toHaveBeenCalledTimes(4);
+    });
+
+    test("wide digits of a Japanese keyboard are digits", async () => {
+      render(inForm());
+      await box().click();
+      for (const text of ["１", "１２", "１２３４"]) await compose(text);
+      expect(sent()).toBe("1234");
+      await commit("１２３４");
+      await expect.poll(() => look()).toBe("1,234|");
+    });
+
+    test("a letter of Korean goes away once it is complete, and the amount never changes", async () => {
+      const onValueChange = vi.fn();
+      render(inForm({ onValueChange, defaultValue: 1200 }));
+      await put("1,2|00");
+      for (const text of ["ㅎ", "하", "한"]) {
+        await compose(text);
+        expect(sent()).toBe("1200");
+      }
+      // The next one starts before this one is put right.
+      await commit("한");
+      await compose("ㄱ");
+      await compose("그");
+      await commit("그");
+      await expect.poll(() => look()).toBe("1,2|00");
+      await commit("3");
+      expect([look(), sent()]).toEqual(["12,3|00", "12300"]);
+      expect(onValueChange.mock.calls).toEqual([[12300]]);
+    });
+
+    test("a digit right after such a letter counts once", async () => {
+      render(inForm());
+      await box().click();
+      await compose("ㅎ");
+      await commit("ㅎ");
+      await commit("1");
+      await commit("2");
+      await expect.poll(() => look()).toBe("12|");
+      expect(sent()).toBe("12");
+    });
+
+    test("a product that holds the amount does not break it", async () => {
+      function Held() {
+        const [value, setValue] = useState<number | null>(null);
+        return inForm({ value, onValueChange: setValue });
+      }
+      render(<Held />);
+      await box().click();
+      for (const text of ["1", "12", "1234"]) await compose(text);
+      await commit("1234");
+      await expect.poll(() => look()).toBe("1,234|");
+      expect(sent()).toBe("1234");
+    });
+
+    test("an amount that the product does not take goes away once it is complete", async () => {
+      render(inForm({ value: 5000, onValueChange: () => {} }));
+      await put("5,0|00");
+      await compose("1");
+      await commit("1");
+      await expect.poll(() => [tag().value, sent()]).toEqual(["5,000", "5000"]);
+      await compose("１");
+      await commit("１");
+      await expect.poll(() => [tag().value, sent()]).toEqual(["5,000", "5000"]);
+    });
+
+    test("undo skips the letters that were only there for a moment", async () => {
+      render(inForm());
+      await box().click();
+      await userEvent.keyboard("12");
+      await compose("ㅎ");
+      await commit("ㅎ");
+      await expect.poll(() => look()).toBe("12|");
+      await userEvent.keyboard(UNDO);
+      await expect.poll(() => tag().value).toBe("");
+      expect(sent()).toBe("");
+      for (let press = 0; press < 5; press++) {
+        await userEvent.keyboard(REDO);
+        await settle();
+      }
+      expect([tag().value, sent()]).toEqual(["12", "12"]);
+    });
+  });
+
+  /** The three browsers do the same things in another order. These events are made up. */
+  const orders: [string, ("end" | "input")[]][] = [
+    ["the last text before the end, as in Chromium and Safari", ["input", "end"]],
+    ["the last text after the end, as in Firefox", ["end", "input"]],
+  ];
+  test.each(orders)("%s", async (_name, order) => {
+    const onValueChange = vi.fn();
+    render(inForm({ onValueChange, defaultValue: 12 }));
+    await put("12|");
+    const node = tag();
+    const setText = (text: string) =>
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(node, text);
+    const input = (isComposing: boolean) =>
+      node.dispatchEvent(
+        new InputEvent("input", { bubbles: true, isComposing, inputType: "insertCompositionText" }),
+      );
+    node.dispatchEvent(new CompositionEvent("compositionstart", { bubbles: true }));
+    setText("12３");
+    input(true);
+    expect(sent()).toBe("123");
+    for (const step of order) {
+      if (step === "input") {
+        setText("12３４");
+        input(order[0] === "input");
+      } else node.dispatchEvent(new CompositionEvent("compositionend", { bubbles: true }));
+    }
+    expect(sent()).toBe("1234");
+    await expect.poll(() => tag().value).toBe("1,234");
+    expect(onValueChange.mock.calls.flat()).toEqual([123, 1234]);
+  });
+
+  test("leaving in the middle of a letter puts the amount right", async () => {
+    render(inForm({ defaultValue: 12 }));
+    await put("12|");
+    tag().dispatchEvent(new CompositionEvent("compositionstart", { bubbles: true }));
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(tag(), "12ㅎ");
+    tag().dispatchEvent(new InputEvent("input", { bubbles: true, isComposing: true }));
+    tag().blur();
+    expect([tag().value, sent()]).toEqual(["12", "12"]);
+  });
+});
+
+describe("the product holds the amount", () => {
+  test("it changes the text only when it is another amount", async () => {
+    function Held() {
+      const [value, setValue] = useState<number | null>(null);
+      return (
+        <>
+          {inForm({ currency: "USD", value, onValueChange: setValue })}
+          <button onClick={() => setValue(5000)}>Set</button>
+          <button onClick={() => setValue(null)}>Clear</button>
+          <output>{String(value)}</output>
+        </>
+      );
+    }
+    render(<Held />);
+    await box().click();
+    await userEvent.keyboard("12.");
+    expect(look()).toBe("12.|");
+    await userEvent.keyboard("0");
+    expect(look()).toBe("12.0|");
+    await userEvent.keyboard("5");
+    await expect.element(page.getByRole("status")).toHaveTextContent("12.05");
+    await page.getByRole("button", { name: "Set" }).click();
+    await expect.element(box()).toHaveValue("5,000");
+    expect(sent()).toBe("5000");
+    await page.getByRole("button", { name: "Clear" }).click();
+    await expect.element(box()).toHaveValue("");
+    expect(sent()).toBe("");
+  });
+
+  test("an amount that it does not take goes away, every time", async () => {
+    const onValueChange = vi.fn();
+    render(inForm({ value: 5000, onValueChange }));
+    await put("5,0|00");
+    await userEvent.keyboard("1");
+    expect([look(), sent()]).toEqual(["5,0|00", "5000"]);
+    await userEvent.keyboard("1");
+    expect(look()).toBe("5,0|00");
+    expect(onValueChange.mock.calls).toEqual([[50100], [50100]]);
+  });
+
+  test("another amount than the typed one shows, and is what is sent", async () => {
+    function Capped() {
+      const [value, setValue] = useState<number | null>(null);
+      return inForm({
+        value,
+        onValueChange: (it) => setValue(it === null ? null : Math.min(it, 100)),
+      });
+    }
+    render(<Capped />);
+    await box().click();
+    await userEvent.keyboard("99");
+    expect(look()).toBe("99|");
+    await userEvent.keyboard("9");
+    expect([look(), sent()]).toEqual(["100|", "100"]);
+  });
+
+  test.each([-1, Number.NaN, Number.POSITIVE_INFINITY, 2 ** 53])(
+    "%d is not an amount: the field is empty and says so while developing",
+    async (value) => {
+      const problems = watchProblems();
+      render(inForm({ value }));
+      await expect.element(box()).toHaveValue("");
+      expect(sent()).toBe("");
+      expect(String(problems)).toContain("it cannot show");
+    },
+  );
+
+  test("the errors of adding numbers do not show", async () => {
+    render(inForm({ currency: "USD", value: 0.1 + 0.2 }));
+    await expect.element(box()).toHaveValue("0.30");
+    expect(sent()).toBe("0.3");
+  });
+});
+
+test("another currency takes away the decimals it does not have, and says so", async () => {
+  const onValueChange = vi.fn();
+  const field = (currency: string) => inForm({ currency, onValueChange });
+  render(field("USD"));
+  await box().click();
+  await userEvent.keyboard("12.70");
+  onValueChange.mockClear();
+  render(field("EUR"));
+  await expect.element(page.getByText("€")).toBeVisible();
+  expect(tag().value).toBe("12.70");
+  expect(onValueChange).not.toHaveBeenCalled();
+  render(field("KRW"));
+  await expect.element(box()).toHaveValue("13");
+  expect(sent()).toBe("13");
+  expect(onValueChange.mock.calls).toEqual([[13]]);
+});
+
+describe("a form", () => {
+  test("the text with commas is never sent, and every state is the same for both tags", async () => {
+    render(
+      <>
+        <form id="far" />
+        <form id="near">
+          <Amount name="plain" defaultValue={1200} />
+          <Amount name="far" form="far" defaultValue={1300} />
+          <Amount name="disabled" disabled defaultValue={1400} />
+          <Amount name="fixed" readOnly defaultValue={1500} />
+          <Amount defaultValue={1600} />
+          <fieldset disabled>
+            <Amount name="in a fieldset" defaultValue={1700} />
+          </fieldset>
+        </form>
+      </>,
+    );
+    await expect.poll(() => container.querySelectorAll("input[type=text]").length).toBe(6);
+    const all = (id: string) => [...new FormData(document.getElementById(id) as HTMLFormElement)];
+    expect(all("near")).toEqual([
+      ["plain", "1200"],
+      ["fixed", "1500"],
+    ]);
+    expect(all("far")).toEqual([["far", "1300"]]);
+  });
+
+  test("read-only: it can have focus, and no key changes it", async () => {
+    render(inForm({ readOnly: true, defaultValue: 1200 }));
+    await box().click();
+    await expect.element(box()).toHaveFocus();
+    // Not Backspace: in WebKit that goes back to the page before.
+    await userEvent.keyboard("5{Delete}");
+    expect([tag().value, sent()]).toEqual(["1,200", "1200"]);
+  });
+
+  test("a reset brings back what shows and what is sent, at once", async () => {
+    const onValueChange = vi.fn();
+    render(inForm({ defaultValue: 1200, onValueChange }));
+    await put("1,200|");
+    await userEvent.keyboard("34");
+    expect(sent()).toBe("120034");
+    form().reset();
+    expect([tag().value, sent()]).toEqual(["1,200", "1200"]);
+    await settle();
+    expect([tag().value, sent()]).toEqual(["1,200", "1200"]);
+    await put("1,200|");
+    onValueChange.mockClear();
+    await userEvent.keyboard("5");
+    expect([look(), sent()]).toEqual(["12,005|", "12005"]);
+    expect(onValueChange.mock.calls).toEqual([[12005]]);
+  });
+
+  test("a reset that the product stops changes nothing", async () => {
+    render(
+      <form onReset={(event) => event.preventDefault()}>
+        <Amount name="amount" defaultValue={1200} />
+      </form>,
+    );
+    await put("1,200|");
+    await userEvent.keyboard("3");
+    form().reset();
+    await settle();
+    expect([tag().value, sent()]).toEqual(["12,003", "12003"]);
+  });
+
+  test("a reset leaves an amount that the product holds", async () => {
+    function Held() {
+      const [value, setValue] = useState<number | null>(1200);
+      return inForm({ value, onValueChange: setValue });
+    }
+    render(<Held />);
+    await put("1,200|");
+    await userEvent.keyboard("3");
+    form().reset();
+    await settle();
+    expect([tag().value, sent()]).toEqual(["12,003", "12003"]);
+  });
+
+  test("after an action, the amount that the server gave back shows and is sent", async () => {
+    const got: unknown[] = [];
+    function Saved() {
+      const [answer, action] = useActionState(
+        async (_before: { amount: number | null; error?: string }, data: FormData) => {
+          got.push(data.get("amount"));
+          return data.get("amount") === "13" ? { amount: 13, error: "Not 13." } : { amount: null };
+        },
+        { amount: null },
+      );
+      return (
+        <form action={action}>
+          <Field label="Amount" error={answer.error}>
+            <AmountField name="amount" defaultValue={answer.amount} />
+          </Field>
+          <Button type="submit">Save</Button>
+        </form>
+      );
+    }
+    render(<Saved />);
+    await box().click();
+    await userEvent.keyboard("13{Enter}");
+    await expect.element(page.getByText("Not 13.")).toBeVisible();
+    await settle();
+    expect([tag().value, sent()]).toEqual(["13", "13"]);
+    await put("13|");
+    await userEvent.keyboard("00");
+    await expect.element(page.getByText("Not 13.")).not.toBeInTheDocument();
+    await userEvent.keyboard("{Enter}");
+    await expect.poll(() => got).toEqual(["13", "1300"]);
+    await expect.element(box()).toHaveValue("");
+    await settle();
+    expect(sent()).toBe("");
+  });
+
+  test("Enter sends it, but not in the middle of a character", async () => {
+    const onSubmit = vi.fn((event: { preventDefault(): void }) => event.preventDefault());
+    render(
+      <form onSubmit={onSubmit}>
+        <Amount name="amount" />
+        <button>Save</button>
+      </form>,
+    );
+    await box().click();
+    const listener = (event: KeyboardEvent) =>
+      Object.defineProperty(event, "keyCode", { get: () => 229 });
+    window.addEventListener("keydown", listener, true);
+    await userEvent.keyboard("{Enter}");
+    window.removeEventListener("keydown", listener, true);
+    expect(onSubmit).not.toHaveBeenCalled();
+    await userEvent.keyboard("{Enter}");
+    expect(onSubmit).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("what is wrong", () => {
+  const onSubmit = vi.fn((event: { preventDefault(): void }) => event.preventDefault());
+  const errorOf = () => container.querySelector("[id$=-error]")?.textContent ?? "";
+  const checked = (props: Props) => (
+    <form onSubmit={onSubmit}>
+      <Field label="Amount">
+        <AmountField name="amount" {...props} />
+      </Field>
+      <button>Save</button>
+    </form>
+  );
+  afterEach(() => onSubmit.mockClear());
+
+  test("`min` and `max` show when the form is sent, and change nothing before", async () => {
+    render(checked({ min: 1000, max: 50000 }));
+    await box().click();
+    await userEvent.keyboard("500");
+    tag().blur();
+    await settle();
+    expect([tag().value, errorOf()]).toEqual(["500", ""]);
+    await box().click();
+    await userEvent.keyboard("{Enter}");
+    await expect.poll(errorOf).toContain("1000");
+    expect(onSubmit).not.toHaveBeenCalled();
+    await expect.element(box()).toHaveFocus();
+    await expect.element(box()).toHaveAttribute("aria-invalid", "true");
+    await expectAccessible(container);
+    await put("500|");
+    await userEvent.keyboard("00");
+    await expect.poll(errorOf).toBe("");
+    await userEvent.keyboard("0{Enter}");
+    await expect.poll(errorOf).toContain("50000");
+    await userEvent.keyboard("{Backspace}{Enter}");
+    expect(onSubmit).toHaveBeenCalledTimes(1);
+  });
+
+  test("the product replaces every message, and its own check comes last", async () => {
+    render(
+      checked({
+        required: true,
+        min: 1000,
+        max: 50000,
+        errorMessages: {
+          valueMissing: "Enter an amount.",
+          rangeUnderflow: "At least 1,000.",
+          rangeOverflow: "At most 50,000.",
+        },
+        validate: (it) => (it !== null && it % 10 ? "No single won." : undefined),
+      }),
+    );
+    await box().click();
+    for (const [keys, error] of [
+      ["", "Enter an amount."],
+      ["5", "At least 1,000."],
+      ["00001", "At most 50,000."],
+      ["{Backspace}{Backspace}{Backspace}{Backspace}{Backspace}001", "No single won."],
+    ] as const) {
+      await userEvent.keyboard(`${keys}{Enter}`);
+      await expect.poll(errorOf).toBe(error);
+    }
+    await userEvent.keyboard("{Backspace}0{Enter}");
+    expect(onSubmit).toHaveBeenCalledTimes(1);
+  });
+
+  test("an empty field is fine unless it is required, and 0 is an amount", async () => {
+    render(checked({ min: 0 }));
+    await box().click();
+    await userEvent.keyboard("{Enter}");
+    expect(onSubmit).toHaveBeenCalledTimes(1);
+    render(checked({ required: true }));
+    await expect.element(box()).toBeRequired();
+    await userEvent.keyboard("{Enter}");
+    await expect.poll(errorOf).not.toBe("");
+    await userEvent.keyboard("0{Enter}");
+    expect(onSubmit).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("in a field", () => {
+  test("screen readers hear the name, the currency and the rest", async () => {
+    const field = (props: Props) => (
+      <Field label="Amount" description="As on the receipt." error="Too much.">
+        <AmountField {...props} />
+      </Field>
+    );
+    render(<MessagesProvider messages={koMessages}>{field({ required: true })}</MessagesProvider>);
+    await expect.element(box()).toHaveAccessibleName("Amount");
+    await expect.element(box()).toHaveAccessibleDescription("원 As on the receipt. Too much.");
+    await expect.element(box()).toBeRequired();
+    expect(page.getByRole("spinbutton").elements()).toEqual([]);
+    render(field({ currency: "USD" }));
+    await expect.element(box()).toHaveAccessibleDescription("USD As on the receipt. Too much.");
+    render(field({ currency: "USD", currencyLabel: "달러" }));
+    await expect.element(box()).toHaveAccessibleDescription("달러 As on the receipt. Too much.");
+  });
+
+  test("the label and a press on the unit move focus to it", async () => {
+    render(
+      <Field label="Amount">
+        <AmountField />
+      </Field>,
+    );
+    await page.getByText("Amount").click();
+    await expect.element(box()).toHaveFocus();
+    tag().blur();
+    const unit = page.getByText("₩").first().element().getBoundingClientRect();
+    expect(document.elementFromPoint(unit.x + unit.width / 2, unit.y + unit.height / 2)).toBe(
+      tag(),
+    );
+  });
+
+  test.each([
+    ["KRW", "₩"],
+    ["USD", "$"],
+    ["TWD", "NT$"],
+    ["CHF", "CHF"],
+    ["nonsense", "NONSENSE"],
+  ])("%s shows as %s", async (currency, symbol) => {
+    render(<Amount currency={currency} />);
+    await expect.element(page.getByText(symbol).first()).toBeVisible();
+  });
+
+  test.each(["light", "dark"])("axe finds nothing in any state, %s", async (theme) => {
+    document.documentElement.dataset.theme = theme;
+    render(<AmountFields />);
+    await expect.element(box("invalid")).toBeVisible();
+    await expectAccessible(container);
+  });
+});
+
+test("the keyboard has digits only, or digits and a point", async () => {
+  render(
+    <>
+      <Amount />
+      <Amount aria-label="Dollars" currency="USD" />
+    </>,
+  );
+  await expect.element(box()).toHaveAttribute("inputmode", "numeric");
+  await expect.element(box("Dollars")).toHaveAttribute("inputmode", "decimal");
+  await expect.element(box()).toHaveAttribute("type", "text");
+});
+
+test("the keys of a field for numbers and the wheel do nothing to the amount", async () => {
+  render(<Amount defaultValue={1200} />);
+  await put("1,200|");
+  await userEvent.keyboard("{ArrowUp}{ArrowDown}{PageUp}{PageDown}");
+  tag().dispatchEvent(new WheelEvent("wheel", { deltaY: 100, bubbles: true, cancelable: true }));
+  expect(tag().value).toBe("1,200");
+});
+
+test("HTML attributes and `ref` reach the tag, `className` the outermost one", async () => {
+  const ref = createRef<HTMLInputElement>();
+  render(
+    <Amount
+      ref={ref}
+      name="amount"
+      className="mine"
+      style={{ marginTop: 7 }}
+      placeholder="0"
+      enterKeyHint="next"
+      data-testid="own"
+    />,
+  );
+  await expect.element(box()).toHaveAttribute("enterkeyhint", "next");
+  await expect.element(box()).toHaveAttribute("data-testid", "own");
+  await expect.element(box()).toHaveAttribute("placeholder", "0");
+  await expect.element(box()).not.toHaveAttribute("name");
+  expect(ref.current).toBe(tag());
+  const outermost = container.firstElementChild as HTMLElement;
+  expect(outermost.classList.contains("mine")).toBe(true);
+  expect(outermost.style.marginTop).toBe("7px");
+  render(<Amount hidden />);
+  await expect.poll(() => container.querySelector("input")?.checkVisibility()).toBe(false);
+});
+
+describe("the look", () => {
+  const styleOf = (element: Element) => getComputedStyle(element);
+  const root = () => tag().parentElement as HTMLElement;
+
+  test("it has the size of the design", async () => {
+    render(
+      <div style={{ width: 318 }}>
+        <Amount defaultValue={18500} />
+      </div>,
+    );
+    await expect.element(box()).toBeVisible();
+    const { fontSize, fontWeight, fontVariantNumeric, textAlign, borderRadius } = styleOf(tag());
+    expect({ fontSize, fontWeight, fontVariantNumeric, textAlign, borderRadius }).toEqual({
+      fontSize: "36px",
+      fontWeight: "700",
+      fontVariantNumeric: "tabular-nums",
+      textAlign: "end",
+      borderRadius: "18px",
+    });
+    expect(root().getBoundingClientRect().height).toBeCloseTo(84, 0);
+    expect(tag().getBoundingClientRect().height).toBeCloseTo(84, 0);
+  });
+
+  // The screen, less the edge of the page and the inside of the card on both sides.
+  test.each([
+    ["Pretendard", undefined],
+    ["the font of the system", "system-ui"],
+    ["a wide font", "Verdana, 'DejaVu Sans', sans-serif"],
+  ])("12,345,678원 fits into a card on a screen of 320px, in %s", async (_name, family) => {
+    if (family) document.documentElement.style.setProperty("--tide-font-family", family);
+    render(
+      <MessagesProvider messages={koMessages}>
+        <div style={{ width: 320 - 2 * 16 - 2 * 20 }}>
+          <Amount defaultValue={12345678} />
+        </div>
+      </MessagesProvider>,
+    );
+    await expect.element(box()).toBeVisible();
+    await document.fonts.load('700 36px "Pretendard Variable"', "12,345,678원");
+    await document.fonts.ready;
+    const style = styleOf(tag());
+    const probe = container.appendChild(document.createElement("span"));
+    // One by one: `font` is empty as soon as something else than it can say is set.
+    const { fontFamily, fontSize, fontWeight, fontVariantNumeric } = style;
+    Object.assign(probe.style, { fontFamily, fontSize, fontWeight, fontVariantNumeric });
+    probe.style.whiteSpace = "nowrap";
+    probe.textContent = "12,345,678";
+    const needed = probe.getBoundingClientRect().width;
+    // Ten letters in bold: less would mean that something else was measured.
+    expect(needed).toBeGreaterThan(5 * Number.parseFloat(fontSize));
+    const around = [
+      style.paddingLeft,
+      style.paddingRight,
+      style.borderLeftWidth,
+      style.borderRightWidth,
+    ];
+    const inside = around.reduce((left, it) => left - Number.parseFloat(it), 248);
+    const unit = page.getByText("원").first().element().getBoundingClientRect();
+    const edge = tag().getBoundingClientRect().right;
+    expect(tag().getBoundingClientRect().width).toBe(248);
+    expect(tag().scrollWidth).toBeLessThanOrEqual(tag().clientWidth);
+    expect(needed).toBeLessThanOrEqual(inside);
+    // The unit neither leaves the box nor lies on the digits.
+    expect(edge - unit.right).toBeCloseTo(16, 0);
+    expect(unit.left).toBeGreaterThan(edge - Number.parseFloat(style.paddingRight));
+  });
+
+  test("an error moves neither the amount nor the edges of the box", async () => {
+    const field = (error?: string) => (
+      <Field label="Amount" error={error}>
+        <AmountField defaultValue={18500} />
+      </Field>
+    );
+    render(field());
+    await expect.element(box()).toBeVisible();
+    const measure = () => {
+      const { paddingRight, borderRightWidth, paddingTop, borderTopWidth } = styleOf(tag());
+      return [
+        tag().getBoundingClientRect().height,
+        Number.parseFloat(paddingRight) + Number.parseFloat(borderRightWidth),
+        Number.parseFloat(paddingTop) + Number.parseFloat(borderTopWidth),
+      ];
+    };
+    const before = measure();
+    const thin = Number.parseFloat(styleOf(tag()).borderTopWidth);
+    render(field("Too much."));
+    await expect.element(box()).toHaveAttribute("data-invalid");
+    expect(measure()).toEqual(before);
+    expect(Number.parseFloat(styleOf(tag()).borderTopWidth)).toBeGreaterThan(thin);
+  });
+
+  test("where the box is as wide as what is in it, it is still wide enough", async () => {
+    render(
+      <div style={{ display: "flex" }}>
+        <div>
+          <Amount defaultValue={12345678} />
+        </div>
+      </div>,
+    );
+    await expect.element(box()).toBeVisible();
+    expect(root().getBoundingClientRect().width).toBeGreaterThanOrEqual(240);
+  });
+
+  test("the text is never smaller than 16px, or Safari on an iPhone zooms in", async () => {
+    document.documentElement.style.fontSize = "30%";
+    render(<Amount />);
+    await expect.element(box()).toBeVisible();
+    expect(Number.parseFloat(styleOf(tag()).fontSize)).toBe(16);
+  });
+});
+
+describe("HTML of the server", () => {
+  test("it is complete, has no inline styles, and hydrates", async () => {
+    const html = await commands.renderOnServer("amounts");
+    expect(html).not.toMatch(/<[^>]+\sstyle=|<style/);
+    container.innerHTML = html;
+    await expect.element(box("금액")).toHaveValue("12,000");
+    await expect.element(box("금액")).toHaveAccessibleDescription("원");
+    expect([...new FormData(form())]).toEqual([
+      ["amount", "12000"],
+      ["trip", "12.5"],
+      ["empty", ""],
+    ]);
+    const problems = hydrate(html, <AmountsFromServer />);
+    await expect.element(box("금액")).not.toHaveAttribute("pattern");
+    await expect.element(box("금액")).not.toHaveAttribute("required");
+    expect(problems).toEqual([]);
+  });
+
+  test("before React is there, the browser does not send an amount that is not the one that shows", async () => {
+    container.innerHTML = await commands.renderOnServer("amounts");
+    const isSendable = () => form().checkValidity();
+    expect(isSendable()).toBe(true);
+    for (const [name, text] of [
+      ["금액", "15,000"],
+      ["금액", ""],
+      ["여행", "12.75"],
+      ["여행", "12750"],
+      ["빈칸", "5"],
+    ] as const) {
+      const before = tag(name).value;
+      await box(name).fill(text);
+      expect(isSendable(), `${name}: ${text}`).toBe(false);
+      await box(name).fill(before);
+      expect(isSendable()).toBe(true);
+    }
+  });
+
+  test("what was typed before React is there stays, gets its commas, and is sent", async () => {
+    container.innerHTML = await commands.renderOnServer("amounts");
+    await put("12,000|", "금액");
+    await userEvent.keyboard("00");
+    await box("여행").fill("1.234,56");
+    await box("빈칸").fill("7000원");
+    await box("직접").fill("1,5,00");
+    const values: unknown[] = [];
+    const problems = hydrate(undefined, <AmountsFromServer onValue={(it) => values.push(it)} />);
+    await expect.element(box("금액")).toHaveValue("1,200,000");
+    // Nobody can say which amount this is, so the one from before is back.
+    await expect.element(box("여행")).toHaveValue("12.50");
+    await expect.element(box("빈칸")).toHaveValue("7,000");
+    await expect.element(box("직접")).toHaveValue("1,500");
+    expect(new Set(values)).toEqual(new Set([1500]));
+    expect([...new FormData(form())]).toEqual([
+      ["amount", "1200000"],
+      ["trip", "12.5"],
+      ["empty", "7000"],
+    ]);
+    expect(form().checkValidity()).toBe(true);
+    expect(problems).toEqual([]);
+  });
+});
+
+test("a field for text next to it is not touched", async () => {
+  render(
+    <>
+      <Amount />
+      <TextField aria-label="Shop" />
+    </>,
+  );
+  const shop = page.getByRole("textbox", { name: "Shop" });
+  await shop.click();
+  await userEvent.keyboard("a1234");
+  await expect.element(shop).toHaveValue("a1234");
+});

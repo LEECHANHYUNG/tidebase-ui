@@ -4,4 +4,5 @@ import type { Messages } from "./messages.tsx";
 export const koMessages: Messages = {
   pending: "처리 중",
   required: "필수",
+  won: "원",
 };

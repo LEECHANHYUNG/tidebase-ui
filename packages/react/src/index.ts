@@ -1,3 +1,5 @@
+export type { AmountFieldProps } from "./amount-field.tsx";
+export { AmountField } from "./amount-field.tsx";
 export type { ButtonProps } from "./button.tsx";
 export { Button } from "./button.tsx";
 export type { FieldProps } from "./field.tsx";

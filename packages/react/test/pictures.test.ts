@@ -14,8 +14,8 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-/** The menu has no look of its own yet: ticket 17 takes it out. The provider never has one. */
-const WITHOUT_PICTURE = ["Menu", "MenuContent", "MenuItem", "MenuTrigger", "MessagesProvider"];
+/** The menu has no look of its own yet: ticket 17 takes it out. */
+const WITHOUT_PICTURE = ["Menu", "MenuContent", "MenuItem", "MenuTrigger"];
 
 test("every public component is in a picture", () => {
   const code = find("*.visual.test.tsx")
