@@ -25,7 +25,12 @@
   "plugins": [
     {
       "path": "./tools/lint/no-raw-color.grit",
-      "includes": ["packages/**", "apps/storybook/**", "!packages/tokens/src/primitives.ts"]
+      "includes": [
+        "packages/**",
+        "apps/storybook/**",
+        "!packages/tokens/src/primitives.ts",
+        "!**/test/**"
+      ]
     }
   ],
   "overrides": [
