@@ -140,6 +140,7 @@ export function SegmentedControl({
 }: SegmentedControlProps) {
   /** What the user chose last, until it is drawn. */
   const chosen = useRef<string>(undefined);
+  const [entry] = useState(createEntry);
   return (
     <segmented.Root
       options={{
@@ -147,7 +148,7 @@ export function SegmentedControl({
         defaultValue,
         onValueChange(next) {
           chosen.current = next;
-          onValueChange?.(next);
+          entry.ask(next, () => onValueChange?.(next));
         },
         disabled,
         readOnly,
@@ -157,6 +158,7 @@ export function SegmentedControl({
       <Radios
         {...props}
         chosen={chosen}
+        entry={entry}
         initial={value === undefined ? defaultValue : undefined}
         state={{ disabled, readOnly, required }}
       />
@@ -164,8 +166,54 @@ export function SegmentedControl({
   );
 }
 
+/**
+ * What the form has of the control. It is the value that shows, with one exception: while the
+ * product hears of another one, the form has that already, as with the radios of the browser.
+ * React only draws it afterwards, so this writes it into the tag by hand.
+ */
+function createEntry() {
+  const select: RefObject<HTMLSelectElement | null> = { current: null };
+  let shown = "";
+  let isAsking = false;
+
+  function put(value: string) {
+    const option = select.current?.options[0];
+    if (option) option.value = value;
+  }
+
+  /** Goes back to what shows. */
+  function settle() {
+    if (!isAsking) put(shown);
+  }
+
+  return {
+    select,
+    /** `value` shows from now on. */
+    show(value: string) {
+      shown = value;
+      settle();
+    },
+    /** Has the form hold `next` while `tell` runs, and until React has drawn what comes of it. */
+    ask(next: string, tell: () => void) {
+      isAsking = true;
+      put(next);
+      try {
+        tell();
+      } finally {
+        // React draws in a microtask that is ahead of this one. If it has drawn nothing, the
+        // product did not accept the value, or not yet.
+        queueMicrotask(() => {
+          isAsking = false;
+          settle();
+        });
+      }
+    },
+  };
+}
+
 interface RadiosProps extends Omit<OwnProps, "onValueChange" | "disabled" | "readOnly"> {
   chosen: RefObject<string | undefined>;
+  entry: ReturnType<typeof createEntry>;
   /** What a reset goes back to. Missing when the product keeps the value. */
   initial: string | undefined;
   state: { disabled: boolean; readOnly: boolean; required: boolean };
@@ -173,6 +221,7 @@ interface RadiosProps extends Omit<OwnProps, "onValueChange" | "disabled" | "rea
 
 function Radios({
   chosen,
+  entry,
   initial,
   state,
   variant = "segments",
@@ -188,7 +237,7 @@ function Radios({
   const selection = segmented.useBehavior((it) => it);
   const value = segmented.useBehavior((it) => it.value());
   const group = useRef<HTMLDivElement>(null);
-  const input = useRef<HTMLSelectElement>(null);
+  const input = entry.select;
   // The list keeps a `ref` that stays the same from running again every time this draws.
   useImperativeHandle(ref, () => group.current as HTMLDivElement, []);
   const [target] = useState(() => ({
@@ -201,11 +250,15 @@ function Radios({
     input,
     target,
     isGroup: true,
-    // A <select> cannot be read-only, so the browser would have it checked.
-    validate: validate && (() => (state.readOnly ? undefined : validate(selection.value()))),
+    // What is about to be sent. The product may not have drawn it yet. A <select> cannot be
+    // read-only, so the browser would have that checked too.
+    validate:
+      validate && (() => (state.readOnly ? undefined : validate(input.current?.value ?? ""))),
     errorMessages,
     own: props,
   });
+
+  useLayoutEffect(() => entry.show(value));
 
   // A change of an <input> comes with an event. This one is changed by code, so it needs one
   // made by hand: it takes back what the server said, and has the fields that depend on this
@@ -217,7 +270,7 @@ function Radios({
     const isByUser = chosen.current === value;
     chosen.current = undefined;
     if (isByUser) input.current?.dispatchEvent(new Event("input", { bubbles: true }));
-  }, [value, chosen]);
+  }, [value, chosen, input]);
 
   // `Field` waits for the `focus` of the tag with the label, to not say an error that is read
   // there anyway. The group itself never has focus, and that of an item does not bubble.
@@ -245,7 +298,7 @@ function Radios({
     };
     window.addEventListener("reset", onReset, true);
     return () => window.removeEventListener("reset", onReset, true);
-  }, [selection]);
+  }, [selection, input]);
 
   return (
     <Group

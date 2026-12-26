@@ -116,6 +116,9 @@ const isBefore = (one: Element, other: Element) =>
  * the page before focus gets there, or else screen readers would read the field without it.
  */
 function checkAll(all: Control[]): Control | undefined {
+  // The product can set a value and send the form in the same moment. What it has set is drawn
+  // before the form is sent, so it has to be there before the check, or nobody checks it.
+  flushSync(() => {});
   flushSync(() => {
     for (const control of all) show(control, findError(control));
   });

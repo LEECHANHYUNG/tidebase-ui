@@ -613,6 +613,213 @@ describe("in a form", () => {
   });
 });
 
+describe("a form that is read or sent from inside `onValueChange`", () => {
+  const read = (form: HTMLFormElement | null) => new FormData(form!).get("kind");
+  const forbidden = (value: string) => (value === "in" ? "No income." : undefined);
+
+  /** `keeps` is what the product makes of the new value. `undefined` does not accept it. */
+  function Instant({
+    isHeld,
+    keeps = (next) => next,
+    onChoose,
+    onSent,
+    noValidate,
+    action,
+    ...props
+  }: Props & {
+    isHeld: boolean;
+    keeps?: (next: string) => string | undefined;
+    onChoose: (form: HTMLFormElement, next: string) => void;
+    onSent?: (value: unknown) => void;
+    noValidate?: boolean;
+    action?: (data: FormData) => void;
+  }) {
+    const [value, setValue] = useState("out");
+    const form = useRef<HTMLFormElement>(null);
+    return (
+      <form
+        ref={form}
+        noValidate={noValidate}
+        {...(action
+          ? { action }
+          : {
+              onSubmit: (event: { preventDefault(): void }) => {
+                event.preventDefault();
+                onSent?.(read(form.current));
+              },
+            })}
+      >
+        {inField({
+          name: "kind",
+          ...(isHeld && { value }),
+          onValueChange(next) {
+            const kept = keeps(next);
+            if (kept !== undefined) setValue(kept);
+            onChoose(form.current!, next);
+          },
+          ...props,
+        })}
+      </form>
+    );
+  }
+  const send = (form: HTMLFormElement) => form.requestSubmit();
+  const ways = {
+    press: (name: string) => radio(name).click(),
+    key: async () => {
+      (radio("Out").element() as HTMLElement).focus();
+      await userEvent.keyboard("{ArrowRight}");
+    },
+  };
+
+  describe.each([
+    ["held by the product", true],
+    ["kept by the component", false],
+  ])("%s", (_name, isHeld) => {
+    test.each(["press", "key"] as const)("the form has the new value, %s", async (way) => {
+      const seen: unknown[] = [];
+      render(<Instant isHeld={isHeld} onChoose={(form) => seen.push(read(form))} />);
+      await expect.element(group()).toBeVisible();
+      await ways[way]("In");
+      expect(seen).toEqual(["in"]);
+      await settle();
+      expect(dataOf()).toEqual([["kind", "in"]]);
+    });
+
+    test.each(["press", "key"] as const)(
+      "`validate` gets the value that is about to be sent, %s",
+      async (way) => {
+        const onSent = vi.fn();
+        const validate = vi.fn(forbidden);
+        render(<Instant isHeld={isHeld} onChoose={send} onSent={onSent} validate={validate} />);
+        await expect.element(group()).toBeVisible();
+        await ways[way]("In");
+        await expect.poll(errorOf).toBe("No income.");
+        expect(onSent).not.toHaveBeenCalled();
+        expect(validate).not.toHaveBeenCalledWith("out");
+        await radio("Moved").click();
+        await expect.poll(() => onSent.mock.calls).toEqual([["moved"]]);
+      },
+    );
+
+    test("a form that checks nothing sends the new value", async () => {
+      const onSent = vi.fn();
+      render(<Instant isHeld={isHeld} onChoose={send} onSent={onSent} noValidate />);
+      await radio("In").click();
+      expect(onSent.mock.calls).toEqual([["in"]]);
+    });
+
+    test("so does a server action", async () => {
+      const got: unknown[] = [];
+      render(
+        <Instant
+          isHeld={isHeld}
+          onChoose={send}
+          noValidate
+          action={(data) => void got.push(data.get("kind"))}
+        />,
+      );
+      await radio("In").click();
+      await expect.poll(() => got).toEqual(["in"]);
+    });
+
+    test("`onValueChange` that throws leaves what shows in the form", async () => {
+      const thrown: string[] = [];
+      const onError = (event: ErrorEvent) => {
+        event.preventDefault();
+        thrown.push(event.message);
+      };
+      window.addEventListener("error", onError);
+      const onChoose = () => {
+        throw new Error("a bug of the product");
+      };
+      render(<Instant isHeld={isHeld} keeps={() => undefined} onChoose={onChoose} />);
+      await radio("In").click();
+      await settle();
+      window.removeEventListener("error", onError);
+      expect(thrown.join()).toContain("a bug of the product");
+      expect(chosen()).toBe(isHeld ? "Out" : "In");
+      expect(dataOf()).toEqual([["kind", isHeld ? "out" : "in"]]);
+    });
+  });
+
+  test("a value that is not accepted does not stay in the form", async () => {
+    const seen: unknown[] = [];
+    render(<Instant isHeld keeps={() => undefined} onChoose={(form) => seen.push(read(form))} />);
+    await radio("In").click();
+    await settle();
+    expect(seen).toEqual(["in"]);
+    expect(chosen()).toBe("Out");
+    expect(dataOf()).toEqual([["kind", "out"]]);
+  });
+
+  test("a value that is sent before it is accepted is the one that is checked", async () => {
+    const onSent = vi.fn();
+    render(
+      <Instant
+        isHeld
+        keeps={() => undefined}
+        onChoose={send}
+        onSent={onSent}
+        validate={forbidden}
+      />,
+    );
+    await radio("In").click();
+    await expect.poll(errorOf).toBe("No income.");
+    expect(onSent).not.toHaveBeenCalled();
+    await radio("Moved").click();
+    expect(onSent.mock.calls).toEqual([["moved"]]);
+    await settle();
+    expect(dataOf()).toEqual([["kind", "out"]]);
+  });
+
+  test("drawing something else meanwhile does not put the old value back", async () => {
+    const onSent = vi.fn();
+    function Saving() {
+      const [isSaving, setIsSaving] = useState(false);
+      const form = useRef<HTMLFormElement>(null);
+      const onValueChange = () => {
+        setIsSaving(true);
+        form.current!.requestSubmit();
+      };
+      const onSubmit = (event: { preventDefault(): void }) => {
+        event.preventDefault();
+        onSent(container.querySelector("form")!.className, read(form.current));
+      };
+      return (
+        <form ref={form} className={isSaving ? "saving" : ""} onSubmit={onSubmit}>
+          {inField({ name: "kind", value: "out", onValueChange })}
+        </form>
+      );
+    }
+    render(<Saving />);
+    await radio("In").click();
+    expect(onSent.mock.calls).toEqual([["saving", "in"]]);
+  });
+
+  test("a value that the product replaces is checked and sent as what it became", async () => {
+    const onSent = vi.fn();
+    const props = { isHeld: true, onChoose: send, onSent, validate: forbidden };
+    render(<Instant {...props} keeps={(next) => (next === "moved" ? "in" : next)} />);
+    await radio("Moved").click();
+    await expect.poll(errorOf).toBe("No income.");
+    expect(onSent).not.toHaveBeenCalled();
+    expect(dataOf()).toEqual([["kind", "in"]]);
+  });
+
+  test("a value that is accepted later gets there then", async () => {
+    function Late() {
+      const [value, setValue] = useState("out");
+      const onValueChange = (next: string) => void setTimeout(() => setValue(next), 30);
+      return <form>{inField({ name: "kind", value, onValueChange })}</form>;
+    }
+    render(<Late />);
+    await radio("In").click();
+    expect(dataOf()).toEqual([["kind", "out"]]);
+    await expect.poll(dataOf).toEqual([["kind", "in"]]);
+    expect(chosen()).toBe("In");
+  });
+});
+
 describe("the look", () => {
   const widths = () =>
     [...container.querySelectorAll("[role=radio]")].map((it) => areaOf(it).width.toFixed(2));
