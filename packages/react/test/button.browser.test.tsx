@@ -254,6 +254,23 @@ test("disabled: no press, no focus, also through a fieldset", async () => {
   expect(styleOf(button("Send")).backgroundColor).toBe(styleOf(button()).backgroundColor);
 });
 
+test("attributes the product sets itself reach the tag", async () => {
+  const own = { "aria-disabled": true, "aria-expanded": false, id: "own", tabIndex: 0 } as const;
+  render(
+    <>
+      <Button {...own}>Save</Button>
+      <Button {...own} id="link" render={<a href="#history" />}>
+        History
+      </Button>
+    </>,
+  );
+  for (const found of [button(), link()]) {
+    await expect.element(found).toHaveAttribute("aria-disabled", "true");
+    await expect.element(found).toHaveAttribute("aria-expanded", "false");
+    await expect.element(found).toHaveAttribute("tabindex", "0");
+  }
+});
+
 describe("drawn as a link", () => {
   const history = <a href="#history" />;
 

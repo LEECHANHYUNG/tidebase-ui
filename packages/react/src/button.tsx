@@ -94,11 +94,11 @@ export function Button({
   // screen readers call it unavailable.
   const forTag = link
     ? {
-        "aria-disabled": isDisabled || pending || undefined,
+        "aria-disabled": isDisabled || pending || props["aria-disabled"],
         tabIndex: isDisabled ? -1 : props.tabIndex,
       }
     : {
-        "aria-disabled": pending || undefined,
+        "aria-disabled": pending || props["aria-disabled"],
         disabled: isDisabled,
         type,
         name,
