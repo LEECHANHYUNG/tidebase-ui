@@ -84,7 +84,7 @@ const bold = styleVariants({ neutral: bg.neutral, brand: bg.brand, danger: bg.da
 const subtle = styleVariants({
   neutral: look(bg.neutral.subtle, text.neutral.default),
   brand: look(bg.brand.subtle, text.brand.default),
-  danger: look(bg.danger.subtle, text.danger.default),
+  danger: look(bg.neutral.subtle, text.danger.default),
 });
 
 export const looks = { bold, subtle };
