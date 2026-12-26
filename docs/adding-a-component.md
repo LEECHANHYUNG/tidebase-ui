@@ -105,6 +105,7 @@ PR의 base를 바꾸면 모든 검사가 처음부터 다시 돈다. 제목이�
 - **`Changesets failed`:** 변경 설명 파일이나 `.changeset/config.json`을 읽지 못했다. 함께 나온 글을 본다.
 - **`cannot be told apart`:** 공개 파일이 무언가를 직접 만들거나 다른 패키지를 `export *`로 내보낸다. 만드는 코드는 `src/<이름>.tsx`로 옮기고, 공개 파일에는 `export { ... } from "./<이름>.tsx"`만 적는다. 컴포넌트 수만큼 여러 줄이어도 되고 `as`로 이름을 바꿔도 된다.
 - **`is a test that never runs`:** 테스트 파일의 이름이 그 패키지의 `vitest.config.ts`나 `vitest.visual.config.ts`가 찾는 이름과 달라 실행되지 않는다. 5번이나 6번의 이름으로 바꾼다.
+- **`never runs: "test:visual" is for packages/ only`:** `apps/`나 `tools/`에 화면 테스트를 두었다. 예시 화면은 찍지 않는다. 컴포넌트의 모습이면 `packages/react/test`로 옮긴다.
 - **`has no "typecheck" script`, `has tests but no "test" script`, `has browser tests but no "test:firefox" script`, `has visual tests but no "test:visual" script`:** 그 패키지의 `package.json`에 스크립트가 없어 검사가 말없이 빠진다. `packages/react`의 것을 보고 더한다.
 - **`every public component has a table of props`:** 내보낸 컴포넌트의 prop 표가 어느 글에도 없다. 8번을 한다.
 - **`every table is about a public component, and every prop in it is explained`:** prop에 영어 설명이 없거나, 표에 적은 컴포넌트를 내보내지 않았다.

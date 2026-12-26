@@ -1,4 +1,4 @@
-import { cpSync } from "node:fs";
+import { cpSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
 import { findTestGaps } from "./test-gaps.ts";
@@ -6,6 +6,13 @@ import { createWorkspace, repository, type Workspace } from "./workspace.ts";
 
 test("every test of this repository runs, in every browser it is meant for", () => {
   expect(findTestGaps(repository)).toEqual([]);
+});
+
+test("visual tests run where this file says they do", () => {
+  const { scripts } = JSON.parse(readFileSync(join(repository, "package.json"), "utf8")) as {
+    scripts: Record<string, string>;
+  };
+  expect(scripts["test:visual"]).toMatch(/ --filter=\.\/packages\/\*$/);
 });
 
 describe("in a copy", () => {
@@ -112,6 +119,25 @@ describe("in a copy", () => {
         (name) => `${folder}/test/button.visual.test.tsx also runs with "${name}"`,
       ),
     );
+  });
+
+  test("visual tests outside of packages/ never run, even with a script of their own", () => {
+    const app = "apps/docs";
+    workspace.install(app);
+    workspace.write(`${app}/vitest.config.ts`, 'export default { test: { include: ["none"] } };');
+    workspace.write(
+      `${app}/vitest.visual.config.ts`,
+      'export default { test: { name: "visual (chromium)", include: ["test/*.visual.test.tsx"] } };',
+    );
+    workspace.write(`${app}/test/page.visual.test.tsx`, "");
+    workspace.edit(`${app}/package.json`, (text) => {
+      const manifest = JSON.parse(text) as { scripts: Record<string, string> };
+      manifest.scripts["test:visual"] = "vitest run --config vitest.visual.config.ts";
+      return JSON.stringify(manifest);
+    });
+    expect(findTestGaps(workspace.root)).toEqual([
+      `${app}/test/page.visual.test.tsx never runs: "test:visual" is for packages/ only`,
+    ]);
   });
 
   test("a new package is checked without naming it anywhere", () => {
