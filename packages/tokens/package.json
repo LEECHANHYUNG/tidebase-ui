@@ -18,6 +18,7 @@
     "**/*.css"
   ],
   "scripts": {
+    "clean": "rm -rf dist",
     "build": "tsdown",
     "dev": "tsdown --watch",
     "typecheck": "tsc -p .",
