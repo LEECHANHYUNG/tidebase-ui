@@ -816,6 +816,33 @@ test("the error is on the page before focus gets there", async () => {
   await expect.poll(() => atFocus).toEqual(["Enter a shop."]);
 });
 
+test("the first error comes into view together with its label", async () => {
+  render(
+    <div style={{ height: 300, overflow: "auto" }}>
+      {form(
+        <>
+          <Field label="Shop" description="As on the receipt.">
+            <TextField required errorMessages={missing} />
+          </Field>
+          <div style={{ height: 900 }} />
+        </>,
+      )}
+    </div>,
+  );
+  await expect.element(box()).toBeVisible();
+  const area = container.firstElementChild!;
+  area.scrollTop = 9999;
+  await press();
+  await expect.element(box()).toHaveFocus();
+  await expect
+    .poll(() => {
+      const label = page.getByText("Shop", { exact: true }).element().getBoundingClientRect();
+      const view = area.getBoundingClientRect();
+      return label.top >= view.top && tag().getBoundingClientRect().bottom <= view.bottom;
+    })
+    .toBe(true);
+});
+
 test("nothing keeps listening once the last field is gone", async () => {
   const types = ["submit", "invalid", "input", "reset"];
   const added = vi.spyOn(window, "addEventListener");

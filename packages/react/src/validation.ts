@@ -121,6 +121,16 @@ function checkAll(all: Control[]): Control | undefined {
 }
 
 /**
+ * Moves focus there. Safari on an iPhone leaves scrolling to the keyboard that comes up, and
+ * none does for a control that is a button. The CSS of a control says how much around it has
+ * to be seen as well.
+ */
+function goTo({ target }: Control): void {
+  target.focus();
+  target.scrollIntoView({ block: "nearest" });
+}
+
+/**
  * The browser found nothing wrong and is about to send the form. If the product does, this
  * looks as if the browser had: nobody hears of the event.
  */
@@ -138,7 +148,7 @@ function onSubmit(event: Event): void {
   }
   event.preventDefault();
   event.stopImmediatePropagation();
-  first.target.focus();
+  goTo(first);
 }
 
 /**
@@ -153,11 +163,11 @@ function onInvalid(event: Event): void {
   const all = controlsOf(input.form);
   if (input === firstInvalid(input.form)) {
     const first = checkAll(all);
-    if (first && !isBefore(input, first.target)) first.target.focus();
+    if (first && !isBefore(input, first.target)) goTo(first);
   } else if (own && own.error === undefined) {
     // Not part of sending a form: the product called `reportValidity()` on this one tag.
     checkAll([own]);
-    own.target.focus();
+    goTo(own);
   }
   if (own || all.some(({ error, target }) => error !== undefined && isBefore(target, input))) {
     event.preventDefault();

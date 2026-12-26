@@ -159,6 +159,19 @@ describe("the icon at the start", () => {
   });
 });
 
+test("there is room for exactly one line, or Safari on an iPhone puts a date at the top", async () => {
+  render(<TextField aria-label="Shop" />);
+  await expect.element(box()).toBeVisible();
+  const { height, paddingTop, paddingBottom, borderTopWidth, borderBottomWidth, lineHeight } =
+    getComputedStyle(input());
+  const around = [paddingTop, paddingBottom, borderTopWidth, borderBottomWidth];
+  const inside = around.reduce(
+    (left, it) => left - Number.parseFloat(it),
+    Number.parseFloat(height),
+  );
+  expect(Math.abs(inside - Number.parseFloat(lineHeight))).toBeLessThanOrEqual(1);
+});
+
 test.each(["search", "number", "date", "time", "month"] as const)(
   "type=%s has the same box as text",
   async (type) => {

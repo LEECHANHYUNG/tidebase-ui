@@ -21,7 +21,10 @@ export const box = style([
     boxSizing: "border-box",
     width: "100%",
     minWidth: 0,
+    minHeight: vars.size.input,
     margin: 0,
+    // Leaves exactly one line. With space to spare, Safari on an iPhone puts a date at the top.
+    paddingBlock: `calc(max(8px, (${vars.size.input} - 1.5em) / 2) - ${edge})`,
     paddingInline: `calc(${vars.space.control.small} - ${edge})`,
     border: `${edge} solid ${border.neutral.default}`,
     borderRadius: vars.radius.input,

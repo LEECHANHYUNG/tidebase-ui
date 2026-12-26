@@ -16,7 +16,8 @@ export const root = style({
 
 export const input = style([
   box,
-  { minHeight: vars.size.input, paddingBlock: `calc(8px - ${edge})` },
+  // Not only a least height: the parts of a date are a little higher than a line of text.
+  { height: `max(${vars.size.input}, 1.5em + 16px)` },
 ]);
 
 /** Lies on top of the box, and lets every press through to it. */
