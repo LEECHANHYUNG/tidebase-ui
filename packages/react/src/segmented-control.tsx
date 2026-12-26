@@ -354,7 +354,7 @@ function Radios({
         tabIndex={-1}
         aria-hidden="true"
       >
-        <option value={value} />
+        <option className={styles.option} value={value} />
       </select>
     </Group>
   );

@@ -27,3 +27,6 @@ export const input = style([
     selectors: { "&:disabled": { color: "inherit", opacity: 1 } },
   },
 ]);
+
+/** The only one inside. Browsers give it some space, and most resets take that away. */
+export const option = style({ padding: 0 });
