@@ -7,7 +7,9 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "turbo": "^2.11.17"
+    "@tidebase-ui/build": "workspace:*",
+    "turbo": "^2.11.17",
+    "vite": "catalog:"
   },
   "devDependencies": {
     "@types/node": "catalog:",

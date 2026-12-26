@@ -340,9 +340,6 @@ importers:
       typescript:
         specifier: 'catalog:'
         version: 7.1.2
-      vite:
-        specifier: 'catalog:'
-        version: 8.4.6(@types/node@26.6.12)(esbuild@0.28.2)(yaml@2.9.1)
       vitest:
         specifier: 'catalog:'
         version: 5.1.2(@types/node@26.6.12)(@vitest/browser-playwright@5.1.2)(@vitest/ui@5.1.2)(vite@8.4.6(@types/node@26.6.12)(esbuild@0.28.2)(yaml@2.9.1))
@@ -376,6 +373,9 @@ importers:
       tsdown:
         specifier: 'catalog:'
         version: 0.23.12(typescript@7.1.2)
+      vite:
+        specifier: 'catalog:'
+        version: 8.4.6(@types/node@26.6.12)(esbuild@0.28.2)(yaml@2.9.1)
     devDependencies:
       '@types/node':
         specifier: 'catalog:'
@@ -398,9 +398,15 @@ importers:
 
   tools/ci:
     dependencies:
+      '@tidebase-ui/build':
+        specifier: workspace:*
+        version: link:../build
       turbo:
         specifier: ^2.11.17
         version: 2.11.17
+      vite:
+        specifier: 'catalog:'
+        version: 8.4.6(@types/node@26.6.12)(esbuild@0.28.2)(yaml@2.9.1)
     devDependencies:
       '@types/node':
         specifier: 'catalog:'

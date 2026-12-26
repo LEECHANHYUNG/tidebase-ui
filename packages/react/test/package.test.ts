@@ -1,43 +1,14 @@
 import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { bundle as bundleIn } from "@tidebase-ui/build/bundle";
 import { packedFiles } from "@tidebase-ui/build/packed-files";
-import { build, type Rolldown } from "vite";
 import { expect, test } from "vitest";
 
-/** Bundles a few lines of a product, as its own build would. */
-async function bundle(code: string) {
-  const { output } = (await build({
-    configFile: false,
-    root: import.meta.dirname,
-    logLevel: "silent",
-    // Vitest sets it to "test", which would keep the warnings for development.
-    define: { "process.env.NODE_ENV": '"production"' },
-    build: {
-      write: false,
-      minify: false,
-      modulePreload: false,
-      rolldownOptions: { input: "product", external: /^react(-dom)?(\/|$)/ },
-    },
-    plugins: [
-      {
-        name: "product",
-        enforce: "pre",
-        resolveId: (id) => (id === "product" ? `${import.meta.dirname}/product.js` : undefined),
-        load: (id) => (id.endsWith("/product.js") ? code : undefined),
-      },
-    ],
-  })) as Rolldown.RolldownOutput;
-  const js = output
-    .filter((it) => it.type === "chunk")
-    .map((it) => it.code.replace(/^\/\/.*$/gm, ""));
-  const css = output.filter((it) => it.type === "asset" && it.fileName.endsWith(".css"));
-  return {
-    js: js.join("\n").trim(),
-    css: css.map((it) => String((it as Rolldown.OutputAsset).source)).join("\n"),
-  };
-}
+const cwd = join(import.meta.dirname, "..");
+const bundle = (code: string) => bundleIn(cwd, code);
 
 test("a product gets only the components it uses", async () => {
-  const { js, css } = await bundle(`
+  const { js, css, files } = await bundle(`
     import { Button } from "@tidebase-ui/react";
     import { Menu, MenuContent } from "@tidebase-ui/react/experimental";
     console.log(Button);
@@ -46,6 +17,14 @@ test("a product gets only the components it uses", async () => {
   expect(js).not.toContain("menuitem");
   expect(js).not.toContain("showPopover");
   expect(css).toBe("");
+  // Add a file here only if the button itself has come to need it.
+  expect(files).toEqual([
+    "dist/announce.js",
+    "dist/button.css.js",
+    "dist/button.js",
+    "dist/render.js",
+    "dist/shared.css.js",
+  ]);
 });
 
 test("warnings for development are left out", async () => {

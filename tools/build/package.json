@@ -5,6 +5,7 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
+    "./bundle": "./src/bundle.ts",
     "./packed-files": "./src/packed-files.ts"
   },
   "scripts": {
@@ -13,7 +14,8 @@
   },
   "dependencies": {
     "@vanilla-extract/rollup-plugin": "^1.5.4",
-    "tsdown": "catalog:"
+    "tsdown": "catalog:",
+    "vite": "catalog:"
   },
   "devDependencies": {
     "@types/node": "catalog:",

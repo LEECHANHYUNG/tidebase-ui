@@ -12,6 +12,7 @@
     "test:firefox": "TURBO_TELEMETRY_DISABLED=1 turbo run test:firefox",
     "test:webkit": "TURBO_TELEMETRY_DISABLED=1 turbo run test:webkit",
     "test:trial": "TURBO_TELEMETRY_DISABLED=1 turbo run test --filter=trial",
+    "size": "TURBO_TELEMETRY_DISABLED=1 turbo run build --filter=@tidebase-ui/react --output-logs=errors-only && node tools/ci/src/size.ts",
     "check-changeset": "node tools/ci/src/changeset-notice.ts",
     "trial": "TURBO_TELEMETRY_DISABLED=1 turbo run build --filter=trial && pnpm --filter trial start",
     "storybook": "TURBO_TELEMETRY_DISABLED=1 turbo run dev --filter=storybook-app"
