@@ -10,7 +10,7 @@ import {
 } from "@tidebase-ui/react";
 import { Menu, MenuContent, MenuItem, MenuTrigger } from "@tidebase-ui/react/experimental";
 import { Plus } from "lucide-react";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 
 export function TwoMenus({ onAction = () => {} }: { onAction?: (action: string) => void }) {
   return (
@@ -125,6 +125,22 @@ export const fieldStates = {
     };
   }
 >;
+
+/** What the design puts fields on, on a screen of a phone. */
+export const Card = ({ width = 326, children }: { width?: number; children: ReactNode }) => (
+  <div
+    style={{
+      display: "grid",
+      gap: 20,
+      boxSizing: "border-box",
+      width,
+      padding: 20,
+      background: "var(--tide-color-bg-card)",
+    }}
+  >
+    {children}
+  </div>
+);
 
 /** Every state of the fields for text, on a card like in the design. */
 export function Fields() {

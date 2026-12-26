@@ -48,14 +48,22 @@ export function picture(name: string, ui: ReactNode, prepare?: () => Promise<voi
     );
     const frame = page.getByTestId("picture");
     await expect.element(frame).toBeVisible();
-    await loadFont(frame.element().textContent);
-    await prepare?.();
+    await loadFont(frame.element());
+    if (prepare) {
+      await prepare();
+      // It may have brought up letters that were not there before, such as those of an error.
+      await loadFont(frame.element());
+    }
     await expect(frame).toMatchScreenshot(id);
   });
 }
 
 /** Until a part of the font has arrived, its letters are drawn with another one. */
-async function loadFont(text: string): Promise<void> {
+async function loadFont(frame: Element): Promise<void> {
+  // What is in a field is not part of the text of the page.
+  const fields = frame.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>("input, textarea");
+  const inside = [...fields].map((field) => field.value + field.placeholder);
+  const text = [frame.textContent, ...inside].join("");
   if (!text) return;
   const faces = await document.fonts.load(`17px ${FONT}`, text);
   expect(faces.length).toBeGreaterThan(0);
