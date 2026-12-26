@@ -22,6 +22,7 @@ test("a product gets only the components it uses", async () => {
     "dist/announce.js",
     "dist/button.css.js",
     "dist/button.js",
+    "dist/join.js",
     "dist/render.js",
     "dist/shared.css.js",
   ]);

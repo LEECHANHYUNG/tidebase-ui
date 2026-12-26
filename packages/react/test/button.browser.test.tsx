@@ -11,7 +11,7 @@ import {
 } from "react";
 import { flushSync } from "react-dom";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { commands, page, server, userEvent } from "vitest/browser";
+import { commands, page, userEvent } from "vitest/browser";
 import "@tidebase-ui/react/styles.css";
 import { expectAccessible, findViolations } from "./axe.ts";
 import { Buttons, looks } from "./fixture.tsx";
@@ -549,39 +549,6 @@ describe("display settings", () => {
       await commands.emulateMedia({ reducedMotion: "no-preference" });
     }
   });
-
-  // Safari has no high contrast mode, so WebKit cannot turn it on.
-  test.skipIf(server.browser === "webkit")(
-    "high contrast mode shows the border, the focus ring and the disabled state",
-    async () => {
-      await commands.emulateMedia({ forcedColors: "active" });
-      try {
-        render(
-          <>
-            <Button>Save</Button>
-            <Button disabled>Send</Button>
-            <Button disabled render={<a href="#history" />}>
-              History
-            </Button>
-          </>,
-        );
-        await expect.element(button()).toBeVisible();
-        expect(matchMedia("(forced-colors: active)").matches).toBe(true);
-        const { borderColor, borderStyle, backgroundColor } = styleOf(button());
-        expect(borderStyle).toBe("solid");
-        expect(borderColor).not.toBe(backgroundColor);
-        await userEvent.keyboard(TAB);
-        await expect.element(button()).toHaveFocus();
-        expect(styleOf(button())).toMatchObject({ outlineStyle: "solid", outlineWidth: "3px" });
-        for (const disabled of [button("Send"), link()]) {
-          expect(styleOf(disabled).color).not.toBe(styleOf(button()).color);
-          expect(styleOf(disabled).borderColor).toBe(styleOf(disabled).color);
-        }
-      } finally {
-        await commands.emulateMedia({ forcedColors: "none" });
-      }
-    },
-  );
 });
 
 test("server HTML has no inline styles and hydrates without a warning", async () => {

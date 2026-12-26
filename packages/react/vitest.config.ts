@@ -49,6 +49,7 @@ export default defineConfig({
         optimizeDeps: {
           include: [
             "axe-core",
+            "lucide-react",
             "react",
             "react/jsx-runtime",
             "react/jsx-dev-runtime",

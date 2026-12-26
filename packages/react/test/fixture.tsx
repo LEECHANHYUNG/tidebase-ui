@@ -1,5 +1,6 @@
-import { Button } from "@tidebase-ui/react";
+import { Button, Icon, IconButton } from "@tidebase-ui/react";
 import { Menu, MenuContent, MenuItem, MenuTrigger } from "@tidebase-ui/react/experimental";
+import { Plus } from "lucide-react";
 
 export function TwoMenus({ onAction = () => {} }: { onAction?: (action: string) => void }) {
   return (
@@ -45,5 +46,52 @@ export function Buttons() {
   );
 }
 
+/** Every look and state of the icon button. */
+export function IconButtons() {
+  return looks.flatMap((look) =>
+    [{}, { disabled: true }, { pending: true }, { render: <a href="#history" /> }].map((state) => {
+      const name = [look.variant, look.tone, ...Object.keys(state)].join(" ");
+      return (
+        <IconButton key={name} label={name} {...look} {...state}>
+          <Plus />
+        </IconButton>
+      );
+    }),
+  );
+}
+
+/** An icon that no library has. */
+export const OwnIcon = () => (
+  <svg viewBox="0 0 10 10" width="300" height="300" fill="currentColor" aria-hidden="true">
+    <circle cx="5" cy="5" r="5" />
+  </svg>
+);
+
+export const tones = ["neutral", "brand", "success", "warning", "danger", "info"] as const;
+
+/** Every size and color of the icon, with a name and without. */
+export function Icons() {
+  return (
+    <>
+      <Icon size="small">
+        <Plus />
+      </Icon>
+      {tones.map((tone) => (
+        <Icon key={tone} tone={tone} label={tone}>
+          <Plus />
+        </Icon>
+      ))}
+      <Icon label="own">
+        <OwnIcon />
+      </Icon>
+    </>
+  );
+}
+
 /** What the server can be asked to render. */
-export const fixtures = { menus: <TwoMenus />, buttons: <Buttons /> };
+export const fixtures = {
+  menus: <TwoMenus />,
+  buttons: <Buttons />,
+  iconButtons: <IconButtons />,
+  icons: <Icons />,
+};
