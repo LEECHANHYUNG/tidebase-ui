@@ -188,7 +188,7 @@ function Radios({
   const selection = segmented.useBehavior((it) => it);
   const value = segmented.useBehavior((it) => it.value());
   const group = useRef<HTMLDivElement>(null);
-  const input = useRef<HTMLInputElement>(null);
+  const input = useRef<HTMLSelectElement>(null);
   // The list keeps a `ref` that stays the same from running again every time this draws.
   useImperativeHandle(ref, () => group.current as HTMLDivElement, []);
   const [target] = useState(() => ({
@@ -201,7 +201,8 @@ function Radios({
     input,
     target,
     isGroup: true,
-    validate: validate && (() => validate(selection.value())),
+    // A <select> cannot be read-only, so the browser would have it checked.
+    validate: validate && (() => (state.readOnly ? undefined : validate(selection.value()))),
     errorMessages,
     own: props,
   });
@@ -254,26 +255,30 @@ function Radios({
       className={join(variant === "chips" ? chip.wrapping : styles.segments, className)}
     >
       {children}
-      {/* What the browser checks and sends. Text, because only that can be read-only. Without
-          `autoComplete` the browser could bring back an old value that no item shows. */}
-      <input
+      {/* What the browser checks and sends. Not an <input>: with a second one of those for text,
+          Enter in a text field does not send a form without a button. Without `autoComplete`
+          the browser could bring back an old value that no item shows. */}
+      <select
         ref={input}
-        type="text"
         className={styles.input}
         name={name}
         form={form}
-        value={value}
-        onChange={() => {}}
         // Without a `Field` the browser puts its bubble here, and focus. The first key goes on to
         // where focus can be seen. Going there at once would leave the bubble behind in Firefox.
-        onKeyDown={() => target.current?.focus()}
+        onKeyDown={(event) => {
+          // Space and others would open the list.
+          if (event.key !== "Tab" && !event.ctrlKey && !event.metaKey) event.preventDefault();
+          target.current?.focus();
+        }}
         disabled={state.disabled}
-        readOnly={state.readOnly}
-        required={state.required}
+        // Nobody can fix a value that is read-only, and a <select> does not know that.
+        required={state.required && !state.readOnly}
         autoComplete="off"
         tabIndex={-1}
         aria-hidden="true"
-      />
+      >
+        <option value={value} />
+      </select>
     </Group>
   );
 }

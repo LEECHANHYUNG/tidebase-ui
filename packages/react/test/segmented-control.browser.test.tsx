@@ -212,6 +212,35 @@ describe("choosing", () => {
   });
 });
 
+test("read-only: nothing stops the form, because nobody could fix it", async () => {
+  const onSubmit = vi.fn((event: { preventDefault(): void }) => event.preventDefault());
+  const form = (readOnly: boolean) => (
+    <form onSubmit={onSubmit}>
+      {inField({
+        name: "kind",
+        defaultValue: "",
+        readOnly,
+        required: true,
+        validate: () => "Not today.",
+        children: <SegmentedControlItem value="">Later</SegmentedControlItem>,
+      })}
+      <Save />
+    </form>
+  );
+  render(form(false));
+  await expect.element(radio("Later")).toBeVisible();
+  await save();
+  await expect.poll(errorOf).not.toBe("");
+  // An error that shows already goes away too.
+  render(form(true));
+  await expect.poll(errorOf).toBe("");
+  await expect.element(group()).toHaveAttribute("aria-required", "true");
+  await save();
+  expect(onSubmit).toHaveBeenCalledTimes(1);
+  expect(errorOf()).toBe("");
+  expect(dataOf()).toEqual([["kind", ""]]);
+});
+
 describe("in a field", () => {
   test("the group has the label, the description and the error", async () => {
     render(
@@ -270,6 +299,9 @@ describe("in a field", () => {
     await expect.element(radio("Later")).toHaveFocus();
     await radio("In").click();
     await expect.poll(errorOf).toBe("");
+    await radio("Later").click();
+    await save();
+    await expect.poll(errorOf).toBe("Pick one.");
   });
 
   test("without a field the browser shows its bubble, and any key leads back to the items", async () => {
@@ -284,9 +316,15 @@ describe("in a field", () => {
     );
     await expect.element(radio("Later")).toBeVisible();
     await save();
-    await expect.poll(() => document.activeElement?.localName).toBe("input");
+    await expect.poll(() => document.activeElement?.localName).toBe("select");
     await userEvent.keyboard("{Shift}");
     await expect.element(radio("Later")).toHaveFocus();
+    // The hidden tag is a <select>, and Space would open its list in the middle of nowhere.
+    const isPrevented = (key: string) =>
+      !container
+        .querySelector("select")!
+        .dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
+    expect([" ", "ArrowDown", "Tab"].map(isPrevented)).toEqual([true, true, false]);
   });
 
   test("another choice takes back what the server said, also when the product holds it", async () => {
@@ -481,6 +519,20 @@ describe("in a form", () => {
     (radio("In").element() as HTMLElement).focus();
     await userEvent.keyboard("{Enter} ");
     expect(onSubmit).not.toHaveBeenCalled();
+  });
+
+  test("Enter in a text field still sends a form that has no button for it", async () => {
+    const onSubmit = vi.fn((event: { preventDefault(): void }) => event.preventDefault());
+    render(
+      <form onSubmit={onSubmit}>
+        <TextField aria-label="Shop" />
+        {inField({ name: "kind" })}
+      </form>,
+    );
+    await expect.element(group()).toBeVisible();
+    (page.getByRole("textbox", { name: "Shop", exact: true }).element() as HTMLElement).focus();
+    await userEvent.keyboard("{Enter}");
+    expect(onSubmit).toHaveBeenCalledTimes(1);
   });
 
   test("it can belong to a form somewhere else", async () => {
@@ -702,8 +754,10 @@ describe("warnings", () => {
 test("HTML of the server is complete, has no inline styles, and hydrates", async () => {
   const html = await commands.renderOnServer("choices");
   expect(html.replace(/<div style="[^"]*">/, "")).not.toMatch(/<[^>]+\sstyle=|<style/);
-  // Before any JavaScript runs, everything already belongs together.
+  // Before any JavaScript runs, everything already belongs together, also in a form.
   container.innerHTML = html;
+  const values = () => [...container.querySelectorAll("select")].map((it) => it.value);
+  expect(new Set(values())).toEqual(new Set(["out"]));
   await expect.element(group("invalid chips")).toHaveAccessibleDescription("Pick another one.");
   expect(group("normal chips").element().querySelectorAll('[aria-checked="true"]')).toHaveLength(1);
   expect(group("normal chips").element().querySelectorAll('[tabindex="0"]')).toHaveLength(1);
@@ -712,6 +766,7 @@ test("HTML of the server is complete, has no inline styles, and hydrates", async
   await new Promise<void>((done) => {
     problems = hydrate(html, <Choices />, done);
   });
+  expect(new Set(values())).toEqual(new Set(["out"]));
   const inside = group("normal chips").getByRole("radio", { name: "In" });
   await inside.click();
   await expect.element(inside).toBeChecked();
