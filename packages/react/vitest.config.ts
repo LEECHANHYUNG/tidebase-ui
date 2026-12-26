@@ -12,9 +12,27 @@ const renderOnServer: BrowserCommand<[name: keyof typeof fixtures]> = async ({ p
   return render(name);
 };
 
-/** Turns on settings of the operating system, such as high contrast. */
-const emulateMedia: BrowserCommand<[settings: MediaSettings]> = ({ page }, settings) =>
-  page.emulateMedia(settings);
+/** What CSS calls each setting. The values have the same names. */
+const mediaFeatures = {
+  colorScheme: "prefers-color-scheme",
+  forcedColors: "forced-colors",
+  reducedMotion: "prefers-reduced-motion",
+} satisfies Record<keyof MediaSettings, string>;
+
+/**
+ * Turns on settings of the operating system, such as high contrast. Tests run in a frame,
+ * and Firefox tells a frame about a new color scheme some time after the page around it.
+ */
+const emulateMedia: BrowserCommand<[settings: MediaSettings]> = async (
+  { page, frame },
+  settings,
+) => {
+  await page.emulateMedia(settings);
+  const query = Object.entries(settings)
+    .map(([name, value]) => `(${mediaFeatures[name as keyof MediaSettings]}: ${value})`)
+    .join(" and ");
+  await (await frame()).waitForFunction((it) => matchMedia(it).matches, query, { timeout: 5000 });
+};
 
 /** Moves the mouse onto the only match and, if asked, presses without letting go. */
 const holdMouse: BrowserCommand<[selector: string, press: boolean]> = async (

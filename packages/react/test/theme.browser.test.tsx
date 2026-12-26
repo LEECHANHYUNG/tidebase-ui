@@ -50,7 +50,7 @@ beforeEach(forget);
 afterEach(async () => {
   forget();
   delete html.dataset.theme;
-  await commands.emulateMedia({ colorScheme: null });
+  await commands.emulateMedia({ colorScheme: "light" });
 });
 
 describe.each(systems)("on a device that is %s", (system) => {
