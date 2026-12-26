@@ -16,7 +16,7 @@ import "@tidebase-ui/react/styles.css";
 import { expectAccessible, findViolations } from "./axe.ts";
 import { Buttons, looks } from "./fixture.tsx";
 import { SHIFT_TAB, TAB } from "./keys.ts";
-import { container, hydrate, render, watchProblems } from "./render.tsx";
+import { container, hydrateFully, render, watchProblems } from "./render.tsx";
 
 const button = (name = "Save") => page.getByRole("button", { name, exact: true });
 const link = (name = "History") => page.getByRole("link", { name, exact: true });
@@ -555,8 +555,14 @@ test("server HTML has no inline styles and hydrates without a warning", async ()
   expect(html).not.toMatch(/<[^>]+\sstyle=|<style/);
   expect(html.match(/<button|<a /g)).toHaveLength(looks.length * 8);
   const styles = document.querySelectorAll("style").length;
-  const problems = hydrate(html, <Buttons />);
+  const problems = await hydrateFully(html, <Buttons />);
   await expect.poll(() => document.querySelector("[data-tide-announcer]")).not.toBeNull();
   expect(problems).toEqual([]);
   expect(document.querySelectorAll("style").length).toBe(styles);
+});
+
+test("the check above does notice a mismatch", async () => {
+  const html = await commands.renderOnServer("buttons");
+  const other = html.replace("bold neutral small", "something else");
+  expect(await hydrateFully(other, <Buttons />)).not.toEqual([]);
 });

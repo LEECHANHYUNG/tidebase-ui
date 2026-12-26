@@ -268,6 +268,27 @@ export function Choices() {
   );
 }
 
+/** Dates that the product holds. The browser writes the first one in a shorter way. */
+export function Dates({ onValue = () => {} }: { onValue?: (name: string, value: string) => void }) {
+  const [values, setValues] = useState<Record<string, string>>({
+    untouched: "2026-12-27T10:00:00",
+    typed: "2026-12-27",
+    emptied: "2026-12-27",
+  });
+  return Object.entries(values).map(([name, value]) => (
+    <TextField
+      key={name}
+      aria-label={name}
+      type={name === "untouched" ? "datetime-local" : "date"}
+      value={value}
+      onValueChange={(it) => {
+        setValues((all) => ({ ...all, [name]: it }));
+        onValue(name, it);
+      }}
+    />
+  ));
+}
+
 /** Built-in words that the product replaced. */
 export const Messages = () => (
   <MessagesProvider messages={koMessages}>
@@ -285,4 +306,5 @@ export const fixtures = {
   fields: <FieldsFromServer />,
   filledFields: <FilledFields />,
   choices: <Choices />,
+  dates: <Dates />,
 };

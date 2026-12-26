@@ -6,7 +6,7 @@ import { commands, page, userEvent } from "vitest/browser";
 import "@tidebase-ui/react/styles.css";
 import { expectAccessible } from "./axe.ts";
 import { IconButtons, looks, OwnIcon } from "./fixture.tsx";
-import { container, hydrate, render } from "./render.tsx";
+import { container, hydrateFully, render } from "./render.tsx";
 
 const button = (name = "Add") => page.getByRole("button", { name, exact: true });
 const link = (name = "Add") => page.getByRole("link", { name, exact: true });
@@ -237,7 +237,13 @@ test("server HTML has no inline styles and hydrates without a warning", async ()
   const html = await commands.renderOnServer("iconButtons");
   expect(html).not.toMatch(/<[^>]+\sstyle=|<style/);
   expect(html.match(/<button|<a /g)).toHaveLength(looks.length * 4);
-  const problems = hydrate(html, <IconButtons />);
+  const problems = await hydrateFully(html, <IconButtons />);
   await expect.poll(() => document.querySelector("[data-tide-announcer]")).not.toBeNull();
   expect(problems).toEqual([]);
+});
+
+test("the check above does notice a mismatch", async () => {
+  const html = await commands.renderOnServer("iconButtons");
+  const other = html.replace('aria-label="bold neutral"', 'aria-label="something else"');
+  expect(await hydrateFully(other, <IconButtons />)).not.toEqual([]);
 });

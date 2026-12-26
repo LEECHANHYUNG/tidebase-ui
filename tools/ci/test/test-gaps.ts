@@ -4,8 +4,8 @@ import { dirname, join, relative } from "node:path";
 
 /** The browser that each script has to use. */
 const BROWSERS = { test: "chromium", "test:firefox": "firefox", "test:webkit": "webkit" };
-/** Compares pictures, which exist for Chromium only. */
-const VISUAL = { script: "test:visual", browser: "chromium" };
+/** Compares pictures, which exist for Chromium only, and only of what is in packages/. */
+const VISUAL = { script: "test:visual", browser: "chromium", parent: "packages" };
 
 /**
  * Finds tests that never run and scripts that are not there. Neither fails by itself:
@@ -57,6 +57,11 @@ function findVisualGaps(
   tests: string[],
 ): string[] {
   if (tests.length === 0) return [];
+  if (dirname(folder) !== VISUAL.parent) {
+    return tests.map(
+      (file) => `${file} never runs: "${VISUAL.script}" is for ${VISUAL.parent}/ only`,
+    );
+  }
   const script = scripts[VISUAL.script];
   if (!script) return [`${folder} has visual tests but no "${VISUAL.script}" script`];
   const listed = listTests(root, folder, script);

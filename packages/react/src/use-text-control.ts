@@ -39,6 +39,7 @@ interface Props<Element> extends TextControlProps {
   id?: string | undefined;
   "aria-describedby"?: string | undefined;
   "aria-invalid"?: AriaAttributes["aria-invalid"];
+  "aria-label"?: string | undefined;
   "aria-labelledby"?: string | undefined;
   disabled?: boolean | undefined;
   readOnly?: boolean | undefined;
@@ -69,9 +70,12 @@ export function useTextControl<Element extends Tag, Given extends Props<Element>
   useEffect(() => {
     // The user can type before React arrives. React leaves that in the field but tells nobody,
     // and would undo it the next time it draws the value of the product.
-    const typed = node.current?.value;
-    if (value == null || typed === undefined) return;
-    if (typed !== String(value).replace(/\r\n?/g, "\n")) onValueChange?.(typed);
+    if (value == null || !node.current) return;
+    // The browser itself rewrites some values, or drops them: a date with a time, spaces
+    // around an email. Nobody typed that, so this asks a copy what it makes of the value.
+    const untouched = node.current.cloneNode() as Element;
+    untouched.value = String(value);
+    if (node.current.value !== untouched.value) onValueChange?.(node.current.value);
   }, []);
   const link = useFieldControl({
     component,

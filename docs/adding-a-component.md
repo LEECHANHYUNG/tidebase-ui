@@ -14,6 +14,8 @@
 5. **테스트.** `packages/react/test/<이름>.browser.test.tsx`에서 공개 주소로 불러와 사용자가 하는 대로 누르고 친다. 상태마다 `expectAccessible`로 axe를 돌리고, 서버 렌더링할 모습은 `fixture.tsx`에 더한다. 포커스를 옮길 때는 `keys.ts`의 `TAB`을 쓴다. 타입이 막아야 하는 실수가 있으면 `<이름>.types.tsx`에 `@ts-expect-error`로 적는다. `pnpm typecheck`가 확인한다. 테두리나 색으로 상태를 보여 주면 `forced-colors.browser.test.tsx`에 더해 Windows 고대비 모드에서도 보이는지 확인한다.
 6. **기준 사진.** `packages/react/test/<이름>.visual.test.tsx`에서 `picture.tsx`의 `picture`로 2~5가지 모습을 찍는다. 두 테마는 저절로 함께 찍는다. 본보기는 `button.visual.test.tsx`다.
    - 모든 조합을 찍지 않는다. 단순한 것은 한 장에 모으고, 메뉴처럼 열리는 것은 상태마다 따로 찍는다. 예시 화면 전체는 찍지 않는다.
+   - 내용의 크기만큼 찍는다. 메뉴처럼 위에 열리거나 틀 밖에 그려지는 것이 있으면 저절로 화면 전체(390×664)를 찍는다. 화면도 벗어나면 `It does not fit on the screen`으로 실패하니 화면 안에 들어오게 한다.
+   - 글꼴은 저절로 기다린다. 입력창의 값과 셋째 인자에서 친 글자도 그렇다.
    - 움직임은 저절로 멈추고, 글자 커서는 저절로 숨는다. 오늘 날짜처럼 바뀌는 값은 고정한다. 브라우저의 언어로 나오는 글(기본 오류 문구, 날짜 칸)은 넣지 않는다.
    - 누르거나 열어야 나오는 모습은 셋째 인자에서 만들고, 정말 그 상태가 됐는지 `expect`로 확인한다. 확인하지 않으면 잘못된 모습이 기준이 된다.
    - 사진은 내 컴퓨터에서 만들지 않는다. PR을 열고 [기준 사진 넣기](#기준-사진-넣기)를 따른다.
@@ -54,11 +56,14 @@
 값을 받는 컴포넌트는 `Field` 안에서 이름표, 설명, 오류를 받고 폼을 보낼 때 검사된다. `field-control.ts`의 `useFieldControl` 하나를 부르고, 돌려받은 속성을 **포커스를 받는 태그**에 펼친다. `Field`는 고치지 않는다. 본보기는 `use-text-control.ts`다. 글을 치는 컴포넌트는 `useTextControl`을 부르면 한글 조합 중의 `Enter`까지 처리된다.
 
 - **`input`:** 브라우저가 검사하고 폼에 넣는 태그다. `type="hidden"`은 브라우저가 검사하지 않으니 쓰지 않는다.
-- **`target`:** 포커스를 받는 태그가 `input`과 다를 때만 적는다. 선택 상자라면 `input`은 화면에서 숨긴 `<select>`, `target`은 버튼이다. 숨긴 태그는 `Tab`과 스크린리더에서 뺀다.
+- **`target`:** 포커스를 받는 태그가 `input`과 다를 때만 적는다. 선택 상자라면 `input`은 화면에서 숨긴 `<select>`, `target`은 버튼이다. 숨긴 태그는 `Tab`과 스크린리더에서 뺀다. 둘의 순서는 상관없다. `Field` 없이 쓰면 브라우저가 숨긴 태그로 포커스를 보내니, 첫 키를 누를 때 버튼으로 넘긴다. `onFocus`에서 바로 넘기면 Firefox에서 말풍선이 닫히지 않고 남는다.
 - **`validate`:** 제품의 함수를 지금 값으로 부르는 함수를 넘긴다. 체크박스는 켜졌는지, 금액 입력창은 숫자를 넘기면 된다. `setCustomValidity`는 쓰지 않는다. 이유는 `validation.ts`에 있다.
-- **묶음:** 돌려받은 속성은 `role="radiogroup"`이나 `role="group"`인 태그에 펼치고, `target`은 그 안에서 `Tab`이 가는 버튼으로 한다. `isGroup: true`를 함께 적는다. 이름은 묶음에 `aria-labelledby`로 이어지고, 이름이 빠졌는지는 `createSelection`이 본다. 적지 않으면 이름이 있어도 버튼에 이름이 없다는 경고가 나온다. 이름표를 눌러도 포커스는 옮겨지지 않는다. 본보기는 `segmented-control.tsx`다.
-- **보이는 글자와 보내는 값이 다르면** 보이는 `<input>`을 `input`으로 하고 `name`은 적지 않는다. 보내는 값은 `name`이 있는 `type="hidden"`에 따로 둔다.
-- **상태:** `data-required`와 `data-disabled`를 태그에 붙인다. `Field`가 이것을 보고 "필수"를 보여 주고 이름표의 색을 바꾼다.
+- **버튼 안에 값을 보여 주면** 돌려받은 `aria-labelledby` 뒤에 값의 `id`를 붙인다. `aria-labelledby`가 버튼 안의 글을 덮어서, 붙이지 않으면 날짜를 골라도 스크린리더는 이름표만 읽는다. `role="combobox"`인 버튼은 값이 따로 읽혀 붙이지 않아도 된다.
+- **버튼이 이름표에 이어지면** 이름표를 누를 때 버튼도 눌린다. 선택 상자와 날짜 선택은 열린다. HTML이 원래 하는 일이다.
+- **묶음:** 돌려받은 속성은 `role="radiogroup"`이나 `role="group"`인 태그에 펼치고, `target`은 그 안에서 `Tab`이 가는 버튼으로 한다. `isGroup: true`를 함께 적는다. 이름은 묶음에 `aria-labelledby`로 이어지고, 이름이 빠졌는지는 `createSelection`이 본다. 적지 않으면 이름이 있어도 버튼에 이름이 없다는 경고가 나온다. 이름표를 눌러도 포커스는 옮겨지지 않는다. 본보기는 `segmented-control.tsx`다. 안쪽에 값을 받는 다른 컴포넌트가 들어가면 `<FieldContext value={undefined}>`로 감싼다. 감싸지 않으면 안쪽 체크박스가 묶음의 이름과 `id`를 받는다.
+- **라디오 묶음:** 첫 라디오만 `input`으로 넘기지 않는다. 다른 라디오를 골라도 서버의 오류가 남고, 첫 라디오가 비활성이면 `validate`가 돌지 않은 채 폼이 보내진다. 묶음의 값을 담은 숨긴 태그를 `input`으로 한다.
+- **보이는 글자와 보내는 값이 다르면** 보이는 `<input>`을 `input`으로 하고 `name`은 적지 않는다. 보내는 값은 `name`이 있는 `type="hidden"`에 따로 둔다. **검색형 선택 상자는 다르다.** 보이는 칸은 비어 있어도 고른 값이 있을 수 있으니, 고른 값을 담은 숨긴 `<select>`를 `input`으로, 보이는 칸을 `target`으로 한다. `useTextControl`은 둘을 나누지 못하므로 `useFieldControl`을 부르고, 조합 중의 `Enter`는 `composition.ts`로 막는다.
+- **상태:** 돌려받은 속성을 펼친 그 태그에 `data-required`와 `data-disabled`를 붙인다. `Field`가 이것을 보고 "필수"를 보여 주고 이름표의 색을 바꾼다. 안쪽의 항목에 붙인 것은 보지 않으니, 비활성인 항목이나 날짜는 이름표를 흐리게 하지 않는다. `<fieldset disabled>`는 저절로 알아차린다. 묶음은 `role`이 `group`이나 `radiogroup`일 때만 그렇다.
 - **`input` 이벤트 없이 값이 바뀌면** 서버의 오류가 저절로 사라지지 않고, 이 값에 기대는 다른 칸도 다시 검사되지 않는다. 사용자가 바꾼 값이 `input`에 그려진 뒤 `input` 이벤트를 직접 낸다. 폼이 초기화될 때는 내지 않는다. 그때 내면 서버의 답이 사라진다.
 - **초기화:** 조각이 값을 기억하면 브라우저가 되돌리지 못한다. `reset`을 듣고 `defaultValue`로 되돌린다. `value`로 직접 다루는 값은 그대로 둔다.
 - **읽기 전용:** 숨긴 `input`은 `type="text"`로 한다. 체크박스와 `<select>`에는 읽기 전용이 없어 브라우저가 검사한다. 브라우저가 옛 값을 되살리지 않게 `autoComplete="off"`를 적는다.
@@ -105,17 +110,24 @@
 
 PR을 열면 GitHub Actions가 위의 명령을 돌린다(`.github/workflows/checks.yml`). `all-checks`는 나머지 검사가 모두 성공했는지만 본다. 이것이 실패하면 함께 실패한 다른 검사를 연다.
 
+PR의 base를 바꾸면 모든 검사가 처음부터 다시 돈다. 제목이나 본문만 고쳐도 그렇다. GitHub가 둘을 같은 일로 알리고, 일부만 건너뛰면 실패한 검사가 통과로 덮일 수 있어서다.
+
+- 돌던 실행은 취소되고 그 `all-checks`는 실패로 남는다. 뒤에 도는 실행의 결과를 본다. 본문은 되도록 한 번에 고친다.
+- **base를 바꾼 뒤에는 새 실행이 끝날 때까지 머지하지 않는다.** 그 전에는 옛 base로 통과한 표시가 보일 수 있다. 검사를 다시 돌릴 때도 base를 바꾼 뒤의 실행을 고른다. 옛 실행을 다시 돌려도 `Approval of changed pictures`는 PR의 지금 base와 비교하므로, 확인하지 않은 사진이 통과하지 않는다. 나머지 검사는 옛 base에 합친 코드로 돈다.
+
 - **한 브라우저에서만 실패한다:** 같은 이름의 명령을 내 컴퓨터에서 돌린다. 내 컴퓨터에서는 통과하면 운영체제 차이일 수 있다. PR 검사는 Linux에서 돈다.
 - **`캐시를 쓴 빌드와 새로 만든 빌드가 다릅니다`:** 빌드가 읽는 파일이나 환경 변수가 `turbo.json`에 없다. 그 task의 `inputs`나 `env`에 적는다.
 - **`변경 설명 파일이 없습니다`:** 경고일 뿐 막지 않는다. 10번을 한다.
 - **`Screenshot does not match the stored reference`:** 모양이 바뀌었다. 실행 화면 아래의 Artifacts에서 `index.html`을 열고 실패한 시험을 누르면 기준, 실제, 차이 사진이 나온다. 압축하지 않은 파일이라 `gh run download`로는 받지 못한다. 뜻한 변화가 아니면 코드를 고친다. 뜻한 변화이면 [기준 사진 넣기](#기준-사진-넣기)를 따른다. 같은 코드가 어떤 때만 실패하면 사진을 바꾸지 말고 무엇이 움직이는지 찾는다.
 - **`No existing reference screenshot found`:** 새 모습의 기준 사진이 없다. [기준 사진 넣기](#기준-사진-넣기)를 따른다.
-- **`Delete these pictures of`, `no pictures are left of a test that is gone`:** 찍지 않는 사진이 남았다. 지운다. 남겨 두면 이름만 바꿔 모양이 바뀐 것을 숨길 수 있다.
+- **`Nothing was compared with these pictures`:** 저장된 기준 사진과 비교한 테스트가 없다. 테스트를 건너뛰었거나, 이름을 바꿨거나, 지웠다. 테스트를 다시 돌게 하거나 사진을 지운다. 남겨 두면 모양이 바뀐 것을 숨길 수 있다. 사진을 지우면 관리자의 확인이 필요하다. 테스트 파일이 없어진 것은 `pnpm test`의 `no pictures are left of a test that is gone`도 알린다.
+- **`These visual tests were skipped`:** `skip`이나 `todo`로 건너뛴 화면 테스트가 있다. 기준 사진이 아직 없어도 막는다. 다시 돌게 한다.
 - **`이미 있던 기준 사진이 바뀌었습니다`:** 관리자가 볼 때까지 기다린다. [기준 사진 넣기](#기준-사진-넣기)의 마지막 두 문단을 본다.
 - **`every public component is in a picture`:** 내보낸 컴포넌트의 기준 사진이 없다. 6번을 한다.
 - **`Changesets failed`:** 변경 설명 파일이나 `.changeset/config.json`을 읽지 못했다. 함께 나온 글을 본다.
 - **`cannot be told apart`:** 공개 파일이 무언가를 직접 만들거나 다른 패키지를 `export *`로 내보낸다. 만드는 코드는 `src/<이름>.tsx`로 옮기고, 공개 파일에는 `export { ... } from "./<이름>.tsx"`만 적는다. 컴포넌트 수만큼 여러 줄이어도 되고 `as`로 이름을 바꿔도 된다.
 - **`is a test that never runs`:** 테스트 파일의 이름이 그 패키지의 `vitest.config.ts`나 `vitest.visual.config.ts`가 찾는 이름과 달라 실행되지 않는다. 5번이나 6번의 이름으로 바꾼다.
+- **`never runs: "test:visual" is for packages/ only`:** `apps/`나 `tools/`에 화면 테스트를 두었다. 예시 화면은 찍지 않는다. 컴포넌트의 모습이면 `packages/react/test`로 옮긴다.
 - **`has no "typecheck" script`, `has tests but no "test" script`, `has browser tests but no "test:firefox" script`, `has visual tests but no "test:visual" script`:** 그 패키지의 `package.json`에 스크립트가 없어 검사가 말없이 빠진다. `packages/react`의 것을 보고 더한다.
 - **`every public component has a table of props`:** 내보낸 컴포넌트의 prop 표가 어느 글에도 없다. 8번을 한다.
 - **`every table is about a public component, and every prop in it is explained`:** prop에 영어 설명이 없거나, 표에 적은 컴포넌트를 내보내지 않았다.
