@@ -12,7 +12,8 @@
     "test:firefox": "TURBO_TELEMETRY_DISABLED=1 turbo run test:firefox",
     "test:webkit": "TURBO_TELEMETRY_DISABLED=1 turbo run test:webkit",
     "test:trial": "TURBO_TELEMETRY_DISABLED=1 turbo run test --filter=trial",
-    "trial": "TURBO_TELEMETRY_DISABLED=1 turbo run build --filter=trial && pnpm --filter trial start"
+    "trial": "TURBO_TELEMETRY_DISABLED=1 turbo run build --filter=trial && pnpm --filter trial start",
+    "storybook": "TURBO_TELEMETRY_DISABLED=1 turbo run dev --filter=storybook-app"
   },
   "devDependencies": {
     "@biomejs/biome": "^2.6.12",
