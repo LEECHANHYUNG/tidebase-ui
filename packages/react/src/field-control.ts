@@ -103,6 +103,8 @@ export function useFieldControl(options: FieldControlOptions) {
   }, [component, isUnplaced, input, target]);
 
   return {
+    // What field.css.ts looks at. An item inside of the control must not have it.
+    "data-tide-control": field ? "" : undefined,
     id: own.id ?? field?.controlId,
     "aria-labelledby": own["aria-labelledby"] ?? field?.labelId,
     "aria-describedby": join(

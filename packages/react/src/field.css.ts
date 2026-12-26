@@ -20,6 +20,21 @@ export const root = style({
   },
 });
 
+/**
+ * A `Field` whose control is in one of these states. Not one of the things inside of the
+ * control: a disabled day in a calendar does not disable the date. They can have a `Field`
+ * of their own, so for the outer one only what is in a single `Field` counts.
+ */
+const isControl = (state: string) => {
+  const control = `[data-tide-control]${state}`;
+  return `:is(${root}:has(${control}:not(${root} ${root} *)), ${root} ${root}:has(${control}))`;
+};
+const isRequired = isControl("[data-required]");
+// A disabled <fieldset> reaches a control through `:disabled` only, and a group not even so.
+const isDisabled = isControl(
+  ':is(:disabled, [data-disabled], fieldset:disabled [role="group"], fieldset:disabled [role="radiogroup"])',
+);
+
 export const label = style({
   ...wrap,
   // As wide as its text, so that a press on the empty space next to it does nothing.
@@ -31,8 +46,7 @@ export const label = style({
   lineHeight: emphasis.lineHeight,
   WebkitTapHighlightColor: "transparent",
   selectors: {
-    // A disabled <fieldset> reaches the control through `:disabled` only.
-    [`${root}:has(:disabled, [data-disabled]) > &`]: { color: text.disabled },
+    [`${isDisabled} > &`]: { color: text.disabled },
   },
 });
 
@@ -43,8 +57,8 @@ export const required = style({
   fontSize: caption.size,
   fontWeight: caption.weight,
   selectors: {
-    [`${root}:has([data-required]) &`]: { display: "inline" },
-    [`${root}:has(:disabled, [data-disabled]) &`]: { color: "inherit" },
+    [`${isRequired} > ${label} > &`]: { display: "inline" },
+    [`${isDisabled} > ${label} > &`]: { color: "inherit" },
   },
 });
 
