@@ -40,7 +40,7 @@ picture(
   </FilterChips>,
   async () => {
     await userEvent.keyboard(`${TAB}${TAB}`);
-    const chip = page.getByRole("button", { name: "교통" });
+    const chip = page.getByRole("button", { name: "교통 Bus" });
     await expect.element(chip).toHaveFocus();
     expect(chip.element().matches(":focus-visible")).toBe(true);
   },

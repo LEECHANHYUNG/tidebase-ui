@@ -83,10 +83,10 @@ picture(
     </Card>
   </form>,
   async () => {
-    (page.getByRole("button", { name: "저장" }).element() as HTMLElement).focus();
+    (page.getByRole("button", { name: "저장 Save" }).element() as HTMLElement).focus();
     await userEvent.keyboard("{Enter}");
     await expect.element(page.getByText("지금은 수입만 적을 수 있어요.")).toBeVisible();
-    const chosen = page.getByRole("radio", { name: "지출" });
+    const chosen = page.getByRole("radio", { name: "지출 Out" });
     await expect.element(chosen).toHaveFocus();
     expect(chosen.element().matches(":focus-visible")).toBe(true);
   },
