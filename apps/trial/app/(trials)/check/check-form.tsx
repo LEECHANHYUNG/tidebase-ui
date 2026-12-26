@@ -16,49 +16,47 @@ export function CheckForm() {
     days: [],
   });
   return (
-    <>
-      <form action={action} className="form">
-        <Field label="약관에 동의" description="나중에 바꿀 수 있어요.">
-          <Checkbox
-            name="agree"
-            required
-            defaultChecked={answer.agree}
-            errorMessages={{ valueMissing: "동의해야 저장할 수 있어요." }}
-          />
-        </Field>
-        <Field label="지출 알림">
-          <Switch name="alerts" defaultChecked={answer.alerts} />
-        </Field>
-        <Field label="읽기 전용">
-          <Checkbox name="locked" readOnly defaultChecked />
-        </Field>
-        <Field label="쉬는 날" error={answer.error}>
-          <CheckboxGroup
-            name="days"
-            required
-            defaultValue={answer.days}
-            errorMessages={{ valueMissing: "하나 이상 골라 주세요." }}
-          >
-            {week.map(([value, label]) => (
-              <Field key={value} label={label}>
-                <Checkbox value={value} />
-              </Field>
-            ))}
-          </CheckboxGroup>
-        </Field>
-        <div className="row">
-          <Button type="submit" pending={pending}>
-            저장
-          </Button>
-          <Button type="reset" variant="subtle">
-            처음으로
-          </Button>
-        </div>
-      </form>
-      {/* A reset of the form would also reset an <output> inside of it. */}
-      <output aria-label="받은 답">{answer.count}번</output>
+    <form action={action} className="form">
+      <Field label="약관에 동의" description="나중에 바꿀 수 있어요.">
+        <Checkbox
+          name="agree"
+          required
+          defaultChecked={answer.agree}
+          errorMessages={{ valueMissing: "동의해야 저장할 수 있어요." }}
+        />
+      </Field>
+      <Field label="지출 알림">
+        <Switch name="alerts" defaultChecked={answer.alerts} />
+      </Field>
+      <Field label="읽기 전용">
+        <Checkbox name="locked" readOnly defaultChecked />
+      </Field>
+      <Field label="쉬는 날" error={answer.error}>
+        <CheckboxGroup
+          name="days"
+          required
+          defaultValue={answer.days}
+          errorMessages={{ valueMissing: "하나 이상 골라 주세요." }}
+        >
+          {week.map(([value, label]) => (
+            <Field key={value} label={label}>
+              <Checkbox value={value} />
+            </Field>
+          ))}
+        </CheckboxGroup>
+      </Field>
+      <div className="row">
+        <Button type="submit" pending={pending}>
+          저장
+        </Button>
+        <Button type="reset" variant="subtle">
+          처음으로
+        </Button>
+      </div>
+      {/* One piece of text: a reset of the form replaces it, and React finds only one again. */}
+      <output aria-label="받은 답">{`${answer.count}번`}</output>
       <output aria-label="보낸 값">{answer.got}</output>
-    </>
+    </form>
   );
 }
 
