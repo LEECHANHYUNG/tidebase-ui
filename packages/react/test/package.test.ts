@@ -49,10 +49,17 @@ test("warnings for development are left out", async () => {
   expect(js).not.toContain("does not pass on");
   expect(js).not.toContain("data-tide-render");
   const field = await bundle(
-    'import { TextField } from "@tidebase-ui/react"; console.log(TextField);',
+    'import { Field, TextField } from "@tidebase-ui/react"; console.log(Field, TextField);',
   );
   expect(field.js).toContain("aria-invalid");
-  expect(field.js).not.toContain("no name for screen readers");
+  for (const warning of [
+    "no name for screen readers",
+    "several controls",
+    "is not connected",
+    "has no effect",
+  ]) {
+    expect(field.js).not.toContain(warning);
+  }
 });
 
 test("a field for text brings neither the button nor the field for several lines", async () => {

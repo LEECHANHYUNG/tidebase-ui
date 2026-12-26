@@ -1,5 +1,6 @@
 import { Field, koMessages, MessagesProvider, Textarea, TextField } from "@tidebase-ui/react";
 import { Plus } from "lucide-react";
+import { Fragment, type ReactNode, useEffect, useState } from "react";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { cdp, commands, page, server, userEvent } from "vitest/browser";
 import "@tidebase-ui/react/styles.css";
@@ -30,6 +31,13 @@ const both = [
   ["TextField", TextField],
   ["Textarea", Textarea],
 ] as unknown as [string, typeof TextField][];
+
+/** Draws what is inside once everything around it is there. */
+function Later({ children }: { children: ReactNode }) {
+  const [isThere, setThere] = useState(false);
+  useEffect(() => setThere(true), []);
+  return isThere && children;
+}
 
 afterEach(() => {
   document.querySelector("[data-tide-announcer]")?.remove();
@@ -345,6 +353,77 @@ describe("a control without a name", () => {
     const problems = watchProblems();
     render(ui);
     await expect.element(page.getByRole("textbox")).toBeVisible();
+    expect(problems).toEqual([]);
+  });
+});
+
+describe("a field that cannot do its work", () => {
+  test.each([
+    [
+      "several controls",
+      "several controls",
+      <Field label="Shop">
+        <TextField />
+        <Textarea />
+      </Field>,
+    ],
+    [
+      "a second control that comes later",
+      "several controls",
+      <Field label="Shop">
+        <TextField />
+        <Later>
+          <TextField />
+        </Later>
+      </Field>,
+    ],
+    [
+      "a plain <input>",
+      "<input> inside is not connected",
+      <Field label="Shop">
+        <input />
+      </Field>,
+    ],
+    [
+      "a plain <select>",
+      "<select> inside is not connected",
+      <Field label="Shop">
+        <select />
+      </Field>,
+    ],
+    [
+      "a control with a name of its own",
+      "`aria-label` has no effect",
+      <Field label="Shop">
+        <TextField aria-label="Other" />
+      </Field>,
+    ],
+  ])("warns with %s", async (_name, warning, ui) => {
+    const problems = watchProblems();
+    render(ui);
+    await expect.poll(() => String(problems)).toContain(warning);
+  });
+
+  test("does not warn when one control takes the place of another, or arrives later", async () => {
+    const problems = watchProblems();
+    const field = (children: ReactNode) => <Field label="Shop">{children}</Field>;
+    render(field(<TextField key="a" />));
+    await expect.element(box()).toBeVisible();
+    render(field(<Textarea key="b" id="own" />));
+    await expect.element(box()).toHaveAttribute("id", "own");
+    render(field(<Textarea key="b" id="other" />));
+    await expect.element(box()).toHaveAttribute("id", "other");
+    render(
+      <Fragment key="new">
+        {field(
+          <Later>
+            <TextField />
+          </Later>,
+        )}
+        {field(<input type="hidden" />)}
+      </Fragment>,
+    );
+    await expect.element(box()).not.toHaveAttribute("id", "other");
     expect(problems).toEqual([]);
   });
 });

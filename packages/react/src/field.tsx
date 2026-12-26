@@ -55,7 +55,8 @@ export function Field({
   const id = useId();
   const messages = useMessages();
   const labelText = useRef<HTMLSpanElement>(null);
-  const [ownId, setControlId] = useState<string>();
+  const controls = useRef(0);
+  const [ownId, setOwnId] = useState<string>();
   const [ownError, setError] = useState<string>();
   const { answer, shownServerError, ...server } = useServerError(serverError || undefined);
   const error = ownError ?? shownServerError;
@@ -66,6 +67,31 @@ export function Field({
   const descriptionId = hasContent(description) ? `${id}-description` : undefined;
   const { changed, sent, isWaiting } = server;
 
+  const connect = useCallback((id: string | undefined) => {
+    controls.current++;
+    if (process.env.NODE_ENV !== "production" && controls.current > 1) {
+      console.error(
+        "<Field>: there are several controls inside, but it can only show the error of one. Give each of them a <Field> of its own.",
+      );
+    }
+    setOwnId(id);
+    return () => {
+      controls.current--;
+      setOwnId(undefined);
+    };
+  }, []);
+  useEffect(() => {
+    if (process.env.NODE_ENV === "production" || controls.current > 0) return;
+    const plain = labelText.current
+      ?.closest("div")
+      ?.querySelector("input:not([type=hidden]), select, textarea");
+    if (plain) {
+      console.error(
+        `<Field>: the <${plain.localName}> inside is not connected to the label and the error. Use a control of tidebase, such as <TextField>.`,
+      );
+    }
+  }, []);
+
   const link = useMemo<FieldLink>(
     () => ({
       controlId,
@@ -73,13 +99,13 @@ export function Field({
       descriptionId,
       errorId,
       isInvalid,
-      setControlId,
+      connect,
       setError,
       changed,
       sent,
       isWaiting,
     }),
-    [controlId, labelId, descriptionId, errorId, isInvalid, changed, sent, isWaiting],
+    [controlId, labelId, descriptionId, errorId, isInvalid, connect, changed, sent, isWaiting],
   );
 
   // An error of the browser or of `validate` moves focus to the field, where it is read, or

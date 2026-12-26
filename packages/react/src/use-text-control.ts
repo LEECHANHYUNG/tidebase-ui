@@ -39,6 +39,7 @@ interface Props<Element> extends TextControlProps {
   id?: string | undefined;
   "aria-describedby"?: string | undefined;
   "aria-invalid"?: AriaAttributes["aria-invalid"];
+  "aria-label"?: string | undefined;
   "aria-labelledby"?: string | undefined;
   disabled?: boolean | undefined;
   readOnly?: boolean | undefined;

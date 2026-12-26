@@ -21,7 +21,8 @@ export interface FieldLink {
   errorId: string;
   /** Is there an error now, from whatever source? */
   isInvalid: boolean;
-  setControlId(id: string | undefined): void;
+  /** The control is there now, maybe with an `id` of the product. Returns a way to undo it. */
+  connect(id: string | undefined): () => void;
   setError(error: string | undefined): void;
   changed(): void;
   sent(): void;
@@ -45,6 +46,7 @@ export interface FieldControlOptions {
     id?: string | undefined;
     "aria-describedby"?: string | undefined;
     "aria-invalid"?: AriaAttributes["aria-invalid"];
+    "aria-label"?: string | undefined;
     "aria-labelledby"?: string | undefined;
   };
 }
@@ -78,18 +80,21 @@ export function useFieldControl(options: FieldControlOptions) {
   // The product can change the value, the rules or its function without any event.
   useEffect(() => recheck(control));
 
-  const setControlId = field?.setControlId;
-  useLayoutEffect(() => {
-    setControlId?.(own.id);
-    return () => setControlId?.(undefined);
-  }, [setControlId, own.id]);
+  const connect = field?.connect;
+  useLayoutEffect(() => connect?.(own.id), [connect, own.id]);
 
   const isUnplaced = !field && Boolean(validate || errorMessages);
+  const isNamedTwice = field !== undefined && own["aria-label"] !== undefined;
   useEffect(() => {
     if (process.env.NODE_ENV === "production") return;
     if (isUnplaced) {
       console.error(
         `<${component}>: \`validate\` and \`errorMessages\` need a <Field> around it. Without one there is no place for the message.`,
+      );
+    }
+    if (isNamedTwice) {
+      console.error(
+        `<${component}>: its \`aria-label\` has no effect inside a <Field>, because the \`label\` of the <Field> is the name. Leave it out.`,
       );
     }
     if (target?.current ?? input.current) {
@@ -100,7 +105,7 @@ export function useFieldControl(options: FieldControlOptions) {
         );
       }
     }
-  }, [component, isUnplaced, input, target]);
+  }, [component, isUnplaced, isNamedTwice, input, target]);
 
   return {
     // What field.css.ts looks at. An item inside of the control must not have it.
