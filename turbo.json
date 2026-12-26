@@ -6,6 +6,8 @@
   "globalEnv": ["CI", "NODE_ENV", "NODE_OPTIONS"],
   // By default every worktree writes to the cache of the main one.
   "cacheDir": ".turbo/cache",
+  // CI hands the cache on from run to run, so it would only ever grow.
+  "cacheMaxSize": "500MB",
   "remoteCache": { "enabled": false },
   "tasks": {
     // The cache puts files back but never takes any away, so what a deleted source file
@@ -42,6 +44,7 @@
         "$TURBO_ROOT$/turbo.json",
         "$TURBO_ROOT$/.gitignore",
         "$TURBO_ROOT$/.changeset/config.json",
+        "$TURBO_ROOT$/.github/**",
         "$TURBO_ROOT$/{packages,apps,tools}/*/package.json",
         "$TURBO_ROOT$/tools/build/src/bundle.ts"
       ]

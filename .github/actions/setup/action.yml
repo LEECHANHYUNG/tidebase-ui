@@ -1,0 +1,27 @@
+name: Setup
+description: Installs Node.js, pnpm, the packages and maybe a browser, and brings back earlier builds.
+inputs:
+  browser:
+    description: The browser to install, "chromium", "firefox" or "webkit".
+    default: ""
+runs:
+  using: composite
+  steps:
+    - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+    - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      with:
+        node-version-file: .node-version
+        cache: pnpm
+    - run: pnpm install --frozen-lockfile
+      shell: bash
+    - if: inputs.browser != ''
+      run: pnpm --filter @tidebase-ui/react exec playwright install --with-deps --only-shell "$BROWSER"
+      shell: bash
+      env:
+        BROWSER: ${{ inputs.browser }}
+    # Nothing has this exact key yet. The newest one that starts the same way is used.
+    - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: .turbo/cache
+        key: turbo-${{ runner.os }}-${{ runner.arch }}-${{ github.run_id }}-${{ github.run_attempt }}
+        restore-keys: turbo-${{ runner.os }}-${{ runner.arch }}-
