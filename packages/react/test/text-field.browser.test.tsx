@@ -241,6 +241,18 @@ test.each(["search", "number", "date", "time", "month"] as const)(
   },
 );
 
+test("a search field has no button of the browser that empties it", async () => {
+  render(<TextField aria-label="Shop" type="search" defaultValue="Corner" />);
+  const search = page.getByRole("searchbox");
+  await search.click();
+  const { width, height } = search.element().getBoundingClientRect();
+  // Chromium and Safari put it somewhere in here, each at a place and in a size of its own.
+  for (const fromEnd of [14, 18, 22, 26, 30, 34, 38]) {
+    await search.click({ position: { x: width - fromEnd, y: height / 2 } });
+    await expect.element(search, { message: `${fromEnd}px` }).toHaveValue("Corner");
+  }
+});
+
 describe("Enter", () => {
   const onSubmit = vi.fn((event: { preventDefault(): void }) => event.preventDefault());
   const onEnter = vi.fn();

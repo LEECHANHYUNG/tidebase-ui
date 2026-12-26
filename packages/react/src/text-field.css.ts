@@ -51,3 +51,5 @@ export const withIcon = style({
 globalStyle(`${input}::-webkit-date-and-time-value`, { textAlign: "start", minHeight: "1.5em" });
 // Safari draws a magnifying glass and moves the text for it.
 globalStyle(`${input}::-webkit-search-decoration`, { appearance: "none" });
+// Chromium and Safari draw a button that empties the field, in their own look and color.
+globalStyle(`${input}::-webkit-search-cancel-button`, { display: "none" });
