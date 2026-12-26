@@ -52,7 +52,9 @@ export async function readProps(
       },
     },
   );
-  const props = table?.entries.filter(({ name }) => own.has(name)) ?? [];
+  // `never` marks a prop that is only listed so that nobody can pass it.
+  const props =
+    table?.entries.filter(({ name, type }) => own.has(name) && !/^never\b/.test(type)) ?? [];
   if (props.length === 0) throw new Error(`${typeName} in ${path} declares no props.`);
   return props
     .map(({ name, type, required, description, tags }) => ({

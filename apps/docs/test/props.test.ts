@@ -18,6 +18,8 @@ test("the icon button also shows what it gets from the button, but not what it l
   const iconButton = await namesOf("IconButton");
   expect(iconButton).toEqual(expect.arrayContaining(button.filter((name) => name !== "size")));
   expect(iconButton).not.toContain("size");
+  // It takes `label` in place of these.
+  expect(iconButton.filter((name) => name.startsWith("aria-"))).toEqual([]);
   // What has to be there comes first.
   expect(iconButton.slice(0, 2).sort()).toEqual(["children", "label"]);
 });
