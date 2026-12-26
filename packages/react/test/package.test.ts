@@ -48,6 +48,21 @@ test("warnings for development are left out", async () => {
   const { js } = await bundle('import { Button } from "@tidebase-ui/react"; console.log(Button);');
   expect(js).not.toContain("does not pass on");
   expect(js).not.toContain("data-tide-render");
+  const field = await bundle(
+    'import { TextField } from "@tidebase-ui/react"; console.log(TextField);',
+  );
+  expect(field.js).toContain("aria-invalid");
+  expect(field.js).not.toContain("no name for screen readers");
+});
+
+test("a field for text brings neither the button nor the field for several lines", async () => {
+  const { files } = await bundle(`
+    import { Field, TextField } from "@tidebase-ui/react";
+    console.log(Field, TextField);
+  `);
+  expect(files).toContain("dist/text-field.js");
+  for (const name of ["button", "render", "textarea"])
+    expect(files).not.toContain(`dist/${name}.js`);
 });
 
 test("class names do not stay behind when their component is not used", async () => {

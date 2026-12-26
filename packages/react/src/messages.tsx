@@ -9,9 +9,14 @@ import { createContext, type ReactNode, useContext } from "react";
 export interface Messages {
   /** What screen readers say while an action is running. */
   pending: string;
+  /** What the label of a field says when it cannot stay empty. */
+  required: string;
 }
 
-const MessagesContext = createContext<Messages>({ pending: "In progress" });
+const MessagesContext = createContext<Messages>({
+  pending: "In progress",
+  required: "Required",
+});
 
 export interface MessagesProviderProps {
   /** All built-in words in one language, such as `koMessages`. Without a provider they are English. */

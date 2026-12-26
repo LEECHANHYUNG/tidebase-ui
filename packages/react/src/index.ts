@@ -1,5 +1,7 @@
 export type { ButtonProps } from "./button.tsx";
 export { Button } from "./button.tsx";
+export type { FieldProps } from "./field.tsx";
+export { Field } from "./field.tsx";
 export type { IconProps } from "./icon.tsx";
 export { Icon } from "./icon.tsx";
 export type { IconButtonProps } from "./icon-button.tsx";
@@ -7,6 +9,10 @@ export { IconButton } from "./icon-button.tsx";
 export { koMessages } from "./ko.ts";
 export type { Messages, MessagesProviderProps } from "./messages.tsx";
 export { MessagesProvider } from "./messages.tsx";
+export type { TextFieldProps } from "./text-field.tsx";
+export { TextField } from "./text-field.tsx";
+export type { TextareaProps } from "./textarea.tsx";
+export { Textarea } from "./textarea.tsx";
 export type { Theme } from "./theme.ts";
 export { themeCookieName, themeScript, themeScriptHash, toTheme } from "./theme.ts";
 export { setTheme, useTheme } from "./use-theme.ts";

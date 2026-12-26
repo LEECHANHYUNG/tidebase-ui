@@ -1,4 +1,13 @@
-import { Button, Icon, IconButton, koMessages, MessagesProvider } from "@tidebase-ui/react";
+import {
+  Button,
+  Field,
+  Icon,
+  IconButton,
+  koMessages,
+  MessagesProvider,
+  Textarea,
+  TextField,
+} from "@tidebase-ui/react";
 import { Menu, MenuContent, MenuItem, MenuTrigger } from "@tidebase-ui/react/experimental";
 import { Plus } from "lucide-react";
 
@@ -88,6 +97,72 @@ export function Icons() {
   );
 }
 
+/** The states of a field, by name. An error of the server is there from the start. */
+export const fieldStates = {
+  empty: { control: { placeholder: "Corner shop" } },
+  filled: { control: { defaultValue: "Corner shop" } },
+  described: { field: { description: "As it is on the receipt." }, control: {} },
+  required: { control: { required: true } },
+  invalid: { field: { error: "No such shop." }, control: { defaultValue: "Corner shop" } },
+  "described and invalid": {
+    field: { description: "As it is on the receipt.", error: "No such shop." },
+    control: { required: true },
+  },
+  "read-only": { control: { readOnly: true, defaultValue: "Corner shop" } },
+  disabled: { control: { disabled: true, defaultValue: "Corner shop" } },
+  "disabled and empty": { control: { disabled: true, placeholder: "Corner shop" } },
+} satisfies Record<
+  string,
+  {
+    field?: { description?: string; error?: string };
+    control: {
+      defaultValue?: string;
+      placeholder?: string;
+      required?: boolean;
+      readOnly?: boolean;
+      disabled?: boolean;
+    };
+  }
+>;
+
+/** Every state of the fields for text, on a card like in the design. */
+export function Fields() {
+  return (
+    <div style={{ display: "grid", gap: 20, padding: 20, background: "var(--tide-color-bg-card)" }}>
+      {Object.entries(fieldStates).map(([name, state]) => {
+        const field = "field" in state ? state.field : {};
+        return (
+          <div key={name} style={{ display: "grid", gap: 20 }}>
+            <Field label={`${name} text`} {...field}>
+              <TextField name={`${name} text`} {...state.control} />
+            </Field>
+            <Field label={`${name} icon`} {...field}>
+              <TextField startIcon={<Plus />} {...state.control} />
+            </Field>
+            <Field label={`${name} lines`} {...field}>
+              <Textarea {...state.control} />
+            </Field>
+          </div>
+        );
+      })}
+      <TextField aria-label="alone" />
+    </div>
+  );
+}
+
+/** What a server component would write. The product brings one `id` of its own. */
+export const FieldsFromServer = () => (
+  <MessagesProvider messages={koMessages}>
+    <Field label="가게" description="영수증에 적힌 이름" error="없는 가게예요.">
+      <TextField name="shop" required aria-describedby="more" />
+    </Field>
+    <p id="more">나중에 고칠 수 있어요.</p>
+    <Field label="메모">
+      <Textarea id="memo" name="memo" />
+    </Field>
+  </MessagesProvider>
+);
+
 /** Built-in words that the product replaced. */
 export const Messages = () => (
   <MessagesProvider messages={koMessages}>
@@ -102,4 +177,5 @@ export const fixtures = {
   iconButtons: <IconButtons />,
   icons: <Icons />,
   messages: <Messages />,
+  fields: <FieldsFromServer />,
 };

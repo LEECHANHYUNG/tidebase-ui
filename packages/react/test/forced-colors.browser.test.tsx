@@ -1,4 +1,4 @@
-import { Button, IconButton } from "@tidebase-ui/react";
+import { Button, Field, IconButton, Textarea, TextField } from "@tidebase-ui/react";
 import { Plus } from "lucide-react";
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
 import { commands, page, server, userEvent } from "vitest/browser";
@@ -102,5 +102,56 @@ describe.skipIf(server.browser === "webkit")("high contrast mode", () => {
       });
       expect([read("Canvas"), "rgba(0, 0, 0, 0)"]).not.toContain(outlineColor);
     }
+  });
+
+  describe("fields", () => {
+    const field = (name: string, props: object, error?: string) => (
+      <div key={name}>
+        <Field label={name} error={error}>
+          <TextField startIcon={<Plus />} defaultValue="Corner" {...named(name)} {...props} />
+        </Field>
+        <Field label={`${name} lines`}>
+          <Textarea defaultValue="Corner" {...named(`${name} lines`)} {...props} />
+        </Field>
+      </div>
+    );
+
+    test("the border, the text, the icon and the error show", async () => {
+      render(
+        <>
+          {field("normal", {})}
+          {field("read-only", { readOnly: true })}
+          {field("disabled", { disabled: true })}
+          {field("invalid", {}, "No such shop.")}
+        </>,
+      );
+      await expect.element(page.getByTestId("invalid lines")).toBeVisible();
+      for (const name of ["normal", "read-only", "disabled", "invalid"]) {
+        for (const tag of [find(name), find(`${name} lines`)]) {
+          const { color, borderColor, borderStyle, borderWidth } = getComputedStyle(tag);
+          expect(borderStyle).toBe("solid");
+          expect(Number.parseFloat(borderWidth)).toBeGreaterThanOrEqual(1);
+          expect([read("Canvas"), "rgba(0, 0, 0, 0)"]).not.toContain(borderColor);
+          expect(color).toBe(read(name === "disabled" ? "GrayText" : "FieldText"));
+          if (name === "disabled") expect(borderColor).toBe(read("GrayText"));
+        }
+        const icon = getComputedStyle(find(name).parentElement!.querySelector("svg")!);
+        expect(icon.stroke).toBe(read(name === "disabled" ? "GrayText" : "CanvasText"));
+      }
+      const error = page.getByText("No such shop.").element();
+      expect(getComputedStyle(error).color).toBe(read("CanvasText"));
+      expect(getComputedStyle(error.previousElementSibling!).display).not.toBe("none");
+    });
+
+    test("the focus ring shows", async () => {
+      render(<TextField aria-label="Shop" {...named("shop")} />);
+      await page.getByTestId("shop").click();
+      const { outlineStyle, outlineWidth, outlineColor } = getComputedStyle(find("shop"));
+      expect({ outlineStyle, outlineWidth }).toEqual({
+        outlineStyle: "solid",
+        outlineWidth: "3px",
+      });
+      expect([read("Canvas"), "rgba(0, 0, 0, 0)"]).not.toContain(outlineColor);
+    });
   });
 });

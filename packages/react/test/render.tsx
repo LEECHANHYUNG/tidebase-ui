@@ -32,10 +32,13 @@ export function watchProblems(): unknown[] {
   return problems;
 }
 
-/** Takes over HTML from the server. Mismatches end up in the returned list. */
-export function hydrate(html: string, ui: ReactNode): unknown[] {
+/**
+ * Takes over HTML from the server, or else what is in the container already. Mismatches end
+ * up in the returned list.
+ */
+export function hydrate(html: string | undefined, ui: ReactNode): unknown[] {
   const problems = watchProblems();
-  container.innerHTML = html;
+  if (html !== undefined) container.innerHTML = html;
   root = hydrateRoot(container, <StrictMode>{ui}</StrictMode>, {
     onRecoverableError: (error) => problems.push(error),
   });
