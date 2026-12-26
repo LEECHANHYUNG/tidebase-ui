@@ -1,0 +1,157 @@
+import { chromium, type Browser, type Page } from "playwright";
+import { afterAll, beforeAll, expect, test } from "vitest";
+import { startNext } from "./server";
+
+export function checkPages(mode: "dev" | "start") {
+  let server: Awaited<ReturnType<typeof startNext>>;
+  let browser: Browser;
+
+  beforeAll(async () => {
+    [server, browser] = await Promise.all([startNext(mode), chromium.launch()]);
+  });
+  afterAll(async () => {
+    await browser?.close();
+    await server?.stop();
+  });
+
+  /** Opens a page on a phone-sized touch screen and collects every complaint. */
+  async function open(path: string) {
+    const context = await browser.newContext({
+      viewport: { width: 390, height: 664 },
+      hasTouch: true,
+      isMobile: true,
+    });
+    const page = await context.newPage();
+    const problems: string[] = [];
+    page.on("console", (message) => {
+      if (["error", "warning"].includes(message.type())) problems.push(message.text());
+    });
+    page.on("pageerror", (error) => problems.push(error.message));
+    await page.goto(server.url + path, { waitUntil: "networkidle" });
+    return { page, problems };
+  }
+
+  const box = async (page: Page, role: "menu" | "button", name: string) => {
+    const found = await page.getByRole(role, { name, exact: true }).boundingBox();
+    if (!found) throw new Error(`${role} "${name}" is not on the page`);
+    return found;
+  };
+
+  const settle = (page: Page) =>
+    page.evaluate(
+      () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))),
+    );
+
+  async function drag(page: Page, x: number, from: number, to: number) {
+    const cdp = await page.context().newCDPSession(page);
+    const send = (type: "touchStart" | "touchMove" | "touchEnd", y?: number) =>
+      cdp.send("Input.dispatchTouchEvent", { type, touchPoints: y === undefined ? [] : [{ x, y }] });
+    await send("touchStart", from);
+    for (let step = 1; step <= 8; step++) await send("touchMove", from + ((to - from) * step) / 8);
+    await send("touchEnd");
+    await settle(page);
+  }
+
+  test.each(["/", "/edge", "/scroll", "/keyboard"])(
+    "%s hydrates and opens every menu without a warning",
+    async (path) => {
+      const html = await fetch(server.url + path).then((response) => response.text());
+      expect(html).toContain('role="menu"');
+      expect(html).not.toMatch(/<[^>]+\sstyle=/);
+
+      const { page, problems } = await open(path);
+      const countStyles = () => page.evaluate(() => document.querySelectorAll("style").length);
+      const styles = await countStyles();
+      // Next.js dev tools have a menu button too, outside <main>.
+      const triggers = await page.locator("main [aria-haspopup=menu]").all();
+      expect(triggers.length).toBeGreaterThan(0);
+      for (const trigger of triggers) {
+        await trigger.tap();
+        await expect.poll(() => page.getByRole("menu").count()).toBe(1);
+        await trigger.tap();
+        await expect.poll(() => page.getByRole("menu").count()).toBe(0);
+      }
+      expect(await countStyles()).toBe(styles);
+      expect(problems).toEqual([]);
+      await page.context().close();
+    },
+  );
+
+  test("menus at the edges stay on screen", async () => {
+    const { page } = await open("/edge");
+    for (const name of ["오른쪽 끝", "모서리"]) {
+      await page.getByRole("button", { name }).tap();
+      const menu = await box(page, "menu", name);
+      const button = await box(page, "button", name);
+      expect(menu.x).toBeGreaterThanOrEqual(7);
+      expect(menu.x + menu.width).toBeLessThanOrEqual(383);
+      expect(menu.y).toBeGreaterThanOrEqual(7);
+      expect(menu.y + menu.height).toBeLessThanOrEqual(657);
+      const apart = menu.y >= button.y + button.height || menu.y + menu.height <= button.y;
+      expect(apart).toBe(true);
+    }
+    await page.context().close();
+  });
+
+  test("scrolling by touch keeps the menu open and attached; a tap outside closes it", async () => {
+    const { page } = await open("/scroll");
+    await page.getByRole("button", { name: "상자 안" }).tap();
+    // Both are read in one go, because the page may still be scrolling.
+    const measure = () =>
+      page.evaluate(() => {
+        const button = document.querySelector("main [aria-haspopup=menu]")!.getBoundingClientRect();
+        const menu = document.querySelector("main [role=menu]")!.getBoundingClientRect();
+        return { y: button.top, gap: menu.top - button.bottom };
+      });
+    const before = await measure();
+
+    await drag(page, 340, 500, 460);
+    const after = await measure();
+    expect(after.y).toBeLessThan(before.y - 10);
+    expect(Math.abs(after.gap - before.gap)).toBeLessThanOrEqual(1);
+
+    await page.touchscreen.tap(340, 40);
+    await expect.poll(() => page.getByRole("menu").count()).toBe(0);
+    await page.context().close();
+  });
+
+  test("opening beside a text field leaves the field focused", async () => {
+    const { page } = await open("/keyboard");
+    const field = page.getByRole("textbox", { name: "금액" });
+    await field.tap();
+    await page.getByRole("button", { name: "단위" }).tap();
+    await expect.poll(() => page.getByRole("menu").count()).toBe(1);
+    const focused = () => field.evaluate((element) => element === document.activeElement);
+    expect(await focused()).toBe(true);
+    await page.getByRole("menuitem", { name: "달러" }).tap();
+    await expect.poll(() => page.getByLabel("단위 결과").textContent()).toBe("달러");
+    expect(await focused()).toBe(true);
+    await page.context().close();
+  });
+
+  // Chromium cannot show the iOS keyboard. Zooming in also makes the visual
+  // viewport smaller than the layout viewport and moves it, so it runs the same code.
+  test("the menu stays inside a visual viewport that is smaller and offset", async () => {
+    const { page } = await open("/keyboard");
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send("Emulation.setPageScaleFactor", { pageScaleFactor: 1.6 });
+    await page.evaluate(() => document.querySelector<HTMLElement>("main [aria-haspopup=menu]")?.click());
+    await drag(page, 100, 300, 100);
+
+    const { menu, viewport } = await page.evaluate(() => {
+      const rect = document.querySelector("main [role=menu]")!.getBoundingClientRect();
+      const { offsetLeft, offsetTop, width, height } = window.visualViewport!;
+      return {
+        menu: { left: rect.left, top: rect.top, right: rect.right, bottom: rect.bottom },
+        viewport: { left: offsetLeft, top: offsetTop, right: offsetLeft + width, bottom: offsetTop + height },
+      };
+    });
+    expect(viewport.right - viewport.left).toBeLessThan(300);
+    expect(viewport.top).toBeGreaterThan(0);
+    expect(menu.left).toBeGreaterThanOrEqual(viewport.left + 7);
+    expect(menu.top).toBeGreaterThanOrEqual(viewport.top + 7);
+    expect(menu.right).toBeLessThanOrEqual(viewport.right - 7);
+    expect(menu.bottom).toBeLessThanOrEqual(viewport.bottom - 7);
+    await page.context().close();
+  });
+}
