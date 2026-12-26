@@ -26,7 +26,8 @@ interface Workflow {
 
 const read = (name: string) => readFileSync(join(repository, name), "utf8");
 const workflows = globSync(".github/workflows/*.yml", { cwd: repository });
-const { jobs } = parse(read(".github/workflows/checks.yml")) as Workflow;
+const checks = parse(read(".github/workflows/checks.yml")) as Workflow;
+const { jobs } = checks;
 const { "all-checks": last, ...others } = jobs;
 
 test("all-checks waits for every other job and always runs", () => {
@@ -47,6 +48,26 @@ test.each([
     },
   });
   expect(status).toBe(code);
+});
+
+// A result stays with its commit, and another base makes it wrong: the pictures that a pull
+// request changes, and whether it needs a changeset, depend on the branch below.
+test("a pull request is checked again when its base changes", () => {
+  const { types } = checks.on.pull_request as { types: string[] };
+  expect(types.toSorted()).toEqual(["edited", "opened", "reopened", "synchronize"]);
+});
+
+// GitHub says "edited" for a new title as well. Leaving something out then would put a check
+// that passed, or was skipped, over one that failed for the same commit.
+test("no check looks at what happened to the pull request, to run less", () => {
+  expect(Object.values(others).filter((job) => job.if !== undefined)).toEqual([]);
+  const conditions = Object.values(jobs).flatMap(({ steps }) =>
+    steps.flatMap((step) => step.if ?? []),
+  );
+  expect(new Set(conditions)).toEqual(
+    new Set(["github.event_name == 'pull_request'", "failure()"]),
+  );
+  expect(read(".github/workflows/checks.yml")).not.toMatch(/event\.(action|changes)/);
 });
 
 test("the job that saves the build cache never puts the result of a check in it", () => {

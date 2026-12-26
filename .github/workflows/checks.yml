@@ -3,6 +3,10 @@ name: Checks
 on:
   # Without a list of branches, because pull requests are stacked on one another.
   pull_request:
+    # "edited" is for a new base: results stay with the commit, and some depend on the base.
+    # It also comes for a new title or text. Everything runs again then too, because a check
+    # that is skipped counts as passed and would cover one that failed.
+    types: [opened, synchronize, reopened, edited]
   # Leaves a cache behind that every pull request can read.
   push:
     branches: [main]
@@ -11,6 +15,7 @@ on:
 permissions:
   contents: read
 
+# The new run waits until the one it cancels is over, so its results are always the later ones.
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
