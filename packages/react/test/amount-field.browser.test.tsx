@@ -14,7 +14,7 @@ import "pretendard/dist/web/variable/pretendardvariable-dynamic-subset.css";
 import { box, look, paste, put, REDO, send, tag, UNDO } from "./amount.ts";
 import { expectAccessible } from "./axe.ts";
 import { AmountFields, AmountsFromServer } from "./fixture.tsx";
-import { container, hydrate, render, watchProblems } from "./render.tsx";
+import { container, hydrate, hydrateFully, render, watchProblems } from "./render.tsx";
 
 type Props = ComponentProps<typeof AmountField>;
 const Amount = (props: Props) => <AmountField aria-label="Amount" {...props} />;
@@ -664,6 +664,39 @@ describe("the product holds the amount", () => {
     },
   );
 
+  test.each([
+    ["more decimals than the currency has", { currency: "USD", value: 12.345 }, "12.35"],
+    ["decimals in won", { value: 999.5 }, "1,000"],
+    ["the errors of adding numbers", { currency: "USD", value: 0.1 + 0.2 }, "0.30"],
+    ["no amount at all", { value: 2 ** 53 }, ""],
+  ])("nobody typed: %s leaves the value of the product alone", async (_name, props, text) => {
+    const onValueChange = vi.fn();
+    watchProblems();
+    const field = (more: Props = {}) => inForm({ ...props, ...more, onValueChange });
+    render(field());
+    await expect.element(box()).toHaveValue(text);
+    // Neither when it arrives later, nor when the user only passes through.
+    render(field({ value: 1 }));
+    await expect.element(box()).toHaveValue("1");
+    render(field());
+    await expect.element(box()).toHaveValue(text);
+    await box().click();
+    tag().blur();
+    await settle();
+    expect(onValueChange).not.toHaveBeenCalled();
+    expect(tag().value).toBe(text);
+  });
+
+  test("another currency rounds what shows, not the value of the product", async () => {
+    const onValueChange = vi.fn();
+    render(inForm({ currency: "USD", value: 12.7, onValueChange }));
+    await expect.element(box()).toHaveValue("12.70");
+    render(inForm({ currency: "KRW", value: 12.7, onValueChange }));
+    await expect.element(box()).toHaveValue("13");
+    await settle();
+    expect(onValueChange).not.toHaveBeenCalled();
+  });
+
   test("the errors of adding numbers do not show", async () => {
     render(inForm({ currency: "USD", value: 0.1 + 0.2 }));
     await expect.element(box()).toHaveValue("0.30");
@@ -885,6 +918,65 @@ describe("what is wrong", () => {
     expect(onSubmit).toHaveBeenCalledTimes(1);
   });
 
+  test.each([
+    ["the field holds the amount", {}],
+    ["the product does", { value: 50, onValueChange: () => {} }],
+  ])("after Enter in the field, screen readers hear the error once: %s", async (_name, props) => {
+    const heard = () =>
+      [...(document.querySelector("[data-tide-announcer]")?.children ?? [])].map(
+        (it) => it.textContent,
+      );
+    const errorMessages = { rangeUnderflow: "At least 100." };
+    render(checked({ min: 100, defaultValue: 50, errorMessages, ...props }));
+    await put("50|");
+    await userEvent.keyboard("{Enter}");
+    await expect.poll(heard).toEqual(["At least 100."]);
+    await settle();
+    expect(heard()).toEqual(["At least 100."]);
+    expect(onSubmit).not.toHaveBeenCalled();
+  });
+
+  test("it is taken back once the amount is fine", async () => {
+    const heard = () => document.querySelector("[data-tide-announcer]")?.textContent;
+    render(checked({ min: 100, errorMessages: { rangeUnderflow: "At least 100." } }));
+    await box().click();
+    await userEvent.keyboard("50{Enter}");
+    await expect.poll(heard).toBe("At least 100.");
+    await userEvent.keyboard("0");
+    await expect.poll(errorOf).toBe("");
+    expect(heard()).toBe("");
+  });
+
+  test("a `validate` that throws keeps the form from being sent", async () => {
+    const bug = new Error("A bug of the product.");
+    const thrown: unknown[] = [];
+    const note = (event: ErrorEvent) => {
+      // Vitest would count it as an error of the test.
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      thrown.push(event.error);
+    };
+    window.addEventListener("error", note, true);
+    try {
+      const validate = (amount: number | null) => {
+        if (amount === 13) throw bug;
+        return undefined;
+      };
+      render(checked({ defaultValue: 13, validate }));
+      const save = page.getByRole("button", { name: "Save" });
+      await save.click();
+      await settle();
+      expect(onSubmit).not.toHaveBeenCalled();
+      expect(thrown).toEqual([bug]);
+      await put("13|");
+      await userEvent.keyboard("0");
+      await save.click();
+      expect(onSubmit).toHaveBeenCalledTimes(1);
+    } finally {
+      window.removeEventListener("error", note, true);
+    }
+  });
+
   test("an empty field is fine unless it is required, and 0 is an amount", async () => {
     render(checked({ min: 0 }));
     await box().click();
@@ -900,6 +992,33 @@ describe("what is wrong", () => {
 });
 
 describe("in a field", () => {
+  test("it says when it is required, and its label is as pale as a disabled amount", async () => {
+    const field = (props: Props, isOff = false) => (
+      <fieldset disabled={isOff}>
+        <Field label="Amount">
+          <AmountField name="amount" {...props} />
+        </Field>
+      </fieldset>
+    );
+    const colorOf = () => getComputedStyle(page.getByText("Amount").element()).color;
+    const sign = page.getByText("Required");
+    render(field({}));
+    await expect.element(box()).toBeVisible();
+    await expect.element(sign).not.toBeVisible();
+    const normal = colorOf();
+    render(field({ required: true }));
+    await expect.element(sign).toBeVisible();
+    expect(colorOf()).toBe(normal);
+    render(field({ disabled: true }));
+    await expect.element(sign).not.toBeVisible();
+    await expect.poll(colorOf).not.toBe(normal);
+    const pale = colorOf();
+    render(field({}));
+    await expect.poll(colorOf).toBe(normal);
+    render(field({}, true));
+    await expect.poll(colorOf).toBe(pale);
+  });
+
   test("screen readers hear the name, the currency and the rest", async () => {
     const field = (props: Props) => (
       <Field label="Amount" description="As on the receipt." error="Too much.">
@@ -1119,10 +1238,19 @@ describe("HTML of the server", () => {
       ["trip", "12.5"],
       ["empty", ""],
     ]);
-    const problems = hydrate(html, <AmountsFromServer />);
+    const problems = await hydrateFully(html, <AmountsFromServer />);
     await expect.element(box("금액")).not.toHaveAttribute("pattern");
     await expect.element(box("금액")).not.toHaveAttribute("required");
     expect(problems).toEqual([]);
+  });
+
+  test.each([
+    ["the unit", ">원<", ">₩<"],
+    ["an attribute", 'name="amount"', 'name="other"'],
+  ])("the check above does notice a mismatch in %s", async (_name, from, to) => {
+    const html = await commands.renderOnServer("amounts");
+    expect(html).toContain(from);
+    expect(await hydrateFully(html.replace(from, to), <AmountsFromServer />)).not.toEqual([]);
   });
 
   test("before React is there, the browser does not send an amount that is not the one that shows", async () => {
