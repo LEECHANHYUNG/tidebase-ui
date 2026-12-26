@@ -9,6 +9,7 @@ import {
   type ReactNode,
   Suspense,
 } from "react";
+import { flushSync } from "react-dom";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { commands, page, server, userEvent } from "vitest/browser";
 import "@tidebase-ui/react/styles.css";
@@ -25,6 +26,9 @@ const focus = (locator: { element(): Element }) => (locator.element() as HTMLEle
 const force = { force: true };
 
 afterEach(() => {
+  vi.useRealTimers();
+  // It outlives the button on purpose, but every test should see how it gets there.
+  document.querySelector("[data-tide-announcer]")?.remove();
   document.documentElement.removeAttribute("style");
   document.documentElement.removeAttribute("data-theme");
   history.replaceState(null, "", location.pathname + location.search);
@@ -135,8 +139,17 @@ describe("in a form", () => {
 });
 
 describe("pending", () => {
+  /** Live regions, without those that are hidden from screen readers too. */
+  const regions = () =>
+    [...document.querySelectorAll("[aria-live=polite]")].filter(
+      (it) =>
+        it.checkVisibility({ visibilityProperty: true }) &&
+        !it.closest("[aria-hidden=true], [inert]"),
+    );
   const said = () =>
-    [...document.querySelectorAll("[aria-live=polite]")].map((it) => it.textContent).join("");
+    regions()
+      .map((it) => it.textContent)
+      .join("");
 
   test.each([
     ["the mouse", () => button().click(force)],
@@ -203,6 +216,18 @@ describe("pending", () => {
     await expect.poll(said).toBe("");
     await expect.element(button()).not.toHaveAttribute("aria-disabled");
     await expect.element(button()).not.toHaveAccessibleDescription();
+  });
+
+  test("screen readers know the live region before the words arrive in it", () => {
+    // Time stands still, so a slow computer changes nothing. `expect.poll` would move it.
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    flushSync(() => render(<Button pending>Save</Button>));
+    expect(regions()).toHaveLength(1);
+    expect(said()).toBe("");
+    vi.advanceTimersByTime(99);
+    expect(said()).toBe("");
+    vi.advanceTimersByTime(1000);
+    expect(said()).toBe("In progress");
   });
 
   test("the product can change the words", async () => {
