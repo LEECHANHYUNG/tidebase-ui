@@ -4,8 +4,10 @@ import {
   type ReactNode,
   type Ref,
   type RefObject,
+  use,
   useEffect,
   useImperativeHandle,
+  useInsertionEffect,
   useLayoutEffect,
   useReducer,
   useRef,
@@ -15,7 +17,7 @@ import { createRovingFocus, createSelection } from "./behaviors/index.ts";
 import * as chip from "./chip.css.ts";
 import { ChipContent } from "./chip.tsx";
 import { createReactParts, type PropsOf } from "./create-react-parts.tsx";
-import { useFieldControl } from "./field-control.ts";
+import { FieldContext, useFieldControl } from "./field-control.ts";
 import { join } from "./join.ts";
 import * as styles from "./segmented-control.css.ts";
 import type { ErrorMessages } from "./validation.ts";
@@ -158,6 +160,7 @@ export function SegmentedControl({
         {...props}
         chosen={chosen}
         entry={entry}
+        held={value}
         initial={value === undefined ? defaultValue : undefined}
         state={{ disabled, readOnly, required }}
       />
@@ -165,15 +168,29 @@ export function SegmentedControl({
   );
 }
 
+/** What was drawn last, also while it is hidden. */
+interface Drawn {
+  selection: { value(): string; update(changes: { value: string }): void };
+  /** The value, when the product keeps it. */
+  held: string | undefined;
+  /** What a reset goes back to. Missing when the product keeps the value. */
+  initial: string | undefined;
+}
+
 /**
  * What the form has of the control. It is the value that shows, with one exception: while the
  * product hears of another one, the form has that already, as with the radios of the browser.
  * React only draws it afterwards, so this writes it into the tag by hand.
+ *
+ * An `<Activity>` can hide the control. The form still sends the value, but React runs no
+ * effect then, nothing hears of the selection, and refs are empty. So this keeps the tag, and
+ * what it listens to does not end with an effect.
  */
 function createEntry() {
   const select: RefObject<HTMLSelectElement | null> = { current: null };
-  let shown = "";
+  let drawn: Drawn | undefined;
   let isAsking = false;
+  let observer: MutationObserver | undefined;
 
   function put(value: string, isChosen: boolean) {
     const option = select.current?.options[0];
@@ -185,21 +202,59 @@ function createEntry() {
 
   /** Goes back to what shows. */
   function settle() {
-    if (isAsking) return;
+    if (isAsking || !drawn) return;
+    const known = drawn.selection.value();
+    const value = drawn.held ?? known;
     const items = [...(select.current?.parentElement?.querySelectorAll('[role="radio"]') ?? [])];
-    // Without any item they may still be on their way.
     const isChosen =
-      items.length === 0 || items.some((it) => it.getAttribute("aria-checked") === "true");
-    put(shown, isChosen);
+      // Without any item they may still be on their way.
+      items.length === 0 ||
+      // Hidden, the items do not know yet what the product has made of the value.
+      value !== known ||
+      items.some((it) => it.getAttribute("aria-checked") === "true");
+    put(value, isChosen);
+  }
+
+  function onReset(event: Event) {
+    if (!select.current || event.target !== select.current.form) return;
+    // Another listener can still stop the reset.
+    setTimeout(() => {
+      if (event.defaultPrevented || !drawn) return;
+      const { selection, initial } = drawn;
+      const before = selection.value();
+      if (initial !== undefined) selection.update({ value: initial });
+      // Hidden, nobody draws the items again. Otherwise that settles it.
+      if (selection.value() !== before) put(selection.value(), true);
+      // The browser has chosen the only <option> again, also if no item shows it.
+      else settle();
+    });
   }
 
   return {
     select,
     settle,
-    /** `value` shows from now on. */
-    show(value: string) {
-      shown = value;
-      settle();
+    attach(node: HTMLSelectElement | null) {
+      if (node) select.current = node;
+    },
+    draw(next: Drawn) {
+      drawn = next;
+    },
+    /** Hears of a reset on the way down. Returns a function that stops it. */
+    listen() {
+      window.addEventListener("reset", onReset, true);
+      return () => window.removeEventListener("reset", onReset, true);
+    },
+    /** An item can come and go without the control being drawn. The observer ends with the tag. */
+    watchItems(onChange: () => void) {
+      const group = select.current?.parentElement;
+      if (observer || !group) return;
+      observer = new MutationObserver(() => {
+        const before = select.current?.selectedIndex;
+        settle();
+        if (select.current?.selectedIndex !== before) onChange();
+      });
+      const attributeFilter = ["aria-checked"];
+      observer.observe(group, { childList: true, subtree: true, attributeFilter });
     },
     /** Has the form hold `next` while `tell` runs, and until React has drawn what comes of it. */
     ask(next: string, tell: () => void) {
@@ -222,14 +277,15 @@ function createEntry() {
 interface RadiosProps extends Omit<OwnProps, "onValueChange" | "disabled" | "readOnly"> {
   chosen: RefObject<string | undefined>;
   entry: ReturnType<typeof createEntry>;
-  /** What a reset goes back to. Missing when the product keeps the value. */
-  initial: string | undefined;
+  held: Drawn["held"];
+  initial: Drawn["initial"];
   state: { disabled: boolean; readOnly: boolean; required: boolean };
 }
 
 function Radios({
   chosen,
   entry,
+  held,
   initial,
   state,
   variant = "segments",
@@ -243,7 +299,9 @@ function Radios({
   ...props
 }: RadiosProps) {
   const selection = segmented.useBehavior((it) => it);
-  const value = segmented.useBehavior((it) => it.value());
+  const known = segmented.useBehavior((it) => it.value());
+  // Hidden by an <Activity>, the selection hears of a new value only once it shows again.
+  const value = held ?? known;
   const group = useRef<HTMLDivElement>(null);
   const input = entry.select;
   // The list keeps a `ref` that stays the same from running again every time this draws.
@@ -253,6 +311,24 @@ function Radios({
       return group.current?.querySelector<HTMLElement>('[role="radio"][tabindex="0"]') ?? null;
     },
   }));
+  // An effect of this kind is the only one that also runs while it is hidden.
+  useInsertionEffect(() => entry.draw({ selection, held, initial }));
+  useInsertionEffect(() => entry.listen(), [entry]);
+  // Choosing can hide the control before it is drawn. The `Field` hears of it now: once it shows
+  // again, that would take back an answer that came in between. `changed` is always the same
+  // function, so the first `field` is enough.
+  const field = useRef(use(FieldContext));
+  useLayoutEffect(
+    () => () => {
+      const isPending = chosen.current !== undefined && chosen.current === input.current?.value;
+      chosen.current = undefined;
+      if (!isPending) return;
+      field.current?.changed();
+      // React passes on no event while it hides something.
+      queueMicrotask(() => input.current?.dispatchEvent(new Event("input", { bubbles: true })));
+    },
+    [chosen, input],
+  );
   const link = useFieldControl({
     component: "SegmentedControl",
     input,
@@ -266,21 +342,11 @@ function Radios({
     own: props,
   });
 
-  useLayoutEffect(() => entry.show(value));
-  // An item can come and go without this being drawn, and an error can be over then.
   const [, checkAgain] = useReducer((times: number) => times + 1, 0);
   useLayoutEffect(() => {
-    const observer = new MutationObserver(() => {
-      const before = input.current?.selectedIndex;
-      entry.settle();
-      if (input.current?.selectedIndex !== before) checkAgain();
-    });
-    if (group.current) {
-      const attributeFilter = ["aria-checked"];
-      observer.observe(group.current, { childList: true, subtree: true, attributeFilter });
-    }
-    return () => observer.disconnect();
-  }, [entry, input]);
+    entry.settle();
+    entry.watchItems(checkAgain);
+  });
 
   // A change of an <input> comes with an event. This one is changed by code, so it needs one
   // made by hand: it takes back what the server said, and has the fields that depend on this
@@ -305,25 +371,6 @@ function Radios({
     return () => node?.removeEventListener("focusin", onFocusIn);
   }, []);
 
-  const latest = useRef(initial);
-  useLayoutEffect(() => {
-    latest.current = initial;
-  });
-  useEffect(() => {
-    // On the way down, and then later: another listener can still stop the reset.
-    const onReset = (event: Event) => {
-      if (event.target !== input.current?.form) return;
-      setTimeout(() => {
-        if (event.defaultPrevented) return;
-        if (latest.current !== undefined) selection.update({ value: latest.current });
-        // The browser has chosen the only <option> again, also if no item shows it.
-        entry.settle();
-      });
-    };
-    window.addEventListener("reset", onReset, true);
-    return () => window.removeEventListener("reset", onReset, true);
-  }, [selection, entry, input]);
-
   return (
     <Group
       {...props}
@@ -336,7 +383,7 @@ function Radios({
           Enter in a text field does not send a form without a button. Without `autoComplete`
           the browser could bring back an old value that no item shows. */}
       <select
-        ref={input}
+        ref={entry.attach}
         className={styles.input}
         name={name}
         form={form}
@@ -354,7 +401,8 @@ function Radios({
         tabIndex={-1}
         aria-hidden="true"
       >
-        <option className={styles.option} value={value} />
+        {/* The `key` makes it a new one for a new value, and the browser chooses that by itself. */}
+        <option key={value} className={styles.option} value={value} />
       </select>
     </Group>
   );
