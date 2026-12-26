@@ -1,0 +1,308 @@
+import { createPosition, type PositionOptions } from "./create-position.ts";
+import type { RovingFocus } from "./create-roving-focus.ts";
+import type { Part } from "./part.ts";
+
+export type CloseReason =
+  | "trigger"
+  | "select"
+  | "escape"
+  | "tab"
+  | "outside-press"
+  | "focus-out"
+  | "anchor-hidden"
+  | "unmount";
+
+/**
+ * Every connection a menu needs. Each one is required, so leaving one out is a
+ * type error. Other roles will need other connections and get their own type.
+ */
+export interface PopupOptions {
+  role: "menu";
+  /** Links the trigger and the content. Must be the same on server and client. */
+  ids: { trigger: string; content: string };
+  /** Accessible name of the content. */
+  name: { from: "trigger" } | { label: string };
+  /** The items, how arrow keys move between them, and where focus goes on open. */
+  items: RovingFocus<"menuitem">;
+  position?: Omit<PositionOptions, "onAnchorHidden">;
+}
+
+export interface Popup {
+  parts: { trigger: Part; content: Part; item: Part };
+  isOpen(): boolean;
+  /** Runs after every open and close. Returns a function that unsubscribes. */
+  subscribe(listener: () => void): () => void;
+  open(focus?: "first" | "last" | "keep"): void;
+  close(reason: CloseReason): void;
+}
+
+/** A finger that moves further than this is scrolling, not pressing. */
+const PRESS_SLOP = 10;
+
+/** Input types that do not bring up a keyboard. */
+const NOT_TYPED = new Set([
+  "button",
+  "checkbox",
+  "color",
+  "file",
+  "image",
+  "radio",
+  "range",
+  "reset",
+  "submit",
+]);
+
+/** True when moving focus away would close the on-screen keyboard. */
+function isTextField(element: Element | null): boolean {
+  if (element instanceof HTMLInputElement) return !NOT_TYPED.has(element.type);
+  return (
+    element instanceof HTMLTextAreaElement ||
+    (element instanceof HTMLElement && element.isContentEditable)
+  );
+}
+
+export function createPopup(options: PopupOptions): Popup {
+  const { ids, items, name } = options;
+  const listeners = new Set<() => void>();
+  let isOpen = false;
+  let trigger: HTMLElement | undefined;
+  let content: HTMLElement | undefined;
+  let stopWatching: (() => void) | undefined;
+
+  const position = createPosition({
+    ...options.position,
+    onAnchorHidden: () => close("anchor-hidden"),
+  });
+
+  const notify = () => {
+    for (const listener of listeners) listener();
+  };
+
+  function open(focus: "first" | "last" | "keep" = "first") {
+    if (isOpen) return;
+    if (!trigger || !content) {
+      throw new Error("A popup needs both its trigger and its content on the page.");
+    }
+    isOpen = true;
+    content.showPopover();
+    const stopPosition = position.start(trigger, content);
+    const stopDismiss = watchDismiss(trigger, content);
+    stopWatching = () => {
+      stopPosition();
+      stopDismiss();
+    };
+    notify();
+    if (focus !== "keep") items.focus(focus);
+  }
+
+  function close(reason: CloseReason) {
+    if (!isOpen) return;
+    isOpen = false;
+    stopWatching?.();
+    // Focus that is already elsewhere, such as in a text field, stays there.
+    if (content?.contains(document.activeElement)) {
+      // Scrolling back would undo the scroll that hid the trigger.
+      trigger?.focus({ preventScroll: reason === "anchor-hidden" });
+    }
+    content?.hidePopover();
+    notify();
+  }
+
+  /**
+   * Safari before iOS 18.3 ignores taps outside a `popover="auto"`
+   * (https://bugs.webkit.org/show_bug.cgi?id=267688). The popover is "manual" and
+   * the outside press is detected here, so every browser runs the same code.
+   */
+  function watchDismiss(trigger: HTMLElement, content: HTMLElement) {
+    const listening = new AbortController();
+    const always = { capture: true, signal: listening.signal };
+    let press: { id: number; x: number; y: number } | undefined;
+
+    document.addEventListener(
+      "pointerdown",
+      (event) => {
+        const path = event.composedPath();
+        press = undefined;
+        if (path.includes(content) || path.includes(trigger)) return;
+        if (event.pointerType === "mouse") {
+          close("outside-press");
+        } else if (event.isPrimary) {
+          press = { id: event.pointerId, x: event.clientX, y: event.clientY };
+        }
+      },
+      always,
+    );
+    // A touch closes on release and only if it stayed in place. Closing on
+    // contact would make it impossible to scroll the page with the menu open.
+    document.addEventListener(
+      "pointerup",
+      (event) => {
+        if (press?.id !== event.pointerId) return;
+        const moved = Math.hypot(event.clientX - press.x, event.clientY - press.y);
+        press = undefined;
+        if (moved <= PRESS_SLOP) close("outside-press");
+      },
+      always,
+    );
+    // The browser took the touch over, usually to scroll.
+    document.addEventListener("pointercancel", () => (press = undefined), always);
+
+    document.addEventListener(
+      "keydown",
+      (event) => {
+        if (event.isComposing) return;
+        const inContent = content.contains(document.activeElement);
+        if (event.key === "Escape") {
+          event.preventDefault();
+          close("escape");
+        } else if (event.key === "Tab") {
+          // Not prevented: the browser moves on from the trigger, which gets
+          // focus back first.
+          close("tab");
+        } else if (!inContent && event.key === "ArrowDown") {
+          event.preventDefault();
+          items.focus("first");
+        } else if (!inContent && event.key === "ArrowUp") {
+          event.preventDefault();
+          items.focus("last");
+        }
+      },
+      always,
+    );
+
+    content.addEventListener(
+      "focusout",
+      (event) => {
+        const next = event.relatedTarget;
+        if (!(next instanceof Node)) return;
+        if (!content.contains(next) && !trigger.contains(next)) close("focus-out");
+      },
+      { signal: listening.signal },
+    );
+    return () => listening.abort();
+  }
+
+  function mountTrigger(element: HTMLElement) {
+    const listening = new AbortController();
+    const { signal } = listening;
+    let pointerType = "";
+    trigger = element;
+
+    element.addEventListener("pointerdown", (event) => (pointerType = event.pointerType), { signal });
+    // Keeps focus in a text field next to the trigger, and its keyboard open.
+    element.addEventListener("mousedown", (event) => event.preventDefault(), { signal });
+    element.addEventListener(
+      "click",
+      () => {
+        const byTouch = pointerType === "touch" || pointerType === "pen";
+        pointerType = "";
+        if (isOpen) close("trigger");
+        else open(byTouch && isTextField(document.activeElement) ? "keep" : "first");
+      },
+      { signal },
+    );
+    element.addEventListener(
+      "keydown",
+      (event) => {
+        if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey) return;
+        const press = event.key === "Enter" || event.key === " ";
+        if (!press && event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
+        event.preventDefault();
+        // A key still held down after choosing an item must not reopen the menu.
+        if (event.repeat) return;
+        if (isOpen) close("trigger");
+        else open(event.key === "ArrowUp" ? "last" : "first");
+      },
+      { signal },
+    );
+    // Firefox clicks a button on the release of Space, even if the press was
+    // handled or happened on a menu item.
+    element.addEventListener(
+      "keyup",
+      (event) => {
+        if (event.key === " ") event.preventDefault();
+      },
+      { signal },
+    );
+
+    return () => {
+      close("unmount");
+      listening.abort();
+      trigger = undefined;
+    };
+  }
+
+  function mountContent(element: HTMLElement) {
+    const listening = new AbortController();
+    const { signal } = listening;
+    const unmountItems = items.mountContainer(element);
+    content = element;
+
+    // Pressing an item does not focus it, so a tap leaves a text field focused.
+    element.addEventListener("mousedown", (event) => event.preventDefault(), { signal });
+    element.addEventListener(
+      "keydown",
+      (event) => {
+        if (event.key !== "Enter" && event.key !== " ") return;
+        event.preventDefault();
+        if (!event.repeat) items.itemOf(event)?.click();
+      },
+      { signal },
+    );
+    // Runs before the item's own click handlers in React, so an action that moves
+    // focus is not undone by focus returning to the trigger.
+    element.addEventListener(
+      "click",
+      (event) => {
+        if (items.itemOf(event)) close("select");
+      },
+      { signal },
+    );
+
+    return () => {
+      close("unmount");
+      unmountItems();
+      listening.abort();
+      content = undefined;
+    };
+  }
+
+  const openMark = () => (isOpen ? "" : undefined);
+
+  return {
+    isOpen: () => isOpen,
+    open,
+    close,
+    subscribe(listener) {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    },
+    parts: {
+      trigger: {
+        attributes: () => ({
+          id: ids.trigger,
+          type: "button",
+          "aria-haspopup": options.role,
+          "aria-expanded": isOpen,
+          "aria-controls": ids.content,
+          "data-open": openMark(),
+        }),
+        mount: mountTrigger,
+      },
+      content: {
+        attributes: () => ({
+          id: ids.content,
+          role: options.role,
+          popover: "manual",
+          "aria-labelledby": "from" in name ? ids.trigger : undefined,
+          "aria-label": "label" in name ? name.label : undefined,
+          "data-open": openMark(),
+        }),
+        mount: mountContent,
+      },
+      item: items.item,
+    },
+  };
+}

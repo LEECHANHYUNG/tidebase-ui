@@ -1,0 +1,175 @@
+import { afterEach, expect, test, vi } from "vitest";
+import { page, userEvent } from "vitest/browser";
+import { createPopup, createPosition, createRovingFocus } from "@tidebase-ui/react/experimental/behaviors";
+import { attach } from "./attach.ts";
+
+afterEach(() => {
+  document.body.replaceChildren();
+  window.scrollTo(0, 0);
+});
+
+function buildMenu(id: string, labels: string[], parent: HTMLElement = document.body) {
+  const popup = createPopup({
+    role: "menu",
+    ids: { trigger: `${id}-trigger`, content: `${id}-content` },
+    name: { label: id },
+    items: createRovingFocus({ itemRole: "menuitem" }),
+  });
+  const trigger = attach("button", popup.parts.trigger, parent, popup);
+  trigger.element.textContent = `Open ${id}`;
+  const content = attach("div", popup.parts.content, parent, popup);
+  const items = labels.map((label) => {
+    const item = attach("div", popup.parts.item, content.element, popup);
+    item.element.textContent = label;
+    return item;
+  });
+  return { popup, trigger, content, items };
+}
+
+const nextFrames = () =>
+  new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+
+function touch(type: string, target: Element, x: number, y: number) {
+  target.dispatchEvent(
+    new PointerEvent(type, {
+      bubbles: true,
+      composed: true,
+      pointerType: "touch",
+      pointerId: 7,
+      isPrimary: true,
+      clientX: x,
+      clientY: y,
+    }),
+  );
+}
+
+test("createPopup opens and closes, and says so to assistive technology", async () => {
+  buildMenu("fruit", ["Apple", "Pear"]);
+  const trigger = page.getByRole("button", { name: "Open fruit" });
+
+  await expect.element(trigger).toHaveAttribute("aria-expanded", "false");
+  await expect.element(trigger).toHaveAttribute("aria-haspopup", "menu");
+  await trigger.click();
+  await expect.element(trigger).toHaveAttribute("aria-expanded", "true");
+  await expect.element(page.getByRole("menu", { name: "fruit" })).toBeVisible();
+  await trigger.click();
+  await expect.element(page.getByRole("menu", { name: "fruit" })).not.toBeInTheDocument();
+});
+
+test("a popup without content on the page says what is missing", () => {
+  const { popup, content } = buildMenu("fruit", ["Apple"]);
+  content.unmount();
+  expect(() => popup.open()).toThrow("both its trigger and its content");
+});
+
+test("createRovingFocus follows the order on the page, not the order of mounting", async () => {
+  const { content, popup, items } = buildMenu("fruit", ["Second"]);
+  const late = attach("div", popup.parts.item, content.element, popup);
+  late.element.textContent = "First";
+  content.element.prepend(late.element);
+
+  popup.open();
+  expect(document.activeElement).toBe(late.element);
+  await userEvent.keyboard("{ArrowDown}");
+  expect(document.activeElement).toBe(items[0]?.element);
+});
+
+test("a removed item is skipped", async () => {
+  const { popup, items } = buildMenu("fruit", ["Apple", "Pear", "Plum"]);
+  items[1]?.unmount();
+  items[1]?.element.remove();
+  popup.open();
+  await userEvent.keyboard("{ArrowDown}");
+  expect(document.activeElement).toBe(items[2]?.element);
+});
+
+test("two menus built from one recipe do not share state", async () => {
+  const a = buildMenu("a", ["A1", "A2"]);
+  const b = buildMenu("b", ["B1", "B2"]);
+  a.popup.open();
+  expect(b.popup.isOpen()).toBe(false);
+  await userEvent.keyboard("{ArrowUp}");
+  expect(document.activeElement).toBe(a.items[1]?.element);
+});
+
+test("a tap outside closes the popup on release", () => {
+  const { popup } = buildMenu("fruit", ["Apple"]);
+  popup.open();
+  touch("pointerdown", document.body, 300, 500);
+  expect(popup.isOpen()).toBe(true);
+  touch("pointerup", document.body, 303, 502);
+  expect(popup.isOpen()).toBe(false);
+});
+
+test("a finger that scrolls or drags outside leaves the popup open", () => {
+  const { popup } = buildMenu("fruit", ["Apple"]);
+  popup.open();
+  touch("pointerdown", document.body, 300, 500);
+  touch("pointercancel", document.body, 300, 480);
+  touch("pointerdown", document.body, 300, 500);
+  touch("pointerup", document.body, 300, 460);
+  expect(popup.isOpen()).toBe(true);
+});
+
+test("a tap keeps a focused text field focused, before and after choosing", () => {
+  const input = document.body.appendChild(document.createElement("input"));
+  const { popup, trigger, items } = buildMenu("fruit", ["Apple"]);
+  input.focus();
+  touch("pointerdown", trigger.element, 0, 0);
+  trigger.element.click();
+  expect(popup.isOpen()).toBe(true);
+  expect(document.activeElement).toBe(input);
+  items[0]?.element.click();
+  expect(popup.isOpen()).toBe(false);
+  expect(document.activeElement).toBe(input);
+});
+
+test("arrow keys enter the popup from a text field that kept focus", async () => {
+  const input = document.body.appendChild(document.createElement("input"));
+  const { popup, items } = buildMenu("fruit", ["Apple", "Pear"]);
+  input.focus();
+  popup.open("keep");
+  await userEvent.keyboard("{ArrowDown}");
+  expect(document.activeElement).toBe(items[0]?.element);
+});
+
+test("the popup follows its trigger in a scroll area and closes when it is scrolled away", async () => {
+  const area = document.body.appendChild(document.createElement("div"));
+  area.style.cssText = "height: 200px; overflow: auto";
+  const { popup, trigger, content } = buildMenu("fruit", ["Apple"], area);
+  const space = area.appendChild(document.createElement("div"));
+  space.style.height = "900px";
+  trigger.element.style.marginTop = "100px";
+  const gap = () =>
+    content.element.getBoundingClientRect().top - trigger.element.getBoundingClientRect().bottom;
+
+  popup.open();
+  const before = gap();
+  area.scrollTop = 60;
+  await nextFrames();
+  expect(gap()).toBeCloseTo(before, 0);
+
+  area.scrollTop = 500;
+  await vi.waitFor(() => expect(popup.isOpen()).toBe(false));
+  expect(area.scrollTop).toBe(500);
+});
+
+test("createPosition works alone and keeps the popup on screen in the corner", async () => {
+  const anchor = document.body.appendChild(document.createElement("button"));
+  anchor.textContent = "Anchor";
+  anchor.style.cssText = "position: fixed; right: 0; bottom: 0";
+  const surface = document.body.appendChild(document.createElement("div"));
+  surface.textContent = "A line of text that should not wrap";
+  surface.style.cssText = "width: max-content; height: 120px";
+
+  const stop = createPosition().start(anchor, surface);
+  const box = surface.getBoundingClientRect();
+  // Positions are rounded to whole pixels, so allow less than one.
+  expect(Math.abs(box.right - (window.innerWidth - 8))).toBeLessThan(1);
+  expect(box.bottom).toBeLessThanOrEqual(anchor.getBoundingClientRect().top);
+
+  surface.style.height = "200px";
+  await nextFrames();
+  expect(surface.getBoundingClientRect().bottom).toBeLessThanOrEqual(anchor.getBoundingClientRect().top);
+  stop();
+});
