@@ -9,13 +9,19 @@
    - **글자, 아이콘, 테두리, 분류 색을 더하면** `test/pairs.ts`에 어느 바탕 위에 놓이는지 적는다. 적지 않으면 테스트가 실패한다. 새 바탕을 더해도 그 위에 놓일 글자와 함께 적는다.
    - 이름의 목록은 `test/names.txt`에 있다. `packages/tokens`에서 `pnpm exec vitest run -u`로 다시 만들고, 이미 있던 줄이 사라지지 않았는지 본다.
 2. **스타일.** `packages/react/src/<이름>.css.ts`에 `vars`만 써서 적는다. 레이어는 빌드가 씌우므로 적지 않는다. 초점 표시는 `shared.css.ts`의 `focusRing`을 쓴다. 맨 바깥 태그에 `display`를 적으면 제품이 `hidden`으로 숨겨도 그대로 보이니, `"&[hidden]": { display: "none" }`을 함께 적고 숨겨지는지 테스트로 확인한다. `Button`에 클래스를 더해 모양을 바꿀 때는 선택자에 `button.css.ts`의 `root`를 함께 적는다. 적지 않으면 파일 이름이 `button`보다 앞서는 컴포넌트의 스타일이 진다. 본보기는 `icon-button.css.ts`다. 테마를 구분하는 스타일은 적지 않는다. 색 토큰이 [테마](../apps/docs/content/docs/theme.mdx)를 따라간다.
-3. **컴포넌트.** `packages/react/src/<이름>.tsx`에 만든다. prop마다 영어로 설명을 단다. 태그를 바꿀 수 있으면 `render.ts`의 `useRender`를, 화면 변화를 소리로 알려야 하면 `announce.ts`를 쓴다. 여닫기나 화살표 키 같은 동작이 있으면 `behaviors/`의 조각을 `create-react-parts.tsx`로 잇는다. 본보기는 `menu.tsx`다.
+3. **컴포넌트.** `packages/react/src/<이름>.tsx`에 만든다. prop마다 영어로 설명을 단다. 태그를 바꿀 수 있으면 `render.ts`의 `useRender`를, 화면 변화를 소리로 알려야 하면 `announce.ts`를 쓴다. 여닫기나 화살표 키 같은 동작이 있으면 `behaviors/`의 조각을 `create-react-parts.tsx`로 잇는다. 본보기는 `menu.tsx`다. 스크린리더가 읽는 문구를 안에 넣으면 `messages.tsx`의 `Messages`와 `ko.ts`에 함께 더하고, 제품이 바꿀 수 있게 prop도 둔다. 한쪽에만 더하면 타입 오류가 난다.
 4. **내보내기.** 단순한 컴포넌트는 `src/index.ts`, 직접 확인할 컴포넌트는 `src/experimental.ts`에 더한다. 어느 쪽인지는 [결정 목록](./decisions.md)의 '완성도'에 있다.
 5. **테스트.** `packages/react/test/<이름>.browser.test.tsx`에서 공개 주소로 불러와 사용자가 하는 대로 누르고 친다. 상태마다 `expectAccessible`로 axe를 돌리고, 서버 렌더링할 모습은 `fixture.tsx`에 더한다. 포커스를 옮길 때는 `keys.ts`의 `TAB`을 쓴다. 테두리나 색으로 상태를 보여 주면 `forced-colors.browser.test.tsx`에 더해 Windows 고대비 모드에서도 보이는지 확인한다.
 6. **Storybook.** `apps/storybook/src/<이름>.stories.tsx`에 모든 모양과 상태를 넣는다. 두 테마는 저절로 함께 나온다.
-7. **시험 앱.** 서버 컴포넌트, 화면 키보드, 터치처럼 진짜 Next.js나 휴대폰에서 달라질 것이 있으면 `apps/trial`에 화면과 테스트를 더한다. 사람만 확인할 수 있는 것은 [직접 확인할 것](./manual-checks.md)에 적는다.
-8. **변경 설명 파일.** `pnpm changeset`을 실행해 어느 패키지가 어떻게 달라지는지 적고 함께 커밋한다. 이 글이 배포할 때 변경 기록이 된다. 패키지를 쓰는 사람에게 달라지는 것이 없으면 `pnpm changeset --empty`로 빈 파일을 만든다.
-9. **용량.** `pnpm size`로 새 컴포넌트가 표에 나오는지, 다른 컴포넌트가 뜻하지 않게 커지지 않았는지 본다. 표의 한 줄은 `src/index.ts`나 `src/experimental.ts`가 내보내는 파일 하나다. 부품이 여럿이면 한 파일에서 내보내야 한 줄로 나온다.
+7. **문서 글과 prop 표.** 문서 사이트(`apps/docs`)에 한국어 글을 더한다. 본보기는 `button.mdx`다.
+   - **예제:** `examples/<이름>/<예제>.tsx`에 하나씩 만들고 `examples/index.ts`에 적는다. 화면에 나오는 것과 글에 나오는 코드가 같은 파일이다.
+   - **글:** `content/docs/<이름>.mdx`에 쓰고 `content/docs/meta.json`의 `pages`에 적는다. 예제는 `<Example name="<이름>/<예제>" />`로 넣는다. 부품이 여럿이어도 글은 하나다.
+   - **prop 표:** `<PropTable component="<컴포넌트>" />`를 넣는다. 부품마다 하나씩이다. `src/index.ts`나 `src/experimental.ts`가 내보내는 `<컴포넌트>Props` 타입에서 타입, 영어 설명, `@default`를 읽으므로 손으로 적지 않는다. HTML 속성은 나오지 않는다.
+   - **실험 컴포넌트:** 글의 첫 문단에 사용법이 바뀔 수 있다고 적는다.
+   - `pnpm test:docs`가 예제를 `styles.css`만 있는 화면과 비교하고, 390px 폭과 두 테마에서 axe를 돌린다.
+8. **시험 앱.** 서버 컴포넌트, 화면 키보드, 터치처럼 진짜 Next.js나 휴대폰에서 달라질 것이 있으면 `apps/trial`에 화면과 테스트를 더한다. 사람만 확인할 수 있는 것은 [직접 확인할 것](./manual-checks.md)에 적는다.
+9. **변경 설명 파일.** `pnpm changeset`을 실행해 어느 패키지가 어떻게 달라지는지 적고 함께 커밋한다. 이 글이 배포할 때 변경 기록이 된다. 패키지를 쓰는 사람에게 달라지는 것이 없으면 `pnpm changeset --empty`로 빈 파일을 만든다.
+10. **용량.** `pnpm size`로 새 컴포넌트가 표에 나오는지, 다른 컴포넌트가 뜻하지 않게 커지지 않았는지 본다. 표의 한 줄은 `src/index.ts`나 `src/experimental.ts`가 내보내는 파일 하나다. 부품이 여럿이면 한 파일에서 내보내야 한 줄로 나온다.
 
 ## 명령
 
@@ -23,12 +29,14 @@
 
 | 명령 | 하는 일 |
 | --- | --- |
-| `pnpm test` | 토큰, 빌드 검사, 린트 규칙, PR 검사 도구, 컴포넌트 테스트와 axe(Chromium) |
+| `pnpm test` | 토큰, 빌드 검사, 린트 규칙, PR 검사 도구, 컴포넌트 테스트와 axe(Chromium), 만들어진 Storybook이 하위 주소에서 열리는지 |
 | `pnpm test:firefox`, `pnpm test:webkit` | 컴포넌트 테스트를 다른 브라우저로 |
 | `pnpm test:trial` | Next.js의 개발 서버와 배포용 서버에서 시험 앱 확인 |
+| `pnpm test:docs` | 배포용으로 만든 문서 사이트 확인 |
 | `pnpm lint`, `pnpm format` | Biome 검사, 고치기 |
 | `pnpm typecheck` | 타입 검사 |
-| `pnpm build` | 패키지, 시험 앱, Storybook 빌드 |
+| `pnpm build` | 패키지, 시험 앱, 문서 사이트, Storybook 빌드 |
+| `pnpm docs:dev` | 문서 사이트를 열어 두고 고치면서 보기 |
 | `pnpm storybook` | Storybook을 열어 두고 고치면서 보기 |
 | `pnpm changeset` | 변경 설명 파일 만들기 |
 | `pnpm size` | 컴포넌트마다의 JavaScript와 `styles.css`의 용량 표 |
@@ -55,9 +63,14 @@ PR을 열면 GitHub Actions가 위의 명령을 돌린다(`.github/workflows/che
 
 - **한 브라우저에서만 실패한다:** 같은 이름의 명령을 내 컴퓨터에서 돌린다. 내 컴퓨터에서는 통과하면 운영체제 차이일 수 있다. PR 검사는 Linux에서 돈다.
 - **`캐시를 쓴 빌드와 새로 만든 빌드가 다릅니다`:** 빌드가 읽는 파일이나 환경 변수가 `turbo.json`에 없다. 그 task의 `inputs`나 `env`에 적는다.
-- **`변경 설명 파일이 없습니다`:** 경고일 뿐 막지 않는다. 8번을 한다.
+- **`변경 설명 파일이 없습니다`:** 경고일 뿐 막지 않는다. 9번을 한다.
 - **`Changesets failed`:** 변경 설명 파일이나 `.changeset/config.json`을 읽지 못했다. 함께 나온 글을 본다.
 - **`cannot be told apart`:** 공개 파일이 무언가를 직접 만들거나 다른 패키지를 `export *`로 내보낸다. 만드는 코드는 `src/<이름>.tsx`로 옮기고, 공개 파일에는 `export { ... } from "./<이름>.tsx"`만 적는다. 컴포넌트 수만큼 여러 줄이어도 되고 `as`로 이름을 바꿔도 된다.
 - **`is a test that never runs`:** 테스트 파일의 이름이 그 패키지의 `vitest.config.ts`가 찾는 이름과 달라 실행되지 않는다. 5번의 이름으로 바꾼다.
 - **`has no "typecheck" script`, `has tests but no "test" script`, `has browser tests but no "test:firefox" script`:** 그 패키지의 `package.json`에 스크립트가 없어 검사가 말없이 빠진다. `packages/react`의 것을 보고 더한다.
+- **`every public component has a table of props`:** 내보낸 컴포넌트의 prop 표가 어느 글에도 없다. 7번을 한다.
+- **`every table is about a public component, and every prop in it is explained`:** prop에 영어 설명이 없거나, 표에 적은 컴포넌트를 내보내지 않았다.
+- **`No public file exports …Props`:** 컴포넌트의 prop 타입을 `<컴포넌트>Props`라는 이름으로 함께 내보낸다.
+- **`every example is in an article`:** 예제 파일이 `examples/index.ts`나 글에 없다.
+- **`examples of … look the same with only styles.css`:** 예제의 모양이 tidebase가 아니라 문서 사이트의 CSS나 물려받은 값에 기대고 있다. 그 값을 컴포넌트의 `.css.ts`에 직접 적는다.
 - **검사를 새로 더했다:** `all-checks`의 `needs`에도 적는다. 빠뜨리면 `tools/ci`의 테스트가 실패한다.
