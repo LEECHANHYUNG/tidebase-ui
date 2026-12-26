@@ -1,0 +1,70 @@
+name: Storybook
+
+# Apart from checks.yml, because nothing here decides whether a change is right.
+on:
+  push:
+    branches: [main]
+  # For the first time, after Pages was turned on.
+  workflow_dispatch:
+
+permissions: {}
+
+# Never stops a deployment halfway.
+concurrency:
+  group: storybook
+
+jobs:
+  pages:
+    name: Is Pages on?
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pages: read
+    outputs:
+      is-on: ${{ steps.status.outputs.is-on }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+      - id: status
+        run: node tools/ci/src/pages-status.ts
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+
+  build:
+    name: Build
+    needs: pages
+    if: needs.pages.outputs.is-on == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - run: pnpm exec turbo run build --filter=storybook-app
+      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        with:
+          path: apps/storybook/storybook-static
+
+  # The only job that can change something, and it runs no code of this repository.
+  deploy:
+    name: Deploy
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

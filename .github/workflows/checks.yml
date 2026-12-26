@@ -88,11 +88,24 @@ jobs:
           browser: chromium
       - run: pnpm test:trial
 
+  docs:
+    name: Documentation site
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+        with:
+          browser: chromium
+      - run: pnpm test:docs
+
   # The one check to require before merging. GitHub counts a required check that was
   # skipped as passed, so this one always runs and accepts nothing but success.
   all-checks:
     if: always()
-    needs: [static, build, browsers, trial]
+    needs: [static, build, browsers, trial, docs]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:

@@ -33,6 +33,7 @@ test.each([
   [BUILD, "NODE_ENV"],
   [BUILD, "NODE_OPTIONS"],
   ["trial#build", "NEXT_PRIVATE_ANYTHING"],
+  ["docs#build", "NEXT_PRIVATE_ANYTHING"],
   ["storybook-app#build", "STORYBOOK_THEME"],
 ])("%s is built again when %s changes", (task, name) => {
   expect(hashOf(task, { [name]: "1" })).not.toBe(hashOf(task));
@@ -59,6 +60,22 @@ test.each([
   expect(hashOf(BUILD)).not.toBe(before);
 });
 
+// A comment there is a description on the site.
+test.each(["docs#build", "docs#test"])(
+  "%s runs again when the code of a component changes",
+  (task) => {
+    const before = hashOf(task);
+    touch("packages/react/src/index.js");
+    expect(hashOf(task)).not.toBe(before);
+  },
+);
+
+test.each(["docs#test", "trial#test"])("%s runs again when its server helper changes", (task) => {
+  const before = hashOf(task);
+  touch("tools/build/src/start-next.ts");
+  expect(hashOf(task)).not.toBe(before);
+});
+
 const CI = "@tidebase-ui/ci#test";
 
 // test-gaps.test.ts looks at these files, and size.test.ts runs the real build.
@@ -70,6 +87,7 @@ test.each([
   "packages/react/src/deep/Slider.Test.tsx",
   "apps/storybook/test/start_test.ts",
   "tools/build/src/check-package.ts",
+  "apps/docs/vercel.json",
   "pnpm-lock.yaml",
 ])("the tests of this package run again when %s changes", (file) => {
   const before = hashOf(CI);

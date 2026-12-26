@@ -1,7 +1,7 @@
 import { spawnSync } from "node:child_process";
 import { globSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { expect, test } from "vitest";
+import { describe, expect, test } from "vitest";
 import { parse } from "yaml";
 import { repository } from "./workspace.ts";
 
@@ -77,3 +77,37 @@ test.each([...workflows, ...globSync(".github/actions/*/action.yml", { cwd: repo
     expect(loose).toEqual([]);
   },
 );
+
+describe("the workflow that puts Storybook on GitHub Pages", () => {
+  const text = read(".github/workflows/storybook.yml");
+  const workflow = parse(text) as Workflow;
+  const { pages, build, deploy } = workflow.jobs;
+
+  test("it runs for main and by hand, never for a pull request", () => {
+    expect(workflow.on).toEqual({ push: { branches: ["main"] }, workflow_dispatch: null });
+  });
+
+  test("only the job that deploys may change anything, and it runs no code of ours", () => {
+    expect(Object.keys(workflow.jobs)).toEqual(["pages", "build", "deploy"]);
+    expect(workflow.permissions).toEqual({});
+    expect(pages?.permissions).toEqual({ contents: "read", pages: "read" });
+    expect(build?.permissions).toEqual({ contents: "read" });
+    expect(deploy?.permissions).toEqual({ pages: "write", "id-token": "write" });
+    expect(deploy?.steps.map(({ run, uses }) => run ?? uses?.split("@")[0])).toEqual([
+      "actions/deploy-pages",
+    ]);
+    for (const { steps } of Object.values(workflow.jobs)) {
+      for (const step of steps.filter(({ uses }) => uses?.startsWith("actions/checkout@"))) {
+        expect(step.with).toMatchObject({ "persist-credentials": false });
+      }
+    }
+  });
+
+  test("everything after the first job waits for Pages to be on", () => {
+    expect(pages?.steps.at(-1)?.run).toBe("node tools/ci/src/pages-status.ts");
+    expect(build).toMatchObject({ needs: "pages", if: "needs.pages.outputs.is-on == 'true'" });
+    // GitHub skips a job when one that it needs was skipped.
+    expect(deploy).toMatchObject({ needs: "build" });
+    expect(deploy?.if).toBeUndefined();
+  });
+});

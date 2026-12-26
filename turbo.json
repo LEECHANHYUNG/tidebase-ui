@@ -47,6 +47,7 @@
         "$TURBO_ROOT$/pnpm-lock.yaml",
         "$TURBO_ROOT$/.changeset/config.json",
         "$TURBO_ROOT$/.github/**",
+        "$TURBO_ROOT$/apps/docs/vercel.json",
         "$TURBO_ROOT$/{packages,apps,tools}/*/package.json",
         "$TURBO_ROOT$/{packages,apps,tools}/*/vitest.config.ts",
         "$TURBO_ROOT$/{packages,apps,tools}/**/*{[tT]est,[sS]pec}*",
@@ -71,20 +72,16 @@
       "outputs": [".next/**", "!.next/cache/**", "!.next/dev/**"],
       "env": ["NEXT_*"]
     },
-    // The tables of props are read from the code of the package, not from its build.
+    // It also reads the code of the package, for the tables of props. The build of the package
+    // depends on every file there, so this one runs again too.
     "docs#build": {
       "dependsOn": ["^build"],
-      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/packages/react/{src/**,tsconfig.json}"],
       "outputs": [".next/**", "!.next/cache/**", "!.next/dev/**"],
       "env": ["NEXT_*"]
     },
     "docs#test": {
       "dependsOn": ["build", "typecheck"],
-      "inputs": [
-        "$TURBO_DEFAULT$",
-        "$TURBO_ROOT$/packages/react/{src/**,tsconfig.json}",
-        "$TURBO_ROOT$/tools/build/src/start-next.ts"
-      ],
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/tools/build/src/start-next.ts"],
       "passThroughEnv": ["PLAYWRIGHT_BROWSERS_PATH"]
     },
     // The build, the type check and the tests all write to .next, so they take turns.
