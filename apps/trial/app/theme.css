@@ -1,7 +1,5 @@
 /* A page the way a product would write it: its colors are tokens of tidebase. */
-@layer reset, tidebase;
-
-@layer reset {
+@layer tidebase.reset {
   * {
     box-sizing: border-box;
   }
