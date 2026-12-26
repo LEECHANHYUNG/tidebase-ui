@@ -99,7 +99,11 @@ const control = ":has([data-tide-control])";
 globalStyle(isBeside, { rowGap: 0 });
 globalStyle(isBefore, { gridTemplateColumns: "auto minmax(0, 1fr)" });
 globalStyle(isAfter, { gridTemplateColumns: "minmax(0, 1fr) auto", columnGap: 12 });
-globalStyle(`${isBefore} > *`, { gridColumn: 2, paddingInlineStart: 4 });
+globalStyle(`${isBefore} > *`, {
+  gridColumn: 2,
+  boxSizing: "border-box",
+  paddingInlineStart: 4,
+});
 globalStyle(`${isAfter} > *`, { gridColumn: 1 });
 globalStyle(`${isBeside} > :is(${label}, ${control})`, { gridRow: 1 });
 globalStyle(`${isBefore} > ${control}`, {

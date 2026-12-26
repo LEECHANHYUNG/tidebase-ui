@@ -33,6 +33,10 @@ export const input = style({
   borderRadius: 0,
   outline: "none",
   backgroundColor: "transparent",
+  // It has no text. But the browser gives it a font of its own, and some products do too.
+  color: "inherit",
+  font: "inherit",
+  letterSpacing: "inherit",
   appearance: "none",
   cursor: "pointer",
   touchAction: "manipulation",

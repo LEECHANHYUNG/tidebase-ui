@@ -96,4 +96,4 @@ export const group = style({
 });
 
 /** Never shows. A reset of the product may give every `<input>` a `display`. */
-export const unseen = style({ display: "none" });
+export const unseen = style([input, { display: "none" }]);
