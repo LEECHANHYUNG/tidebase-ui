@@ -6,6 +6,7 @@ export default definePackage({
     index: "src/index.ts",
     experimental: "src/experimental.ts",
     "behaviors/index": "src/behaviors/index.ts",
+    "behaviors/react": "src/behaviors/react.ts",
   },
   css: "styles.css",
   cssBefore: ["@tidebase-ui/tokens/tokens.css"],

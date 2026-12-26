@@ -17,6 +17,10 @@
       "types": "./dist/behaviors/index.d.ts",
       "default": "./dist/behaviors/index.js"
     },
+    "./experimental/behaviors/react": {
+      "types": "./dist/behaviors/react.d.ts",
+      "default": "./dist/behaviors/react.js"
+    },
     "./styles.css": "./dist/styles.css"
   },
   "files": [

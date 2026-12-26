@@ -1,3 +1,5 @@
+"use client";
+
 import {
   createContext,
   createElement,
@@ -15,8 +17,8 @@ import {
 import type { Part, PartAttributes } from "./behaviors/index.ts";
 
 /** What a set of assembled behaviors has to offer to become React components. */
-interface Assembly<PartName extends string> {
-  parts: Record<PartName, Part>;
+export interface Assembly {
+  parts: Record<string, Part<never>>;
   subscribe(listener: () => void): () => void;
 }
 
@@ -24,51 +26,96 @@ interface Assembly<PartName extends string> {
 export type PartProps<Tag extends keyof HTMLElementTagNameMap> = Omit<
   HTMLAttributes<HTMLElementTagNameMap[Tag]>,
   keyof PartAttributes | "tabIndex"
-> & { ref?: Ref<HTMLElementTagNameMap[Tag]> };
+> & { ref?: Ref<HTMLElementTagNameMap[Tag]> | undefined };
+
+/** Asks for `options` only where there is something to say. */
+// biome-ignore lint/suspicious/noConfusingVoidType: a part without options has `void` there.
+type WithOptions<Options> = void extends Options ? { options?: Options } : { options: Options };
+
+export type RootProps<Options> = WithOptions<Options> & { children: ReactNode };
+
+type OptionsOf<It> = It extends Part<infer Options> ? Options : never;
+
+export interface ReactParts<Behavior extends Assembly, Options> {
+  /** Holds one assembly for the parts inside. Renders no element. */
+  Root(props: RootProps<Options>): ReactNode;
+  /**
+   * Makes a component of one part. Its `options` go to the part, so they have to survive
+   * `JSON.stringify()`. Every other prop goes to the element. Call it once, outside of any
+   * component.
+   */
+  part<Name extends keyof Behavior["parts"] & string, Tag extends keyof HTMLElementTagNameMap>(
+    name: Name,
+    tag: Tag,
+  ): (props: PartProps<Tag> & WithOptions<OptionsOf<Behavior["parts"][Name]>>) => ReactNode;
+  /**
+   * Reads something from the assembly around it, and draws again when that changes. `read`
+   * has to return the same object as long as nothing has changed.
+   */
+  useBehavior<Value>(read: (behavior: Behavior) => Value): Value;
+}
 
 /**
  * Turns assembled behaviors into React components. This is the only place that
  * knows both sides.
  *
  * `assemble` is a recipe, not an instance: it runs once per rendered Root, so
- * menus on a page, and requests on a server, never share state.
+ * menus on a page, and requests on a server, never share state. `update` hands on the
+ * `options` of the Root each time it is drawn, before the browser paints.
  */
-export function createReactParts<PartName extends string>(
+export function createReactParts<Behavior extends Assembly, Options = void>(
   name: string,
-  assemble: (id: string) => Assembly<PartName>,
-) {
-  const Context = createContext<Assembly<PartName> | null>(null);
+  assemble: (id: string, options: Options) => Behavior,
+  update?: (behavior: Behavior, options: Options) => void,
+): ReactParts<Behavior, Options> {
+  const Context = createContext<Behavior | null>(null);
 
   // biome-ignore lint/correctness/noComponentHookFactories: called once per component, when its module loads.
-  function Root({ children }: { children: ReactNode }) {
+  function Root({ children, options }: RootProps<Options>) {
     const id = useId();
-    const [assembly] = useState(() => assemble(id));
+    const [assembly] = useState(() => assemble(id, options as Options));
+    useLayoutEffect(() => update?.(assembly, options as Options));
     return <Context value={assembly}>{children}</Context>;
   }
   Root.displayName = name;
 
-  function part<Tag extends keyof HTMLElementTagNameMap>(partName: PartName, tag: Tag) {
+  function check(assembly: Behavior | null, user: string): Behavior {
+    if (!assembly) throw new Error(`${user} of ${name} must be inside <${name}>.`);
+    return assembly;
+  }
+
+  // biome-ignore lint/correctness/noComponentHookFactories: called once per component, when its module loads.
+  function useBehavior<Value>(read: (behavior: Behavior) => Value): Value {
+    const assembly = check(use(Context), "What reads the behavior");
+    const snapshot = () => read(assembly);
+    return useSyncExternalStore(assembly.subscribe, snapshot, snapshot);
+  }
+
+  function part(partName: string, tag: keyof HTMLElementTagNameMap) {
     // biome-ignore lint/correctness/noComponentHookFactories: called once per part, when its module loads.
-    function PartComponent({ ref, ...props }: PartProps<Tag>) {
-      const assembly = use(Context);
-      if (!assembly) {
-        throw new Error(`The "${partName}" part of ${name} must be inside <${name}>.`);
-      }
-      const current = assembly.parts[partName];
+    function PartComponent({
+      ref,
+      options,
+      ...props
+    }: { ref?: Ref<HTMLElement>; options?: unknown } & Record<string, unknown>) {
+      const assembly = check(use(Context), `The "${partName}" part`);
+      const current = assembly.parts[partName] as Part<unknown>;
       // Compared by value, so a part renders again when its own attributes change
       // and not on every notification.
-      const snapshot = () => JSON.stringify(current.attributes());
+      const snapshot = () => JSON.stringify(current.attributes(options));
       useSyncExternalStore(assembly.subscribe, snapshot, snapshot);
 
-      const element = useRef<HTMLElementTagNameMap[Tag] | null>(null);
+      const element = useRef<HTMLElement | null>(null);
+      const optionsKey = JSON.stringify(options);
       // Not done in the ref: a caller's inline ref changes on every render, and
       // mounting again would close the menu.
+      // biome-ignore lint/correctness/useExhaustiveDependencies: `options` is a new object every time, so its content decides.
       useLayoutEffect(
-        () => (element.current ? current.mount(element.current) : undefined),
-        [current],
+        () => (element.current ? current.mount(element.current, options) : undefined),
+        [current, optionsKey],
       );
       const setElement = useCallback(
-        (node: HTMLElementTagNameMap[Tag] | null) => {
+        (node: HTMLElement | null) => {
           element.current = node;
           if (typeof ref === "function") return ref(node);
           if (ref) ref.current = node;
@@ -76,7 +123,7 @@ export function createReactParts<PartName extends string>(
         [ref],
       );
 
-      const { tabindex, ...attributes } = current.attributes();
+      const { tabindex, ...attributes } = current.attributes(options);
       return createElement(tag, {
         ...props,
         ...attributes,
@@ -88,5 +135,5 @@ export function createReactParts<PartName extends string>(
     return PartComponent;
   }
 
-  return { Root, part };
+  return { Root, part, useBehavior } as ReactParts<Behavior, Options>;
 }

@@ -36,6 +36,11 @@ export interface FieldControlOptions {
   input: RefObject<Control["input"] | null>;
   /** The tag that takes focus, if it is another one. */
   target?: RefObject<HTMLElement | null> | undefined;
+  /**
+   * Do the returned attributes go to a group around `target`? Then the group has the name,
+   * and the behavior that holds it checks that.
+   */
+  isGroup?: boolean;
   /** Runs the function of the product with the value as it is right now. */
   validate: (() => string | undefined) | undefined;
   errorMessages: ErrorMessages | undefined;
@@ -54,7 +59,7 @@ export interface FieldControlOptions {
  * a `Field` uses this, and works without one too.
  */
 export function useFieldControl(options: FieldControlOptions) {
-  const { component, input, target, validate, errorMessages, own } = options;
+  const { component, input, target, isGroup, validate, errorMessages, own } = options;
   const field = use(FieldContext);
   const [ownError, setOwnError] = useState<string>();
   const [control] = useState(() => createControl());
@@ -90,7 +95,7 @@ export function useFieldControl(options: FieldControlOptions) {
         `<${component}>: \`validate\` and \`errorMessages\` need a <Field> around it. Without one there is no place for the message.`,
       );
     }
-    if (target?.current ?? input.current) {
+    if (!isGroup && (target?.current ?? input.current)) {
       const tag = (target?.current ?? input.current) as HTMLElement;
       if (!isNamed(tag)) {
         console.error(
@@ -98,7 +103,7 @@ export function useFieldControl(options: FieldControlOptions) {
         );
       }
     }
-  }, [component, isUnplaced, input, target]);
+  }, [component, isUnplaced, input, target, isGroup]);
 
   return {
     id: own.id ?? field?.controlId,

@@ -1,0 +1,305 @@
+"use client";
+
+import {
+  type HTMLAttributes,
+  type ReactNode,
+  type Ref,
+  type RefObject,
+  useEffect,
+  useImperativeHandle,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
+import { createRovingFocus, createSelection } from "./behaviors/index.ts";
+import * as chip from "./chip.css.ts";
+import { ChipContent } from "./chip.tsx";
+import { createReactParts, type PartProps } from "./create-react-parts.tsx";
+import { useFieldControl } from "./field-control.ts";
+import { join } from "./join.ts";
+import { segments } from "./segmented-control.css.ts";
+import { visuallyHidden } from "./shared.css.ts";
+import type { ErrorMessages } from "./validation.ts";
+
+interface Options {
+  value: string | undefined;
+  defaultValue: string | undefined;
+  onValueChange(value: string): void;
+  disabled: boolean;
+  readOnly: boolean;
+  required: boolean;
+}
+
+const segmented = createReactParts(
+  "SegmentedControl",
+  (_id, { value, defaultValue = "", disabled, readOnly, required }: Options) =>
+    createSelection({
+      role: "radiogroup",
+      name: { from: "element" },
+      items: createRovingFocus({
+        itemRole: "radio",
+        keys: "both",
+        // Radios have neither key, and Home would change the value without a word.
+        homeAndEnd: false,
+        disabledItems: "skip",
+      }),
+      value: value ?? defaultValue,
+      disabled,
+      readOnly,
+      required,
+    }),
+  (selection, { value, defaultValue: _, ...settings }) =>
+    selection.update({
+      ...(value !== undefined && { value }),
+      controlled: value !== undefined,
+      ...settings,
+    }),
+);
+const Group = segmented.part("group", "div");
+const Item = segmented.part("item", "button");
+
+interface OwnProps
+  extends Omit<HTMLAttributes<HTMLDivElement>, "defaultValue" | "onChange" | "role" | "tabIndex"> {
+  /**
+   * How the items lie. `segments` are next to each other and equally wide. `chips` are as
+   * wide as their text, on as many lines as they need.
+   * @default "segments"
+   */
+  variant?: "segments" | "chips" | undefined;
+  /**
+   * Runs once each time the user chooses another item, with its value. The arrow keys choose
+   * every item that they move to.
+   */
+  onValueChange?: ((value: string) => void) | undefined;
+  /** The name under which a form sends the value. */
+  name?: string | undefined;
+  /** The `id` of the form it belongs to, if it is not inside of it. */
+  form?: string | undefined;
+  /**
+   * Takes all items out of use. A form does not send the value.
+   * @default false
+   */
+  disabled?: boolean | undefined;
+  /**
+   * Shows the value without letting anyone change it. It can still have focus, and a form
+   * sends it.
+   * @default false
+   */
+  readOnly?: boolean | undefined;
+  /**
+   * Says that an answer is needed. One item is always chosen, so this stops a form only when
+   * the value of that item is empty.
+   * @default false
+   */
+  required?: boolean | undefined;
+  /**
+   * Checks the value when the form is sent, and on every change while an error shows. Return
+   * what is wrong, or nothing. It needs a `Field` around it. The server has to check as well.
+   */
+  validate?: ((value: string) => string | undefined) | undefined;
+  /**
+   * Replaces the messages of the browser. Only `valueMissing` can come up here. It needs a
+   * `Field` around it.
+   */
+  errorMessages?: ErrorMessages | undefined;
+  /** The items, each a `<SegmentedControlItem>`. */
+  children: ReactNode;
+  /** Receives the `<div>` around the items. */
+  ref?: Ref<HTMLDivElement> | undefined;
+}
+
+/** One of them has to be there, because one item is always chosen. */
+type Chosen =
+  | {
+      /**
+       * The value of the chosen item, when the product keeps it. Change it in
+       * `onValueChange`, or no other item can be chosen.
+       */
+      value: string;
+      defaultValue?: undefined;
+    }
+  | {
+      value?: undefined;
+      /**
+       * The value of the item that is chosen at first, and again after a form is reset. From
+       * then on the component keeps it.
+       */
+      defaultValue: string;
+    };
+
+export type SegmentedControlProps = OwnProps & Chosen;
+
+/** Radios that look like buttons. One of them is always chosen. */
+export function SegmentedControl({
+  value,
+  defaultValue,
+  onValueChange,
+  disabled = false,
+  readOnly = false,
+  required = false,
+  ...props
+}: SegmentedControlProps) {
+  /** What the user chose last, until it is drawn. */
+  const chosen = useRef<string>(undefined);
+  return (
+    <segmented.Root
+      options={{
+        value,
+        defaultValue,
+        onValueChange(next) {
+          chosen.current = next;
+          onValueChange?.(next);
+        },
+        disabled,
+        readOnly,
+        required,
+      }}
+    >
+      <Radios
+        {...props}
+        chosen={chosen}
+        initial={value === undefined ? defaultValue : undefined}
+        state={{ disabled, readOnly, required }}
+      />
+    </segmented.Root>
+  );
+}
+
+interface RadiosProps extends Omit<OwnProps, "onValueChange" | "disabled" | "readOnly"> {
+  chosen: RefObject<string | undefined>;
+  /** What a reset goes back to. Missing when the product keeps the value. */
+  initial: string | undefined;
+  state: { disabled: boolean; readOnly: boolean; required: boolean };
+}
+
+function Radios({
+  chosen,
+  initial,
+  state,
+  variant = "segments",
+  name,
+  form,
+  validate,
+  errorMessages,
+  className,
+  children,
+  ref,
+  ...props
+}: RadiosProps) {
+  const selection = segmented.useBehavior((it) => it);
+  const value = segmented.useBehavior((it) => it.value());
+  const group = useRef<HTMLDivElement>(null);
+  const input = useRef<HTMLInputElement>(null);
+  // The list keeps a `ref` that stays the same from running again every time this draws.
+  useImperativeHandle(ref, () => group.current as HTMLDivElement, []);
+  const [target] = useState(() => ({
+    get current(): HTMLElement | null {
+      return group.current?.querySelector<HTMLElement>('[role="radio"][tabindex="0"]') ?? null;
+    },
+  }));
+  const link = useFieldControl({
+    component: "SegmentedControl",
+    input,
+    target,
+    isGroup: true,
+    validate: validate && (() => validate(selection.value())),
+    errorMessages,
+    own: props,
+  });
+
+  // A change of an <input> comes with an event. This one is changed by code, so it needs one
+  // made by hand: it takes back what the server said, and has the fields that depend on this
+  // one checked again. A reset is not a change that the user made.
+  const last = useRef(value);
+  useLayoutEffect(() => {
+    if (last.current === value) return;
+    last.current = value;
+    const isByUser = chosen.current === value;
+    chosen.current = undefined;
+    if (isByUser) input.current?.dispatchEvent(new Event("input", { bubbles: true }));
+  }, [value, chosen]);
+
+  const latest = useRef(initial);
+  useLayoutEffect(() => {
+    latest.current = initial;
+  });
+  useEffect(() => {
+    // On the way down, and then later: another listener can still stop the reset.
+    const onReset = (event: Event) => {
+      if (event.target !== input.current?.form) return;
+      setTimeout(() => {
+        if (event.defaultPrevented || latest.current === undefined) return;
+        selection.update({ value: latest.current });
+      });
+    };
+    window.addEventListener("reset", onReset, true);
+    return () => window.removeEventListener("reset", onReset, true);
+  }, [selection]);
+
+  return (
+    <Group
+      {...props}
+      {...link}
+      ref={group}
+      className={join(variant === "chips" ? chip.wrapping : segments, className)}
+    >
+      {children}
+      {/* What the browser checks and sends. Text, because only that can be read-only. Without
+          `autoComplete` the browser could bring back an old value that no item shows. */}
+      <input
+        ref={input}
+        type="text"
+        className={visuallyHidden}
+        name={name}
+        form={form}
+        value={value}
+        onChange={() => {}}
+        onFocus={() => target.current?.focus()}
+        disabled={state.disabled}
+        readOnly={state.readOnly}
+        required={state.required}
+        autoComplete="off"
+        tabIndex={-1}
+        aria-hidden="true"
+      />
+    </Group>
+  );
+}
+
+export interface SegmentedControlItemProps extends PartProps<"button"> {
+  /** What `value` of `<SegmentedControl>` calls this item. No two may have the same. */
+  value: string;
+  /**
+   * Takes the item out of use. The arrow keys skip it.
+   * @default false
+   */
+  disabled?: boolean | undefined;
+  /**
+   * One `<svg>` before the text: an icon of Lucide, such as `<Bus />`, or one of the product.
+   * Screen readers skip it. A check mark takes its place while the item is chosen.
+   */
+  startIcon?: ReactNode;
+  /** What the item says. */
+  children: ReactNode;
+}
+
+/** One of the items to choose from. */
+export function SegmentedControlItem({
+  value,
+  disabled = false,
+  startIcon,
+  className,
+  children,
+  ...props
+}: SegmentedControlItemProps) {
+  return (
+    <Item
+      {...props}
+      {...(startIcon != null && { "data-icon": "" })}
+      options={{ value, disabled }}
+      className={join(chip.root, className)}
+    >
+      <ChipContent startIcon={startIcon}>{children}</ChipContent>
+    </Item>
+  );
+}
