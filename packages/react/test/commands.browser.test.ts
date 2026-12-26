@@ -1,6 +1,7 @@
-import { afterEach, expect, test } from "vitest";
+import { afterEach, describe, expect, test } from "vitest";
 import { commands } from "vitest/browser";
 import type { MediaSettings } from "./commands.ts";
+import { container } from "./render.tsx";
 
 const usual = {
   colorScheme: "light",
@@ -21,4 +22,27 @@ test.each<[query: string, on: MediaSettings]>([
   expect(matches()).toBe(true);
   await commands.emulateMedia(usual);
   expect(matches()).toBe(false);
+});
+
+// Browsers draw a button under the mouse in other colors. In high contrast mode, Firefox and
+// Chromium change its border as well, and Firefox does so a moment after the button is there.
+describe("the mouse", () => {
+  const isOnPage = () => document.documentElement.matches(":hover");
+  /** As large as the page, so that there is no place on the page that misses it. */
+  async function leaveMouseOnButton() {
+    container.innerHTML = `<button style="position: fixed; inset: 0; width: 100%; height: 100%">`;
+    await commands.holdMouse("button", true);
+    expect(container.querySelector("button")!.matches(":hover:active")).toBe(true);
+  }
+
+  test("`releaseMouse` takes it off the page", async () => {
+    await leaveMouseOnButton();
+    await commands.releaseMouse();
+    expect(isOnPage()).toBe(false);
+  });
+
+  test.each(["first", "second"])("is not where an earlier test left it, %s test", async () => {
+    expect(isOnPage()).toBe(false);
+    await leaveMouseOnButton();
+  });
 });

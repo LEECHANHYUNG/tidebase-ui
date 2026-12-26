@@ -44,9 +44,10 @@ const holdMouse: BrowserCommand<[selector: string, press: boolean]> = async (
   if (press) await page.mouse.down();
 };
 
+/** Lets go and moves the mouse off the page. At (0, 0) it would be on what is drawn there. */
 const releaseMouse: BrowserCommand<[]> = async ({ page }) => {
   await page.mouse.up();
-  await page.mouse.move(0, 0);
+  await page.mouse.move(-1, -1);
 };
 
 /** Chromium, unless a script asks for "firefox" or "webkit". */
@@ -78,6 +79,7 @@ export default defineConfig({
         test: {
           name: "browser",
           include: ["test/**/*.browser.test.{ts,tsx}"],
+          setupFiles: ["test/setup.ts"],
           browser: {
             enabled: true,
             headless: true,

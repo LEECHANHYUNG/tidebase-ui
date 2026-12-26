@@ -196,8 +196,6 @@ describe("changing the theme", () => {
 
   test("background and text change at the same moment, and a press still fades", async () => {
     html.dataset.theme = "light";
-    // An earlier test may have left it where the button will be.
-    await commands.releaseMouse();
     render(<Button>Save</Button>);
     const button = page.getByRole("button", { name: "Save" });
     await expect.element(button).toBeVisible();
