@@ -31,7 +31,7 @@ export default async function Page({ searchParams }: PageProps<"/button">) {
         <Button variant="subtle" render={<ServerLink />}>
           서버가 만든 링크
         </Button>
-        <Button pending pendingLabel="처리 중" render={<Link href="/edge" />}>
+        <Button pending pendingLabel="여는 중" render={<Link href="/edge" />}>
           이동 중
         </Button>
         <Button disabled render={<Link href="/edge" />}>

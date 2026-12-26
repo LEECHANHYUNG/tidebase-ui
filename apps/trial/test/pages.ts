@@ -127,7 +127,9 @@ export function checkPages(mode: "dev" | "start") {
     await page.keyboard.press("Space");
     await save.tap({ force: true });
     expect(await save.evaluate((element) => element === document.activeElement)).toBe(true);
-    await expect.poll(() => page.locator("[aria-live=polite]").textContent()).toBe("처리 중");
+    // The link that is always pending is announced too, in other words.
+    const announced = () => page.locator("[aria-live=polite] > *").allTextContents();
+    await expect.poll(announced).toContain("처리 중");
     await page.getByRole("textbox", { name: "가게" }).tap();
     await page.keyboard.press("Enter");
 
