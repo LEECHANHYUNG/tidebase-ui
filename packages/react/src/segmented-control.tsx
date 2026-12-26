@@ -218,6 +218,17 @@ function Radios({
     if (isByUser) input.current?.dispatchEvent(new Event("input", { bubbles: true }));
   }, [value, chosen]);
 
+  // `Field` waits for the `focus` of the tag with the label, to not say an error that is read
+  // there anyway. The group itself never has focus, and that of an item does not bubble.
+  useEffect(() => {
+    const node = group.current;
+    const onFocusIn = ({ relatedTarget }: FocusEvent) => {
+      if (!node?.contains(relatedTarget as Node | null)) node?.dispatchEvent(new Event("focus"));
+    };
+    node?.addEventListener("focusin", onFocusIn);
+    return () => node?.removeEventListener("focusin", onFocusIn);
+  }, []);
+
   const latest = useRef(initial);
   useLayoutEffect(() => {
     latest.current = initial;

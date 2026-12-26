@@ -12,6 +12,7 @@ import {
   createRef,
   type ReactNode,
   useActionState,
+  useEffect,
   useRef,
   useState,
 } from "react";
@@ -348,6 +349,114 @@ describe("in a field", () => {
       expect(getComputedStyle(label).color).toBe(getComputedStyle(probe).color);
       probe.remove();
     }
+  });
+});
+
+test("the label is faded when the whole group is disabled, and not for a single item", async () => {
+  const items = (
+    <>
+      <SegmentedControlItem value="out">Out</SegmentedControlItem>
+      <SegmentedControlItem value="in" disabled>
+        In
+      </SegmentedControlItem>
+    </>
+  );
+  const field = (label: string, props: Props = {}) => (
+    <Field label={label}>
+      <Kind {...props}>{items}</Kind>
+    </Field>
+  );
+  render(
+    <>
+      {field("One item")}
+      {field("Read-only", { readOnly: true })}
+      {field("All", { disabled: true })}
+      <fieldset disabled>{field("Fieldset")}</fieldset>
+    </>,
+  );
+  await expect.element(group("Fieldset")).toBeVisible();
+  const colorOf = (token: string) => {
+    const probe = container.appendChild(document.createElement("i"));
+    probe.style.color = `var(--tide-color-${token})`;
+    const { color } = getComputedStyle(probe);
+    probe.remove();
+    return color;
+  };
+  const labelColor = (name: string) =>
+    getComputedStyle(page.getByText(name, { exact: true }).element().parentElement!).color;
+  expect(colorOf("text-disabled")).not.toBe(colorOf("text-neutral"));
+  for (const name of ["One item", "Read-only"])
+    expect(labelColor(name)).toBe(colorOf("text-neutral"));
+  for (const name of ["All", "Fieldset"]) expect(labelColor(name)).toBe(colorOf("text-disabled"));
+});
+
+describe("what screen readers are told", () => {
+  /** Everything that is said from now on, also what is taken back again. */
+  function listen(): string[] {
+    const heard: string[] = [];
+    const observer = new MutationObserver((records) => {
+      for (const { target, addedNodes } of records) {
+        if (!(target as Element).matches("[data-tide-announcer]")) continue;
+        for (const it of addedNodes) heard.push(it.textContent!);
+      }
+    });
+    observer.observe(document.body, { childList: true, subtree: true });
+    return heard;
+  }
+  /** Longer than it takes until something is said. */
+  const wait = () => new Promise((done) => setTimeout(done, 250));
+
+  test("an error is said once when the chosen item has focus already", async () => {
+    const onSubmit = vi.fn((event: { preventDefault(): void }) => event.preventDefault());
+    render(
+      <form onSubmit={onSubmit}>
+        {inField({ defaultValue: "in", validate: () => "Not today." })}
+      </form>,
+    );
+    await expect.element(group()).toBeVisible();
+    const heard = listen();
+    (radio("In").element() as HTMLElement).focus();
+    container.querySelector("form")!.requestSubmit();
+    await expect.poll(errorOf).toBe("Not today.");
+    await wait();
+    expect(heard).toEqual(["Not today."]);
+    await expect.element(radio("In")).toHaveFocus();
+    expect(onSubmit).not.toHaveBeenCalled();
+  });
+
+  test("an error is not said on top of the focus that moves to the chosen item", async () => {
+    render(
+      <form onSubmit={(event) => event.preventDefault()}>
+        {inField({ validate: () => "Not today." })}
+        <Save />
+      </form>,
+    );
+    await expect.element(group()).toBeVisible();
+    const heard = listen();
+    await save();
+    await expect.element(radio("Out")).toHaveFocus();
+    await wait();
+    expect(heard).toEqual([]);
+  });
+
+  test("what the server said is not said on top of the focus that the product moves there", async () => {
+    function Answered({ error, moves }: { error?: string; moves: boolean }) {
+      useEffect(() => {
+        if (error && moves) (radio("Out").element() as HTMLElement).focus();
+      }, [error, moves]);
+      return inField({}, { error });
+    }
+    render(<Answered moves={false} />);
+    await expect.element(group()).toBeVisible();
+    const heard = listen();
+    render(<Answered moves={false} error="Not that one." />);
+    await wait();
+    expect(heard).toEqual(["Kind: Not that one."]);
+    render(<Answered moves={true} key="other" />);
+    render(<Answered moves={true} key="other" error="Not this one." />);
+    await expect.element(radio("Out")).toHaveFocus();
+    await wait();
+    expect(heard).toEqual(["Kind: Not that one."]);
   });
 });
 
