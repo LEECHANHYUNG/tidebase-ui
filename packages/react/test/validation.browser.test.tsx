@@ -752,7 +752,7 @@ describe("an error of the server", () => {
     expect(seen).toEqual(["", "No such shop."]);
   });
 
-  test("with `onSubmit` and without clearing it, the old one shows early, but is never lost", async () => {
+  test("with `onSubmit` and without clearing it, the old one shows early instead of not at all", async () => {
     render(
       form(
         <Field label="Shop" error="No such shop.">
@@ -823,6 +823,246 @@ describe("an error of the server", () => {
       expect(said()).toBe("");
     });
   });
+});
+
+describe("sending with the cursor in the field, where focus has no way to go", () => {
+  let observer: MutationObserver | undefined;
+  afterEach(() => observer?.disconnect());
+  /** All that can make a screen reader speak: focus that arrives, and text in the live region. */
+  function listen() {
+    const heard: string[] = [];
+    const onFocus = ({ target }: FocusEvent) => {
+      const label = (target as HTMLInputElement).labels?.[0]?.querySelector("span");
+      heard.push(`focus: ${label?.textContent ?? "a button"}`);
+    };
+    observer = new MutationObserver((records) => {
+      for (const { target, addedNodes } of records) {
+        if (!(target as Element).matches("[data-tide-announcer]")) continue;
+        for (const it of addedNodes) heard.push(it.textContent!);
+      }
+    });
+    observer.observe(document.body, { subtree: true, childList: true });
+    container.addEventListener("focusin", onFocus);
+    return heard;
+  }
+  const texts = () =>
+    [...(document.querySelector("[data-tide-announcer]")?.children ?? [])].map(
+      (it) => it.textContent,
+    );
+  const Shop = (props: ComponentProps<typeof TextField>) =>
+    form(
+      <Field label="Shop">
+        <TextField required errorMessages={missing} validate={notTaken} {...props} />
+      </Field>,
+    );
+  const enter = () => userEvent.keyboard("{Enter}");
+
+  test.each([
+    ["the browser", "", "Enter a shop."],
+    ["`validate`", "taken", "That one is taken."],
+  ])("what %s finds is said once, and again with the next Enter", async (_name, value, error) => {
+    render(<Shop defaultValue={value} />);
+    await box().click();
+    const heard = listen();
+    await enter();
+    await expect.poll(() => heard).toEqual([error]);
+    await settle();
+    expect(heard).toEqual([error]);
+    await enter();
+    await expect.poll(() => heard).toEqual([error, error]);
+    await settle();
+    // The first one made room for the second.
+    expect(texts()).toEqual([error]);
+    expect(onSubmit).not.toHaveBeenCalled();
+  });
+
+  test("`reportValidity()` says it as well", async () => {
+    render(<Shop />);
+    await box().click();
+    const heard = listen();
+    expect(tag().reportValidity()).toBe(false);
+    await settle();
+    expect(heard).toEqual(["Enter a shop."]);
+  });
+
+  test("two presses in a row are heard as one", async () => {
+    render(<Shop />);
+    await box().click();
+    const heard = listen();
+    const { form } = tag();
+    form!.requestSubmit();
+    form!.requestSubmit();
+    await settle();
+    expect(heard).toEqual(["Enter a shop."]);
+  });
+
+  test("when focus moves there it is read there, and not said on top", async () => {
+    render(
+      form(
+        <>
+          <Field label="Shop">
+            <TextField required errorMessages={missing} />
+          </Field>
+          <Field label="Memo">
+            <TextField required errorMessages={missing} />
+          </Field>
+        </>,
+      ),
+    );
+    await box("Memo").click();
+    const heard = listen();
+    await enter();
+    await settle();
+    // From another field, which has an error of its own.
+    expect(heard).toEqual(["focus: Shop"]);
+    await pressWithEnter();
+    await settle();
+    expect(heard).toEqual(["focus: Shop", "focus: a button", "focus: Shop"]);
+    expect(said()).toBe("");
+  });
+
+  test("a plain <input> before ours has the focus, so nothing is said about ours", async () => {
+    render(
+      form(
+        <>
+          <input aria-label="Plain" required />
+          <Field label="Shop">
+            <TextField required errorMessages={missing} />
+          </Field>
+        </>,
+      ),
+    );
+    await box().click();
+    await enter();
+    await expect.element(box("Plain")).toHaveFocus();
+    await settle();
+    expect(said()).toBe("");
+  });
+
+  test("it is taken back with the error, and other words while typing are not said", async () => {
+    render(<Shop />);
+    await box().click();
+    const heard = listen();
+    await enter();
+    await expect.poll(texts).toEqual(["Enter a shop."]);
+    await box().fill("taken");
+    await expect.poll(shopError).toBe("That one is taken.");
+    // What is there now is no longer true. The new words wait for the next Enter.
+    expect(texts()).toEqual([]);
+    await settle();
+    expect(heard).toEqual(["Enter a shop."]);
+    await enter();
+    await expect.poll(texts).toEqual(["That one is taken."]);
+    await box().fill("free");
+    await expect.poll(shopError).toBe("");
+    expect(texts()).toEqual([]);
+  });
+
+  test.each([
+    ["the field is gone", () => render(form(null))],
+    ["the control is gone", () => render(form(<Field label="Shop">{null}</Field>))],
+    ["the form is reset", () => container.querySelector("form")!.reset()],
+  ])("it is taken back when %s, before and after it was said", async (_name, end) => {
+    for (const wait of [false, true]) {
+      render(<Shop key={String(wait)} />);
+      await box().click();
+      const heard = listen();
+      await enter();
+      if (wait) await expect.poll(texts).toEqual(["Enter a shop."]);
+      end();
+      await settle();
+      expect(texts()).toEqual([]);
+      if (!wait) expect(heard).toEqual([]);
+      observer!.disconnect();
+    }
+  });
+
+  test("it takes the place of what the server said, and the other way around", async () => {
+    let answer = (_error: string) => {};
+    function WithServer() {
+      const [error, setError] = useState<string>();
+      answer = setError;
+      return (
+        <form
+          onSubmit={(event) => {
+            event.preventDefault();
+            setError(undefined);
+          }}
+        >
+          <Field label="Shop" error={error}>
+            <TextField validate={notTaken} />
+          </Field>
+          <Save />
+        </form>
+      );
+    }
+    render(<WithServer />);
+    await box().fill("taken");
+    const heard = listen();
+    // The answer arrives, and Enter follows before anyone has heard of it.
+    answer("No such shop.");
+    await expect.poll(shopError).toBe("No such shop.");
+    tag().form!.requestSubmit();
+    await settle();
+    expect(shopError()).toBe("That one is taken.");
+    expect(heard).toEqual(["That one is taken."]);
+    expect(texts()).toEqual(["That one is taken."]);
+
+    await box().fill("free");
+    await enter();
+    answer("No such shop, again.");
+    await expect.poll(() => heard).toHaveLength(2);
+    await settle();
+    expect(heard).toEqual(["That one is taken.", "Shop: No such shop, again."]);
+    expect(texts()).toEqual(["Shop: No such shop, again."]);
+  });
+
+  test("in a modal dialog it is said inside, because everything else is silent", async () => {
+    render(
+      <dialog ref={(it) => it?.showModal()} aria-label="Add">
+        <Shop />
+      </dialog>,
+    );
+    await box().click();
+    await enter();
+    await expect
+      .poll(() => container.querySelector("dialog > [data-tide-announcer]")?.textContent)
+      .toBe("Enter a shop.");
+  });
+});
+
+test("a `validate` that throws keeps the form from being sent, and the browser hears of it", async () => {
+  const thrown: unknown[] = [];
+  const note = (event: ErrorEvent) => {
+    // Vitest would count it as an error of the test.
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    thrown.push(event.error);
+  };
+  window.addEventListener("error", note, true);
+  try {
+    const bug = new Error("A bug of the product.");
+    const validate = (value: string) => {
+      if (value === "bug") throw bug;
+      return undefined;
+    };
+    render(
+      form(
+        <Field label="Shop">
+          <TextField defaultValue="bug" validate={validate} />
+        </Field>,
+      ),
+    );
+    await press();
+    await settle();
+    expect(onSubmit).not.toHaveBeenCalled();
+    expect(thrown).toEqual([bug]);
+    await box().fill("free");
+    await press();
+    expect(onSubmit).toHaveBeenCalledTimes(1);
+  } finally {
+    window.removeEventListener("error", note, true);
+  }
 });
 
 test("the error is on the page before focus gets there", async () => {

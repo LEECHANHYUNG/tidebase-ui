@@ -54,3 +54,12 @@ export function hydrate(html: string | undefined, ui: ReactNode, onHydrated = ()
   );
   return problems;
 }
+
+/** The same, once it is over. Before that the list is empty, even if there are mismatches. */
+export async function hydrateFully(html: string, ui: ReactNode): Promise<unknown[]> {
+  let problems: unknown[] = [];
+  await new Promise<void>((done) => {
+    problems = hydrate(html, ui, done);
+  });
+  return problems;
+}

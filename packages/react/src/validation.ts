@@ -38,6 +38,8 @@ export interface Control {
   error: string | undefined;
   /** Tells React about `error`. */
   draw(): void;
+  /** Has screen readers say `error`, until `draw` or the next time. */
+  say(): void;
   /** The value is another one now, so what a server said about the old one is over. */
   changed(): void;
   /** The form is on its way, and the server will have something new to say. */
@@ -121,12 +123,17 @@ function checkAll(all: Control[]): Control | undefined {
 }
 
 /**
- * Moves focus there. Safari on an iPhone leaves scrolling to the keyboard that comes up, and
- * none does for a control that is a button. The CSS of a control says how much around it has
- * to be seen as well.
+ * Moves focus there, and screen readers read the error with the field. After Enter in the
+ * field itself focus is there already, nothing moves, and they would stay silent.
+ *
+ * Safari on an iPhone leaves scrolling to the keyboard that comes up, and none does for a
+ * control that is a button. The CSS of a control says how much around it has to be seen as
+ * well.
  */
-function goTo({ target }: Control): void {
-  target.focus();
+function goTo(control: Control): void {
+  const { target } = control;
+  if (target.ownerDocument.activeElement === target) control.say();
+  else target.focus();
   target.scrollIntoView({ block: "nearest" });
 }
 
@@ -141,13 +148,23 @@ function onSubmit(event: Event): void {
   const isUnchecked =
     (form as HTMLFormElement).noValidate ||
     (submitter as HTMLButtonElement | null)?.formNoValidate === true;
-  const first = isUnchecked ? undefined : checkAll(all);
+  const stop = () => {
+    event.preventDefault();
+    event.stopImmediatePropagation();
+  };
+  let first: Control | undefined;
+  try {
+    first = isUnchecked ? undefined : checkAll(all);
+  } catch (error) {
+    // A bug in a function of the product. Nobody knows whether the values are fine.
+    stop();
+    throw error;
+  }
   if (!first) {
     for (const control of all) control.sent();
     return;
   }
-  event.preventDefault();
-  event.stopImmediatePropagation();
+  stop();
   goTo(first);
 }
 
@@ -163,7 +180,9 @@ function onInvalid(event: Event): void {
   const all = controlsOf(input.form);
   if (input === firstInvalid(input.form)) {
     const first = checkAll(all);
-    if (first && !isBefore(input, first.target)) goTo(first);
+    // The browser goes to a field of the product in front of ours by itself. A hidden tag of
+    // ours can be in front of its own target, and then nobody else would go anywhere.
+    if (first && (own || !isBefore(input, first.target))) goTo(first);
   } else if (own && own.error === undefined) {
     // Not part of sending a form: the product called `reportValidity()` on this one tag.
     checkAll([own]);

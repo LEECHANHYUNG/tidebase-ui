@@ -1,11 +1,12 @@
 import { Field, koMessages, MessagesProvider, Textarea, TextField } from "@tidebase-ui/react";
 import { Plus } from "lucide-react";
+import { Fragment, type ReactNode, useEffect, useState } from "react";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { cdp, commands, page, server, userEvent } from "vitest/browser";
 import "@tidebase-ui/react/styles.css";
 import { expectAccessible } from "./axe.ts";
-import { Fields, FieldsFromServer, FilledFields } from "./fixture.tsx";
-import { container, hydrate, render, watchProblems } from "./render.tsx";
+import { Dates, Fields, FieldsFromServer, FilledFields } from "./fixture.tsx";
+import { container, hydrate, hydrateFully, render, watchProblems } from "./render.tsx";
 
 const box = (name = "Shop") => page.getByRole("textbox", { name, exact: true });
 const styleOf = (locator: { element(): Element }) => getComputedStyle(locator.element());
@@ -30,6 +31,13 @@ const both = [
   ["TextField", TextField],
   ["Textarea", Textarea],
 ] as unknown as [string, typeof TextField][];
+
+/** Draws what is inside once everything around it is there. */
+function Later({ children }: { children: ReactNode }) {
+  const [isThere, setThere] = useState(false);
+  useEffect(() => setThere(true), []);
+  return isThere && children;
+}
 
 afterEach(() => {
   document.querySelector("[data-tide-announcer]")?.remove();
@@ -349,6 +357,77 @@ describe("a control without a name", () => {
   });
 });
 
+describe("a field that cannot do its work", () => {
+  test.each([
+    [
+      "several controls",
+      "several controls",
+      <Field label="Shop">
+        <TextField />
+        <Textarea />
+      </Field>,
+    ],
+    [
+      "a second control that comes later",
+      "several controls",
+      <Field label="Shop">
+        <TextField />
+        <Later>
+          <TextField />
+        </Later>
+      </Field>,
+    ],
+    [
+      "a plain <input>",
+      "<input> inside is not connected",
+      <Field label="Shop">
+        <input />
+      </Field>,
+    ],
+    [
+      "a plain <select>",
+      "<select> inside is not connected",
+      <Field label="Shop">
+        <select />
+      </Field>,
+    ],
+    [
+      "a control with a name of its own",
+      "`aria-label` has no effect",
+      <Field label="Shop">
+        <TextField aria-label="Other" />
+      </Field>,
+    ],
+  ])("warns with %s", async (_name, warning, ui) => {
+    const problems = watchProblems();
+    render(ui);
+    await expect.poll(() => String(problems)).toContain(warning);
+  });
+
+  test("does not warn when one control takes the place of another, or arrives later", async () => {
+    const problems = watchProblems();
+    const field = (children: ReactNode) => <Field label="Shop">{children}</Field>;
+    render(field(<TextField key="a" />));
+    await expect.element(box()).toBeVisible();
+    render(field(<Textarea key="b" id="own" />));
+    await expect.element(box()).toHaveAttribute("id", "own");
+    render(field(<Textarea key="b" id="other" />));
+    await expect.element(box()).toHaveAttribute("id", "other");
+    render(
+      <Fragment key="new">
+        {field(
+          <Later>
+            <TextField />
+          </Later>,
+        )}
+        {field(<input type="hidden" />)}
+      </Fragment>,
+    );
+    await expect.element(box()).not.toHaveAttribute("id", "other");
+    expect(problems).toEqual([]);
+  });
+});
+
 test("HTML of the server is complete, has no inline styles, and hydrates", async () => {
   const html = await commands.renderOnServer("fields");
   expect(html).not.toMatch(/<[^>]+\sstyle=|<style/);
@@ -362,9 +441,18 @@ test("HTML of the server is complete, has no inline styles, and hydrates", async
   await expect.element(page.getByText("필수").first()).toBeVisible();
   await expect.element(box("메모")).toHaveAccessibleName("메모");
 
-  const problems = hydrate(html, <FieldsFromServer />);
+  const problems = await hydrateFully(html, <FieldsFromServer />);
   await expect.poll(() => container.querySelector("label[for=memo]")).not.toBeNull();
   expect(problems).toEqual([]);
+});
+
+test.each([
+  ["text", "영수증에 적힌 이름", "다른 설명"],
+  ["an attribute", 'name="shop"', 'name="other"'],
+])("the check above does notice a mismatch in %s", async (_name, from, to) => {
+  const html = await commands.renderOnServer("fields");
+  expect(html).toContain(from);
+  expect(await hydrateFully(html.replace(from, to), <FieldsFromServer />)).not.toEqual([]);
 });
 
 test("what was typed before React arrives is still there", async () => {
@@ -396,4 +484,47 @@ test("a value that is there from the start is not a change", async () => {
   await expect.element(box()).toHaveValue("a\nb");
   await new Promise((done) => setTimeout(done, 50));
   expect(onValueChange).not.toHaveBeenCalled();
+});
+
+/** Values that the browser writes in another way, or not at all. */
+const rewritten = [
+  ["date", "2026-12-27T00:00:00Z"],
+  ["month", "2026-12-27"],
+  ["time", "9:30"],
+  ["datetime-local", "2026-12-27T10:00:00"],
+  ["datetime-local", "2026-12-27 10:00"],
+  ["number", "1,000"],
+  ["number", "12."],
+  ["email", " a@b.c "],
+  ["url", " https://a.b "],
+  ["text", "a\nb"],
+] as const;
+
+test.each(rewritten)(
+  "nobody typed: type=%s with %j leaves the value of the product alone",
+  async (type, value) => {
+    const onValueChange = vi.fn();
+    render(<TextField aria-label="Shop" type={type} value={value} onValueChange={onValueChange} />);
+    await expect.element(page.getByLabelText("Shop")).toBeVisible();
+    await new Promise((done) => setTimeout(done, 50));
+    expect(onValueChange).not.toHaveBeenCalled();
+  },
+);
+
+test("the same with HTML of the server, and a date typed before React arrives does arrive", async () => {
+  const dates = (onValue: (name: string, value: string) => void) => <Dates onValue={onValue} />;
+  container.innerHTML = await commands.renderOnServer("dates");
+  await page.getByLabelText("typed").fill("2026-12-31");
+  await page.getByLabelText("emptied").fill("");
+  const heard = new Map<string, string>();
+  const problems = hydrate(
+    undefined,
+    dates((name, value) => heard.set(name, value)),
+  );
+  await expect.poll(() => heard.size).toBeGreaterThan(0);
+  await new Promise((done) => setTimeout(done, 50));
+  expect(Object.fromEntries(heard)).toEqual({ typed: "2026-12-31", emptied: "" });
+  await expect.element(page.getByLabelText("typed")).toHaveValue("2026-12-31");
+  await expect.element(page.getByLabelText("emptied")).toHaveValue("");
+  expect(problems).toEqual([]);
 });
