@@ -12,16 +12,42 @@
 3. **컴포넌트.** `packages/react/src/<이름>.tsx`에 만든다. prop마다 영어로 설명을 단다. 태그를 바꿀 수 있으면 `render.ts`의 `useRender`를, 화면 변화를 소리로 알려야 하면 `announce.ts`를 쓴다. 여닫기나 화살표 키 같은 동작이 있으면 `behaviors/`의 조각을 `create-react-parts.tsx`로 잇는다. 본보기는 `menu.tsx`다. 스크린리더가 읽는 문구를 안에 넣으면 `messages.tsx`의 `Messages`와 `ko.ts`에 함께 더하고, 제품이 바꿀 수 있게 prop도 둔다. 한쪽에만 더하면 타입 오류가 난다.
 4. **내보내기.** 단순한 컴포넌트는 `src/index.ts`, 직접 확인할 컴포넌트는 `src/experimental.ts`에 더한다. 어느 쪽인지는 [결정 목록](./decisions.md)의 '완성도'에 있다.
 5. **테스트.** `packages/react/test/<이름>.browser.test.tsx`에서 공개 주소로 불러와 사용자가 하는 대로 누르고 친다. 상태마다 `expectAccessible`로 axe를 돌리고, 서버 렌더링할 모습은 `fixture.tsx`에 더한다. 포커스를 옮길 때는 `keys.ts`의 `TAB`을 쓴다. 테두리나 색으로 상태를 보여 주면 `forced-colors.browser.test.tsx`에 더해 Windows 고대비 모드에서도 보이는지 확인한다.
-6. **Storybook.** `apps/storybook/src/<이름>.stories.tsx`에 모든 모양과 상태를 넣는다. 두 테마는 저절로 함께 나온다.
-7. **문서 글과 prop 표.** 문서 사이트(`apps/docs`)에 한국어 글을 더한다. 본보기는 `button.mdx`다.
+6. **기준 사진.** `packages/react/test/<이름>.visual.test.tsx`에서 `picture.tsx`의 `picture`로 2~5가지 모습을 찍는다. 두 테마는 저절로 함께 찍는다. 본보기는 `button.visual.test.tsx`다.
+   - 모든 조합을 찍지 않는다. 단순한 것은 한 장에 모으고, 메뉴처럼 열리는 것은 상태마다 따로 찍는다. 예시 화면 전체는 찍지 않는다.
+   - 움직임은 저절로 멈춘다. 오늘 날짜처럼 바뀌는 값은 고정한다.
+   - 누르거나 열어야 나오는 모습은 셋째 인자에서 만들고, 정말 그 상태가 됐는지 `expect`로 확인한다. 확인하지 않으면 잘못된 모습이 기준이 된다.
+   - 사진은 내 컴퓨터에서 만들지 않는다. PR을 열고 [기준 사진 넣기](#기준-사진-넣기)를 따른다.
+7. **Storybook.** `apps/storybook/src/<이름>.stories.tsx`에 모든 모양과 상태를 넣는다. 두 테마는 저절로 함께 나온다.
+8. **문서 글과 prop 표.** 문서 사이트(`apps/docs`)에 한국어 글을 더한다. 본보기는 `button.mdx`다.
    - **예제:** `examples/<이름>/<예제>.tsx`에 하나씩 만들고 `examples/index.ts`에 적는다. 화면에 나오는 것과 글에 나오는 코드가 같은 파일이다.
    - **글:** `content/docs/<이름>.mdx`에 쓰고 `content/docs/meta.json`의 `pages`에 적는다. 예제는 `<Example name="<이름>/<예제>" />`로 넣는다. 부품이 여럿이어도 글은 하나다.
    - **prop 표:** `<PropTable component="<컴포넌트>" />`를 넣는다. 부품마다 하나씩이다. `src/index.ts`나 `src/experimental.ts`가 내보내는 `<컴포넌트>Props` 타입에서 타입, 영어 설명, `@default`를 읽으므로 손으로 적지 않는다. HTML 속성은 나오지 않는다.
    - **실험 컴포넌트:** 글의 첫 문단에 사용법이 바뀔 수 있다고 적는다.
    - `pnpm test:docs`가 예제를 `styles.css`만 있는 화면과 비교하고, 390px 폭과 두 테마에서 axe를 돌린다.
-8. **시험 앱.** 서버 컴포넌트, 화면 키보드, 터치처럼 진짜 Next.js나 휴대폰에서 달라질 것이 있으면 `apps/trial`에 화면과 테스트를 더한다. 사람만 확인할 수 있는 것은 [직접 확인할 것](./manual-checks.md)에 적는다.
-9. **변경 설명 파일.** `pnpm changeset`을 실행해 어느 패키지가 어떻게 달라지는지 적고 함께 커밋한다. 이 글이 배포할 때 변경 기록이 된다. 패키지를 쓰는 사람에게 달라지는 것이 없으면 `pnpm changeset --empty`로 빈 파일을 만든다.
-10. **용량.** `pnpm size`로 새 컴포넌트가 표에 나오는지, 다른 컴포넌트가 뜻하지 않게 커지지 않았는지 본다. 표의 한 줄은 `src/index.ts`나 `src/experimental.ts`가 내보내는 파일 하나다. 부품이 여럿이면 한 파일에서 내보내야 한 줄로 나온다.
+9. **시험 앱.** 서버 컴포넌트, 화면 키보드, 터치처럼 진짜 Next.js나 휴대폰에서 달라질 것이 있으면 `apps/trial`에 화면과 테스트를 더한다. 사람만 확인할 수 있는 것은 [직접 확인할 것](./manual-checks.md)에 적는다.
+10. **변경 설명 파일.** `pnpm changeset`을 실행해 어느 패키지가 어떻게 달라지는지 적고 함께 커밋한다. 이 글이 배포할 때 변경 기록이 된다. 패키지를 쓰는 사람에게 달라지는 것이 없으면 `pnpm changeset --empty`로 빈 파일을 만든다.
+11. **용량.** `pnpm size`로 새 컴포넌트가 표에 나오는지, 다른 컴포넌트가 뜻하지 않게 커지지 않았는지 본다. 표의 한 줄은 `src/index.ts`나 `src/experimental.ts`가 내보내는 파일 하나다. 부품이 여럿이면 한 파일에서 내보내야 한 줄로 나온다.
+
+## 기준 사진 넣기
+
+기준 사진은 GitHub Actions의 Linux Chromium에서만 만든다. 운영체제가 다르면 글자가 조금씩 다르게 그려진다. 검사는 저장소에 쓸 권한이 없어, 새 사진을 올려 두기만 한다.
+
+1. PR을 연다. 새 모습에는 견줄 사진이 없으므로 `Pictures of components`가 실패한다. 정상이다.
+2. 저장소 루트에서 새 사진을 내려받아 넣는다. 실행 번호는 실패한 검사의 주소에서 `runs/` 뒤의 숫자다.
+
+   ```bash
+   new=$(mktemp -d)
+   gh run download <실행 번호> --name new-pictures --dir "$new"
+   cp -R "$new/packages/react/test/__screenshots__" packages/react/test/
+   git status --short packages/react/test/__screenshots__
+   ```
+
+3. **사진을 한 장씩 연다.** 비어 있거나, 글꼴이 다르거나, 오류 창이 찍혔으면 넣지 않는다.
+4. 커밋하고 올린다. 이번에는 통과해야 한다.
+
+**이미 있던 사진이 바뀌면:** PR 본문의 맨 앞에 어느 컴포넌트의 모양이 왜 바뀌었는지 적는다. `Approval of changed pictures`가 실패하고 `기준 사진 확인: …` 한 줄을 보여 준다. 관리자가 사진을 보고 그 한 줄만 댓글로 남긴 뒤 검사를 다시 돌리면 통과한다. 사진이 또 바뀌면 글자가 달라져 다시 막힌다. 새 사진을 더하는 것은 막지 않는다.
+
+**세션은 이 댓글을 스스로 남기지 않는다.** 세션이 관리자의 계정을 쓰므로 검사는 둘을 구분하지 못한다.
 
 ## 명령
 
@@ -31,6 +57,7 @@
 | --- | --- |
 | `pnpm test` | 토큰, 빌드 검사, 린트 규칙, PR 검사 도구, 컴포넌트 테스트와 axe(Chromium), 만들어진 Storybook이 하위 주소에서 열리는지 |
 | `pnpm test:firefox`, `pnpm test:webkit` | 컴포넌트 테스트를 다른 브라우저로 |
+| `pnpm test:visual` | 기준 사진과 비교. PR 검사에서만 돌고, 내 컴퓨터에서는 아무것도 비교하거나 만들지 않고 실패한다 |
 | `pnpm test:trial` | Next.js의 개발 서버와 배포용 서버에서 시험 앱 확인 |
 | `pnpm test:docs` | 배포용으로 만든 문서 사이트 확인 |
 | `pnpm lint`, `pnpm format` | Biome 검사, 고치기 |
@@ -63,12 +90,17 @@ PR을 열면 GitHub Actions가 위의 명령을 돌린다(`.github/workflows/che
 
 - **한 브라우저에서만 실패한다:** 같은 이름의 명령을 내 컴퓨터에서 돌린다. 내 컴퓨터에서는 통과하면 운영체제 차이일 수 있다. PR 검사는 Linux에서 돈다.
 - **`캐시를 쓴 빌드와 새로 만든 빌드가 다릅니다`:** 빌드가 읽는 파일이나 환경 변수가 `turbo.json`에 없다. 그 task의 `inputs`나 `env`에 적는다.
-- **`변경 설명 파일이 없습니다`:** 경고일 뿐 막지 않는다. 9번을 한다.
+- **`변경 설명 파일이 없습니다`:** 경고일 뿐 막지 않는다. 10번을 한다.
+- **`Screenshot does not match the stored reference`:** 모양이 바뀌었다. 실행 화면 아래의 Artifacts에서 `index.html`을 열고 실패한 시험을 누르면 기준, 실제, 차이 사진이 나온다. 뜻한 변화가 아니면 코드를 고친다. 뜻한 변화이면 [기준 사진 넣기](#기준-사진-넣기)를 따른다. 같은 코드가 어떤 때만 실패하면 사진을 바꾸지 말고 무엇이 움직이는지 찾는다.
+- **`No existing reference screenshot found`:** 새 모습의 기준 사진이 없다. [기준 사진 넣기](#기준-사진-넣기)를 따른다.
+- **`Delete these pictures of`, `no pictures are left of a test that is gone`:** 찍지 않는 사진이 남았다. 지운다. 남겨 두면 이름만 바꿔 모양이 바뀐 것을 숨길 수 있다.
+- **`이미 있던 기준 사진이 바뀌었습니다`:** 관리자가 볼 때까지 기다린다. [기준 사진 넣기](#기준-사진-넣기)의 마지막 두 문단을 본다.
+- **`every public component is in a picture`:** 내보낸 컴포넌트의 기준 사진이 없다. 6번을 한다.
 - **`Changesets failed`:** 변경 설명 파일이나 `.changeset/config.json`을 읽지 못했다. 함께 나온 글을 본다.
 - **`cannot be told apart`:** 공개 파일이 무언가를 직접 만들거나 다른 패키지를 `export *`로 내보낸다. 만드는 코드는 `src/<이름>.tsx`로 옮기고, 공개 파일에는 `export { ... } from "./<이름>.tsx"`만 적는다. 컴포넌트 수만큼 여러 줄이어도 되고 `as`로 이름을 바꿔도 된다.
-- **`is a test that never runs`:** 테스트 파일의 이름이 그 패키지의 `vitest.config.ts`가 찾는 이름과 달라 실행되지 않는다. 5번의 이름으로 바꾼다.
-- **`has no "typecheck" script`, `has tests but no "test" script`, `has browser tests but no "test:firefox" script`:** 그 패키지의 `package.json`에 스크립트가 없어 검사가 말없이 빠진다. `packages/react`의 것을 보고 더한다.
-- **`every public component has a table of props`:** 내보낸 컴포넌트의 prop 표가 어느 글에도 없다. 7번을 한다.
+- **`is a test that never runs`:** 테스트 파일의 이름이 그 패키지의 `vitest.config.ts`나 `vitest.visual.config.ts`가 찾는 이름과 달라 실행되지 않는다. 5번이나 6번의 이름으로 바꾼다.
+- **`has no "typecheck" script`, `has tests but no "test" script`, `has browser tests but no "test:firefox" script`, `has visual tests but no "test:visual" script`:** 그 패키지의 `package.json`에 스크립트가 없어 검사가 말없이 빠진다. `packages/react`의 것을 보고 더한다.
+- **`every public component has a table of props`:** 내보낸 컴포넌트의 prop 표가 어느 글에도 없다. 8번을 한다.
 - **`every table is about a public component, and every prop in it is explained`:** prop에 영어 설명이 없거나, 표에 적은 컴포넌트를 내보내지 않았다.
 - **`No public file exports …Props`:** 컴포넌트의 prop 타입을 `<컴포넌트>Props`라는 이름으로 함께 내보낸다.
 - **`every example is in an article`:** 예제 파일이 `examples/index.ts`나 글에 없다.
