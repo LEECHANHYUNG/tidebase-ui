@@ -230,6 +230,16 @@ describe("pending", () => {
     expect(said()).toBe("In progress");
   });
 
+  test("nobody sees the words for screen readers", async () => {
+    render(<Button pending>Save</Button>);
+    await expect.poll(said).toBe("In progress");
+    for (const region of regions()) {
+      const { width, height } = region.getBoundingClientRect();
+      expect([width, height]).toEqual([1, 1]);
+      expect(getComputedStyle(region)).toMatchObject({ overflow: "hidden", position: "absolute" });
+    }
+  });
+
   test("the product can change the words", async () => {
     render(
       <Button pending pendingLabel="처리 중">
