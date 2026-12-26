@@ -6,14 +6,22 @@ import { parse } from "yaml";
 import { repository } from "./workspace.ts";
 
 interface Step {
+  if?: string;
   uses?: string;
   run?: string;
   with?: Record<string, unknown>;
 }
+interface Job {
+  if?: string;
+  needs?: string[];
+  permissions?: unknown;
+  strategy?: { matrix: { include: Record<string, string>[] } };
+  steps: Step[];
+}
 interface Workflow {
   on: Record<string, unknown>;
   permissions: unknown;
-  jobs: Record<string, { if?: string; needs?: string[]; permissions?: unknown; steps: Step[] }>;
+  jobs: Record<string, Job>;
 }
 
 const read = (name: string) => readFileSync(join(repository, name), "utf8");
@@ -48,6 +56,48 @@ test("the job that saves the build cache never puts the result of a check in it"
   expect(saving).toHaveLength(1);
   const commands = saving[0]?.steps.flatMap(({ run }) => run ?? []);
   expect(commands).toEqual(["pnpm compare-builds", "pnpm build", "pnpm size"]);
+});
+
+test("every command that tests something runs for a pull request", () => {
+  const { scripts } = JSON.parse(read("package.json")) as { scripts: Record<string, string> };
+  const commands = Object.values(jobs).flatMap(({ strategy, steps }) =>
+    steps.flatMap(({ run = "" }) =>
+      (strategy?.matrix.include ?? [{}]).map((values) =>
+        run.replace(/\$\{\{ matrix\.(\w+) \}\}/g, (_, name: string) => values[name] ?? ""),
+      ),
+    ),
+  );
+  const tests = Object.keys(scripts).filter((name) => name.startsWith("test"));
+  expect(tests).toContain("test:visual");
+  expect(commands).toEqual(expect.arrayContaining(tests.map((name) => `pnpm ${name}`)));
+});
+
+describe("the job that compares pictures", () => {
+  const steps = jobs.visual?.steps ?? [];
+  const compares = steps.findIndex(({ run }) => run === "pnpm test:visual");
+  const uploads = steps.filter(({ uses }) => uses?.startsWith("actions/upload-artifact@"));
+
+  test("when it fails, it leaves the report and the new pictures behind", () => {
+    expect(compares).toBeGreaterThan(-1);
+    expect(steps.slice(compares + 1)).toEqual(uploads);
+    expect(uploads.map((step) => step.if)).toEqual(["failure()", "failure()"]);
+    expect(uploads.map((step) => step.with?.path)).toEqual([
+      "packages/react/.vitest/index.html",
+      "packages/react/.vitest/attachments/new",
+    ]);
+  });
+
+  test("it does not put new pictures into the repository by itself", () => {
+    expect(steps.map(({ run }) => run).filter(Boolean)).toEqual(["pnpm test:visual"]);
+  });
+});
+
+test("a pull request that changes pictures waits for the approval of the owner", () => {
+  const check = jobs.pictures?.steps.at(-1);
+  expect(check).toMatchObject({
+    if: "github.event_name == 'pull_request'",
+    run: 'node tools/ci/src/changed-pictures.ts "origin/$BASE_REF"',
+  });
 });
 
 test.each(workflows)("%s gives code from a fork nothing to steal or change", (name) => {
