@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { commands, page, userEvent } from "vitest/browser";
 import { createReactParts } from "../src/create-react-parts.tsx";
 import { TwoMenus } from "./fixture.tsx";
+import { SHIFT_TAB, TAB } from "./keys.ts";
 import { watchRunning } from "./running.ts";
 
 declare module "vitest/browser" {
@@ -86,12 +87,12 @@ describe("keyboard", () => {
   });
 
   test("Tab closes and leaves the menu in both directions", async () => {
-    await userEvent.keyboard("{Enter}{Tab}");
+    await userEvent.keyboard(`{Enter}${TAB}`);
     await expect.element(menu("Edit")).not.toBeInTheDocument();
     await expect.element(trigger("Sort")).toHaveFocus();
 
     (trigger("Edit").element() as HTMLElement).focus();
-    await userEvent.keyboard("{Enter}{Shift>}{Tab}{/Shift}");
+    await userEvent.keyboard(`{Enter}${SHIFT_TAB}`);
     await expect.element(menu("Edit")).not.toBeInTheDocument();
     await expect.element(page.getByRole("link", { name: "Before" })).toHaveFocus();
   });
