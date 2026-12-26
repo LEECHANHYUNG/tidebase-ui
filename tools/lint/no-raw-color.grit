@@ -1,0 +1,51 @@
+// Biome checks the names of tokens, but not colors that are written out (ADR 0005).
+// The raw values of the tokens are the only place for them. biome.json leaves that file out.
+language js
+
+pattern string_part() {
+  or {
+    JsStringLiteralExpression(),
+    JsxString(),
+    JsTemplateChunkElement()
+  }
+}
+
+pattern written_color() {
+  or {
+    r"(?is).*#(?:[0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})(?:[^0-9a-z_-].*)?",
+    r"(?is)(?:.*[^a-z0-9-])?(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch|color)\(.*"
+  }
+}
+
+// Words such as "red" and "tan" are only colors where CSS expects one.
+pattern color_property() {
+  r"(?i)[\"']?(?:--)?[a-z-]*(?:color|background|border|outline|shadow|fill|stroke|decoration|gradient)[a-z-]*[\"']?"
+}
+
+pattern named_color() {
+  r"(?is)(?:.*[^a-z0-9-])?(?:aliceblue|antiquewhite|aqua|aquamarine|azure|beige|bisque|black|blanchedalmond|blue|blueviolet|brown|burlywood|cadetblue|chartreuse|chocolate|coral|cornflowerblue|cornsilk|crimson|cyan|darkblue|darkcyan|darkgoldenrod|darkgr[ae]y|darkgreen|darkkhaki|darkmagenta|darkolivegreen|darkorange|darkorchid|darkred|darksalmon|darkseagreen|darkslateblue|darkslategr[ae]y|darkturquoise|darkviolet|deeppink|deepskyblue|dimgr[ae]y|dodgerblue|firebrick|floralwhite|forestgreen|fuchsia|gainsboro|ghostwhite|gold|goldenrod|gr[ae]y|green|greenyellow|honeydew|hotpink|indianred|indigo|ivory|khaki|lavender|lavenderblush|lawngreen|lemonchiffon|lightblue|lightcoral|lightcyan|lightgoldenrodyellow|lightgr[ae]y|lightgreen|lightpink|lightsalmon|lightseagreen|lightskyblue|lightslategr[ae]y|lightsteelblue|lightyellow|lime|limegreen|linen|magenta|maroon|mediumaquamarine|mediumblue|mediumorchid|mediumpurple|mediumseagreen|mediumslateblue|mediumspringgreen|mediumturquoise|mediumvioletred|midnightblue|mintcream|mistyrose|moccasin|navajowhite|navy|oldlace|olive|olivedrab|orange|orangered|orchid|palegoldenrod|palegreen|paleturquoise|palevioletred|papayawhip|peachpuff|peru|pink|plum|powderblue|purple|rebeccapurple|red|rosybrown|royalblue|saddlebrown|salmon|sandybrown|seagreen|seashell|sienna|silver|skyblue|slateblue|slategr[ae]y|snow|springgreen|steelblue|tan|teal|thistle|tomato|turquoise|violet|wheat|white|whitesmoke|yellow|yellowgreen)(?:[^a-z0-9-].*)?"
+}
+
+pattern named_color_text() {
+  $named where {
+    $named <: string_part(),
+    $named <: named_color(),
+    register_diagnostic(span=$named, message="Use a color token instead of a raw color.", severity="error")
+  }
+}
+
+or {
+  $value where {
+    $value <: string_part(),
+    $value <: written_color(),
+    register_diagnostic(span=$value, message="Use a color token instead of a raw color.", severity="error")
+  },
+  JsPropertyObjectMember(name=$name, value=$value) where {
+    $name <: color_property(),
+    $value <: contains named_color_text()
+  },
+  JsxAttribute(name=$name, initializer=$value) where {
+    $name <: color_property(),
+    $value <: contains named_color_text()
+  }
+}
