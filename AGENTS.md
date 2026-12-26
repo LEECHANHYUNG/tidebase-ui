@@ -8,6 +8,8 @@
 
 새 컴포넌트를 만들거나 토큰을 더할 때는 먼저 `docs/adding-a-component.md`를 읽고 그 순서를 따른다.
 
+이미 있던 기준 사진이 바뀌면 PR 본문의 맨 앞에 적는다. `기준 사진 확인: …` 댓글은 관리자만 남긴다. 세션은 남기지 않는다.
+
 ## Agent skills
 
 ### Issue tracker

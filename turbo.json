@@ -34,6 +34,10 @@
       "dependsOn": ["^build", "build"],
       "passThroughEnv": ["PLAYWRIGHT_BROWSERS_PATH"]
     },
+    "test:visual": {
+      "dependsOn": ["^build", "build"],
+      "passThroughEnv": ["PLAYWRIGHT_BROWSERS_PATH"]
+    },
     "@tidebase-ui/lint#test": {
       "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/biome.json", "$TURBO_ROOT$/.gitignore"]
     },
@@ -49,7 +53,7 @@
         "$TURBO_ROOT$/.github/**",
         "$TURBO_ROOT$/apps/docs/vercel.json",
         "$TURBO_ROOT$/{packages,apps,tools}/*/package.json",
-        "$TURBO_ROOT$/{packages,apps,tools}/*/vitest.config.ts",
+        "$TURBO_ROOT$/{packages,apps,tools}/*/vitest*.config.ts",
         "$TURBO_ROOT$/{packages,apps,tools}/**/*{[tT]est,[sS]pec}*",
         "$TURBO_ROOT$/tools/build/src/**",
         "!$TURBO_ROOT$/**/{node_modules,dist,storybook-static,.next,.turbo,.tmp}/**"

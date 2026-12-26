@@ -35,7 +35,7 @@ const emulateMedia: BrowserCommand<[settings: MediaSettings]> = async (
 };
 
 /** Moves the mouse onto the only match and, if asked, presses without letting go. */
-const holdMouse: BrowserCommand<[selector: string, press: boolean]> = async (
+export const holdMouse: BrowserCommand<[selector: string, press: boolean]> = async (
   { page, iframe },
   selector,
   press,
@@ -49,7 +49,7 @@ const holdMouse: BrowserCommand<[selector: string, press: boolean]> = async (
  * page: Firefox sometimes misses that, and keeps showing hover. It also needs a moment to
  * notice the move, so this waits until the mouse has arrived.
  */
-const releaseMouse: BrowserCommand<[]> = async ({ page, frame }) => {
+export const releaseMouse: BrowserCommand<[]> = async ({ page, frame }) => {
   await page.mouse.up();
   await page.mouse.move(0, 0);
   await (await frame()).waitForFunction(
@@ -57,6 +57,20 @@ const releaseMouse: BrowserCommand<[]> = async ({ page, frame }) => {
     undefined,
     { timeout: 5000 },
   );
+};
+
+/** What the pages of the tests load. Without the list Vite finds it late, and reloads them. */
+export const optimizeDeps = {
+  include: [
+    "axe-core",
+    "lucide-react",
+    "react",
+    "react/jsx-runtime",
+    "react/jsx-dev-runtime",
+    "react-dom",
+    "react-dom/client",
+    "react-dom/server",
+  ],
 };
 
 /** Chromium, unless a script asks for "firefox" or "webkit". */
@@ -70,22 +84,11 @@ export default defineConfig({
           name: "node",
           environment: "node",
           include: ["test/**/*.test.ts"],
-          exclude: ["test/**/*.browser.test.*"],
+          exclude: ["test/**/*.{browser,visual}.test.*"],
         },
       },
       {
-        optimizeDeps: {
-          include: [
-            "axe-core",
-            "lucide-react",
-            "react",
-            "react/jsx-runtime",
-            "react/jsx-dev-runtime",
-            "react-dom",
-            "react-dom/client",
-            "react-dom/server",
-          ],
-        },
+        optimizeDeps,
         test: {
           name: "browser",
           include: ["test/**/*.browser.test.{ts,tsx}"],

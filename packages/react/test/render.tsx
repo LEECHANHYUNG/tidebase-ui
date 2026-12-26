@@ -1,4 +1,4 @@
-import { type ReactNode, StrictMode } from "react";
+import { type ReactNode, StrictMode, useEffect } from "react";
 import { createRoot, hydrateRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, vi } from "vitest";
 import "./commands.ts";
@@ -32,15 +32,25 @@ export function watchProblems(): unknown[] {
   return problems;
 }
 
+/** An effect of a parent runs after those of its children, and after React reported mismatches. */
+function Hydrated({ onHydrated, children }: { onHydrated: () => void; children: ReactNode }) {
+  useEffect(onHydrated, [onHydrated]);
+  return children;
+}
+
 /**
  * Takes over HTML from the server, or else what is in the container already. Mismatches end
- * up in the returned list.
+ * up in the returned list. `onHydrated` runs once the page reacts to the user.
  */
-export function hydrate(html: string | undefined, ui: ReactNode): unknown[] {
+export function hydrate(html: string | undefined, ui: ReactNode, onHydrated = () => {}): unknown[] {
   const problems = watchProblems();
   if (html !== undefined) container.innerHTML = html;
-  root = hydrateRoot(container, <StrictMode>{ui}</StrictMode>, {
-    onRecoverableError: (error) => problems.push(error),
-  });
+  root = hydrateRoot(
+    container,
+    <StrictMode>
+      <Hydrated onHydrated={onHydrated}>{ui}</Hydrated>
+    </StrictMode>,
+    { onRecoverableError: (error) => problems.push(error) },
+  );
   return problems;
 }

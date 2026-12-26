@@ -3,7 +3,12 @@ node_modules/
 next-env.d.ts
 *.tsbuildinfo
 .vitest-attachments/
-__screenshots__/
+.vitest/
+# Only pictures to compare with are kept, and those come from Linux.
+**/__screenshots__/*
+!**/__screenshots__/*.visual.test.*
+**/__screenshots__/*/*
+!**/__screenshots__/*/*-chromium-linux.png
 .DS_Store
 .tmp/
 dist/
