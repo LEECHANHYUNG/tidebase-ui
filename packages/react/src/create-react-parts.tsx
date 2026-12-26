@@ -19,7 +19,6 @@ import type { Part, PartAttributes } from "./behaviors/index.ts";
 /** What a set of assembled behaviors has to offer to become React components. */
 interface Assembly<PartName extends string> {
   parts: Record<PartName, Part>;
-  isOpen(): boolean;
   subscribe(listener: () => void): () => void;
 }
 
@@ -55,10 +54,13 @@ export function createReactParts<PartName extends string>(
       if (!assembly) {
         throw new Error(`The "${partName}" part of ${name} must be inside <${name}>.`);
       }
-      useSyncExternalStore(assembly.subscribe, assembly.isOpen, assembly.isOpen);
+      const current = assembly.parts[partName];
+      // Compared by value, so a part renders again when its own attributes change
+      // and not on every notification.
+      const snapshot = () => JSON.stringify(current.attributes());
+      useSyncExternalStore(assembly.subscribe, snapshot, snapshot);
 
       const element = useRef<HTMLElementTagNameMap[Tag] | null>(null);
-      const current = assembly.parts[partName];
       // Not done in the ref: a caller's inline ref changes on every render, and
       // mounting again would close the menu.
       useLayoutEffect(

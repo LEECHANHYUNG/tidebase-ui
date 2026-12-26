@@ -3,6 +3,7 @@ import { createRoot, hydrateRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { commands, page, userEvent } from "vitest/browser";
 import { Menu, MenuContent, MenuItem, MenuTrigger } from "@tidebase-ui/react/experimental";
+import { createReactParts } from "../src/create-react-parts.tsx";
 import { TwoMenus } from "./fixture.tsx";
 
 declare module "vitest/browser" {
@@ -200,6 +201,28 @@ test("an action that moves focus keeps it", async () => {
   await trigger("Edit").click();
   await item("Rename").click();
   await expect.element(page.getByRole("textbox")).toHaveFocus();
+});
+
+test("parts read their attributes again whenever the behavior notifies", async () => {
+  const listeners = new Set<() => void>();
+  let active = "first";
+  const list = createReactParts("List", () => ({
+    subscribe(listener) {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+    parts: { box: { attributes: () => ({ "aria-label": active }), mount: () => () => {} } },
+  }));
+  const Box = list.part("box", "button");
+  render(
+    <list.Root>
+      <Box />
+    </list.Root>,
+  );
+  await expect.element(trigger("first")).toBeVisible();
+  active = "second";
+  for (const listener of listeners) listener();
+  await expect.element(trigger("second")).toBeVisible();
 });
 
 describe("server rendering", () => {
