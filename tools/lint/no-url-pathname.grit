@@ -1,0 +1,10 @@
+// The path of a URL is percent-encoded: "my projects" becomes "my%20projects", and Hangul
+// changes too. As a file path it only works until someone keeps the repository in such a folder.
+language js
+
+or {
+  `new URL($_, import.meta.url).pathname`,
+  `const { $names } = new URL($_, import.meta.url)` where { $names <: contains `pathname` }
+} as $path where {
+  register_diagnostic(span=$path, message="Use import.meta.dirname for a file path. The path of a URL is percent-encoded.", severity="error")
+}

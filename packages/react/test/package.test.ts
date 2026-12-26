@@ -57,7 +57,7 @@ test("every rule is in the tidebase layer", () => {
 });
 
 test("it can be packed, with the code, types and CSS of every public path", () => {
-  const files = packedFiles(new URL("..", import.meta.url).pathname);
+  const files = packedFiles(cwd);
   for (const name of ["index", "experimental", "behaviors/index"]) {
     expect(files).toContain(`dist/${name}.js`);
     expect(files).toContain(`dist/${name}.d.ts`);

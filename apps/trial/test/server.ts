@@ -1,8 +1,9 @@
 import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { type AddressInfo, createServer } from "node:net";
+import { join } from "node:path";
 
-const app = new URL("..", import.meta.url).pathname;
+const app = join(import.meta.dirname, "..");
 
 async function freePort(): Promise<number> {
   const server = createServer().listen(0);
