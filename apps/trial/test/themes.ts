@@ -254,6 +254,32 @@ export function checkThemes(mode: "dev" | "start") {
     await context.close();
   });
 
+  // React then draws the page again from the code, where `<html>` says `system`.
+  test.each([
+    { saved: "dark", device: "light", seen: "dark" },
+    { saved: "light", device: "dark", seen: "light" },
+    { saved: undefined, device: "dark", seen: "dark" },
+  ] as const)(
+    "a hydration error of the product changes no color: saved $saved, device $device",
+    async ({ saved, device, seen }) => {
+      const { context, page, problems } = await visit({ saved, device });
+      await page.addInitScript(recordFrames);
+      for (const load of [() => page.goto(`${slow.url}/theme/broken`), () => page.reload()]) {
+        problems.length = 0;
+        await load();
+        await hydrated(page);
+        const frames = await framesOf(page);
+        // Or else React had no reason to start over, and nothing was tested.
+        expect(problems.join()).toContain("#418");
+        expect(await page.getByText("브라우저가 그린 글자").count()).toBe(1);
+        expect(frames.filter(({ state }) => state === "loading").length).toBeGreaterThan(3);
+        expect(await looksOf(page, frames)).toEqual([`${seen} ${seen}`]);
+        expect(await current(page)).toBe(saved ?? "system");
+      }
+      await context.close();
+    },
+  );
+
   // Safari keeps a cookie from a script for 7 days, so every visit has to start them anew.
   test.each(paths)("%s saves the theme again on every visit", async (path) => {
     const { context, page } = await visit({ saved: "dark", device: "light", expires: 3600 });
