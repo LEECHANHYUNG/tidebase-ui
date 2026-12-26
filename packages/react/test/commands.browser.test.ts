@@ -27,22 +27,27 @@ test.each<[query: string, on: MediaSettings]>([
 // Browsers draw a button under the mouse in other colors. In high contrast mode, Firefox and
 // Chromium change its border as well, and Firefox does so a moment after the button is there.
 describe("the mouse", () => {
-  const isOnPage = () => document.documentElement.matches(":hover");
+  const isAtRest = () => document.querySelector("[data-mouse-rest]:hover") !== null;
   /** As large as the page, so that there is no place on the page that misses it. */
   async function leaveMouseOnButton() {
     container.innerHTML = `<button style="position: fixed; inset: 0; width: 100%; height: 100%">`;
+    const button = container.querySelector("button")!;
     await commands.holdMouse("button", true);
-    expect(container.querySelector("button")!.matches(":hover:active")).toBe(true);
+    await expect.poll(() => button.matches(":hover:active")).toBe(true);
+    expect(isAtRest()).toBe(false);
+    return button;
   }
 
-  test("`releaseMouse` takes it off the page", async () => {
-    await leaveMouseOnButton();
+  test("`releaseMouse` takes it off everything that a test draws", async () => {
+    const button = await leaveMouseOnButton();
     await commands.releaseMouse();
-    expect(isOnPage()).toBe(false);
+    expect(button.matches(":hover")).toBe(false);
+    expect(button.matches(":active")).toBe(false);
+    expect(isAtRest()).toBe(true);
   });
 
   test.each(["first", "second"])("is not where an earlier test left it, %s test", async () => {
-    expect(isOnPage()).toBe(false);
+    expect(isAtRest()).toBe(true);
     await leaveMouseOnButton();
   });
 });
