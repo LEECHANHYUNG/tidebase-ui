@@ -1,3 +1,4 @@
+// #region proxy
 import { themeScriptHash } from "@tidebase-ui/react";
 import { type NextRequest, NextResponse } from "next/server";
 
@@ -22,6 +23,8 @@ export function proxy(request: NextRequest) {
   response.headers.set("content-security-policy", policy);
   return response;
 }
+// #endregion proxy
 
-// Articles are made during the build, when there is no request to make a nonce for.
+// Only for this site, so the article leaves it out: articles are made during the build, when
+// there is no request to make a nonce for.
 export const config = { matcher: "/checks/csp" };

@@ -1,5 +1,6 @@
 import { startNext } from "@tidebase-ui/build/start-next";
-import { themeCookieName } from "@tidebase-ui/react";
+import { themeCookieName, themeScriptHash } from "@tidebase-ui/react";
+import type { Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, inject, test } from "vitest";
 import { build, type Files, newApps } from "./new-app";
 import { open, useBrowser } from "./open";
@@ -181,6 +182,8 @@ describe("following the article about the theme", () => {
     ...installed(false),
     ...toFiles(theme.filter((it) => it.heading === "쿠키를 읽는 서버 페이지")),
   });
+  const save = async (page: Page, url: string) =>
+    page.context().addCookies([{ name: themeCookieName, value: "dark", url }]);
 
   test("a layout that reads the cookie builds with the settings of a new app", async () => {
     const app = apps.add("cookie", { ...withCookie(), "app/page.tsx": page });
@@ -191,5 +194,35 @@ describe("following the article about the theme", () => {
       return (await fetch(url, { headers })).text();
     });
     expect(html).toMatch(/<html[^>]* data-theme="dark"/);
+  }, 120_000);
+
+  test("proxy.ts puts the policy on the first page of a product", async () => {
+    const script = 'document.documentElement.dataset.unlisted = "ran"';
+    const app = apps.add("csp", {
+      ...withCookie(),
+      ...toFiles(theme.filter((it) => it.file === "proxy.ts")),
+      // React draws nothing where the script writes, so it cannot hide that the script ran.
+      "app/page.tsx": page.replace(
+        "</main>",
+        `<script dangerouslySetInnerHTML={{ __html: ${JSON.stringify(script)} }} /></main>`,
+      ),
+    });
+    build(app);
+    await visit(app, "start", async (url) => {
+      const response = await fetch(url);
+      expect(response.headers.get("content-security-policy")).toContain(themeScriptHash);
+      expect(await response.text()).toContain("dataset.unlisted");
+
+      const { page, problems, close } = await open("about:blank");
+      await save(page, url);
+      await page.goto(url, { waitUntil: "networkidle" });
+      expect(await page.evaluate(() => ({ ...document.documentElement.dataset }))).toEqual({
+        theme: "dark",
+      });
+      expect(problems).toEqual([expect.stringMatching(/Content Security Policy/)]);
+      await close();
+      const { problems: _, ...rest } = good;
+      expect(await look(url)).toMatchObject(rest);
+    });
   }, 120_000);
 });
