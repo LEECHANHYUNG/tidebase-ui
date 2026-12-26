@@ -37,6 +37,7 @@ export function createWorkspace() {
   };
 
   for (const name of [
+    ".changeset/config.json",
     ".gitignore",
     ".node-version",
     "pnpm-lock.yaml",

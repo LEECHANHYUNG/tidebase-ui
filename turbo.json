@@ -41,6 +41,7 @@
         "$TURBO_DEFAULT$",
         "$TURBO_ROOT$/turbo.json",
         "$TURBO_ROOT$/.gitignore",
+        "$TURBO_ROOT$/.changeset/config.json",
         "$TURBO_ROOT$/{packages,apps,tools}/*/package.json"
       ]
     },

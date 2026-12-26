@@ -12,11 +12,13 @@
     "test:firefox": "TURBO_TELEMETRY_DISABLED=1 turbo run test:firefox",
     "test:webkit": "TURBO_TELEMETRY_DISABLED=1 turbo run test:webkit",
     "test:trial": "TURBO_TELEMETRY_DISABLED=1 turbo run test --filter=trial",
+    "check-changeset": "node tools/ci/src/changeset-notice.ts",
     "trial": "TURBO_TELEMETRY_DISABLED=1 turbo run build --filter=trial && pnpm --filter trial start",
     "storybook": "TURBO_TELEMETRY_DISABLED=1 turbo run dev --filter=storybook-app"
   },
   "devDependencies": {
     "@biomejs/biome": "^2.6.12",
+    "@changesets/cli": "^3.2.0",
     "turbo": "^2.11.17"
   }
 }
