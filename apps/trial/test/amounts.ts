@@ -126,6 +126,28 @@ export function checkAmounts(mode: "dev" | "start") {
     await context.close();
   });
 
+  // People read these numbers on a phone. After an action React resets the form, and browsers
+  // then put new text into an <output>.
+  test.each<[string, BrowserType]>([
+    ["Firefox", firefox],
+    ["Safari", webkit],
+  ])("in %s, the page shows every answer of the server", async (_name, type) => {
+    const other = await type.launch();
+    try {
+      const { page, problems } = await visit({}, other);
+      await page.goto(`${server.url}/amount`, { waitUntil: "networkidle" });
+      for (const [count, digits] of ["500", "600", "700"].entries()) {
+        await amount(page).fill(digits);
+        await save(page).click();
+        await expect.poll(() => said(page, "보낸 값"), { timeout: 5000 }).toBe(`${digits} / 12.5`);
+        await expect.poll(() => said(page, "받은 답")).toBe(`${count + 1}번`);
+      }
+      expect(problems).toEqual([]);
+    } finally {
+      await other.close();
+    }
+  });
+
   test("text that is dropped on it is read like a paste", async () => {
     const { context, page, problems } = await visit();
     await page.goto(`${server.url}/amount`, { waitUntil: "networkidle" });

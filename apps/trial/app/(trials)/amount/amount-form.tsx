@@ -37,7 +37,8 @@ export function AmountForm() {
           처음으로
         </Button>
       </div>
-      <output aria-label="받은 답">{answer.count}번</output>
+      {/* One piece of text: a reset of the form replaces it, and React finds only one again. */}
+      <output aria-label="받은 답">{`${answer.count}번`}</output>
       <output aria-label="보낸 값">{answer.got}</output>
     </form>
   );
