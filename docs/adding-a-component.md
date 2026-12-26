@@ -5,7 +5,7 @@
 ## 순서
 
 1. **토큰.** 시안의 값을 `packages/tokens/src/primitives.ts`에 적고, `semantic.ts`에서 뜻으로 이름 지어 밝은 테마와 어두운 테마에 함께 더한다. 글자와 바탕의 짝이 늘면 `test/tokens.test.ts`의 명암비 검사에도 더한다.
-2. **스타일.** `packages/react/src/<이름>.css.ts`에 `vars`만 써서 적는다. 레이어는 빌드가 씌우므로 적지 않는다. 초점 표시는 `shared.css.ts`의 `focusRing`을 쓴다.
+2. **스타일.** `packages/react/src/<이름>.css.ts`에 `vars`만 써서 적는다. 레이어는 빌드가 씌우므로 적지 않는다. 초점 표시는 `shared.css.ts`의 `focusRing`을 쓴다. 맨 바깥 태그에 `display`를 적으면 제품이 `hidden`으로 숨겨도 그대로 보이니, `"&[hidden]": { display: "none" }`을 함께 적고 숨겨지는지 테스트로 확인한다.
 3. **컴포넌트.** `packages/react/src/<이름>.tsx`에 만든다. prop마다 영어로 설명을 단다. 태그를 바꿀 수 있으면 `render.ts`의 `useRender`를, 화면 변화를 소리로 알려야 하면 `announce.ts`를 쓴다. 여닫기나 화살표 키 같은 동작이 있으면 `behaviors/`의 조각을 `create-react-parts.tsx`로 잇는다. 본보기는 `menu.tsx`다.
 4. **내보내기.** 단순한 컴포넌트는 `src/index.ts`, 직접 확인할 컴포넌트는 `src/experimental.ts`에 더한다. 어느 쪽인지는 [결정 목록](./decisions.md)의 '완성도'에 있다.
 5. **테스트.** `packages/react/test/<이름>.browser.test.tsx`에서 공개 주소로 불러와 사용자가 하는 대로 누르고 친다. 상태마다 `expectAccessible`로 axe를 돌리고, 서버 렌더링할 모습은 `fixture.tsx`에 더한다. 포커스를 옮길 때는 `keys.ts`의 `TAB`을 쓴다.

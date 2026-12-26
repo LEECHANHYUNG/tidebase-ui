@@ -34,6 +34,8 @@ export const root = style([
     touchAction: "manipulation",
     transition: `background-color ${vars.duration.press}`,
     selectors: {
+      // The `display` above would win over the browser's own rule for `hidden`.
+      "&[hidden]": { display: "none" },
       "&[data-pending]": { cursor: "progress" },
       // A disabled <fieldset> reaches the button through `:disabled` only.
       "&:is([data-disabled], :disabled)": {

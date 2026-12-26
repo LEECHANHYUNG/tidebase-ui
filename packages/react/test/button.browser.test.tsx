@@ -254,6 +254,25 @@ test("disabled: no press, no focus, also through a fieldset", async () => {
   expect(styleOf(button("Send")).backgroundColor).toBe(styleOf(button()).backgroundColor);
 });
 
+test("`hidden` takes it off the page, like any other tag", async () => {
+  const both = (hidden: boolean) => (
+    <>
+      <Button hidden={hidden}>Save</Button>
+      <Button hidden={hidden} render={<a href="#history" />}>
+        History
+      </Button>
+    </>
+  );
+  render(both(false));
+  await expect.element(button()).toBeVisible();
+  await expect.element(link()).toBeVisible();
+  render(both(true));
+  await expect.poll(() => container.querySelectorAll("[hidden]").length).toBe(2);
+  for (const element of container.querySelectorAll("button, a")) {
+    expect(getComputedStyle(element).display).toBe("none");
+  }
+});
+
 test("attributes the product sets itself reach the tag", async () => {
   const own = { "aria-disabled": true, "aria-expanded": false, id: "own", tabIndex: 0 } as const;
   render(
