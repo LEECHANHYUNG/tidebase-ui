@@ -67,7 +67,7 @@ async function submit(event: FormEvent<HTMLFormElement>) {
 - `noValidate`인 폼과 `formNoValidate`인 버튼은 `validate`도 돌리지 않는다.
 - 비활성이나 읽기 전용인 칸은 검사하지 않는다.
 - `Field` 밖에 둔 입력창은 브라우저의 말풍선을 쓴다. `validate`와 `errorMessages`는 `Field` 안에서만 쓴다.
-- 폼 밖에서 `form="…"`으로 폼을 가리킨 칸은 보내는 중인지 알 수 없다. 서버의 옛 오류가 보내는 동안 다시 보일 수 있다.
+- 폼 밖에서 `form="…"`으로 폼을 가리킨 칸은 보내는 중인지 알 수 없다. 서버의 옛 오류가 보내는 동안 다시 보일 수 있고, 폼을 초기화해도 서버의 오류는 남는다. 값을 고치면 사라진다.
 
 ## Prop
 
