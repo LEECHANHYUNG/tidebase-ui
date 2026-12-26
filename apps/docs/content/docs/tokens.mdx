@@ -1,0 +1,72 @@
+---
+title: 토큰
+description: 색, 글자, 모서리, 그림자, 크기의 이름. 제품의 화면도 같은 값을 쓴다.
+---
+
+토큰은 쓰는 곳과 뜻으로 이름을 지었다. 색 이름을 직접 적지 않고 토큰을 쓰면 [테마](/theme)를 바꿀 때 제품의 화면도 함께 바뀐다.
+
+## CSS에서
+
+`styles.css`에 모든 토큰이 들어 있다. 이미 불러왔다면 바로 쓴다.
+
+```css
+.summary {
+  padding: var(--tide-space-card);
+  border-radius: var(--tide-radius-card);
+  background: var(--tide-color-bg-card);
+  color: var(--tide-color-text-neutral);
+}
+```
+
+## TypeScript에서
+
+`@tidebase-ui/tokens`의 `vars`는 같은 토큰을 `var(--tide-…)`로 돌려준다. 없는 이름을 적으면 타입 오류가 난다.
+
+```ts
+import { vars } from "@tidebase-ui/tokens";
+
+const line = { stroke: vars.color.category[1].default };
+```
+
+## 이름을 읽는 법
+
+종류 → 쓰는 곳 → 뜻 → 세기 → 상태 순서다. 필요 없는 칸은 뺀다. `vars.color.bg.brand.bold.hover`는 "브랜드 뜻으로 강하게 칠한 바탕에 마우스를 올렸을 때의 색"이다. 평소 상태인 `default`는 CSS 이름에서 빠진다.
+
+- **뜻:** `neutral`, `brand`, `success`, `warning`, `danger`, `info`. 수입은 `success`를 쓴다.
+- **바탕:** `page`는 화면 전체, `card`는 카드, `raised`는 메뉴처럼 떠 있는 면, `inset`은 카드 안에 파인 곳이다.
+- **글자:** 강하게 칠한 바탕 위에는 `text.onBold`를 쓴다.
+- **분류 색:** `category`는 카드 위에서만 쓴다. 다른 바탕에서는 흐린 색이 있다.
+
+## 색
+
+<TokenTable group="color" />
+
+## 글자
+
+작은 글자 `caption`, 본문 `body`, 강조 `emphasis`, 제목 `title`, 입력하는 금액 `amountInput`, 가장 큰 금액 `amountTotal`이다. 크기는 `rem`이라 사용자가 고른 글자 크기를 따라간다.
+
+<TokenTable group="font" />
+
+## 모서리
+
+<TokenTable group="radius" />
+
+## 그림자
+
+`low`는 카드와 버튼, `high`는 떠 있는 면에 쓴다.
+
+<TokenTable group="shadow" />
+
+## 크기
+
+<TokenTable group="size" />
+
+## 간격
+
+<TokenTable group="space" />
+
+## 움직임
+
+눌림 100ms, 메뉴 200ms, 시트 300ms다.
+
+<TokenTable group="duration" />

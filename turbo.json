@@ -71,6 +71,18 @@
       "outputs": [".next/**", "!.next/cache/**", "!.next/dev/**"],
       "env": ["NEXT_*"]
     },
+    // The tables of props are read from the code of the package, not from its build.
+    "docs#build": {
+      "dependsOn": ["^build"],
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/packages/react/{src/**,tsconfig.json}"],
+      "outputs": [".next/**", "!.next/cache/**", "!.next/dev/**"],
+      "env": ["NEXT_*"]
+    },
+    "docs#test": {
+      "dependsOn": ["build", "typecheck"],
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/packages/react/{src/**,tsconfig.json}"],
+      "passThroughEnv": ["PLAYWRIGHT_BROWSERS_PATH"]
+    },
     // The build, the type check and the tests all write to .next, so they take turns.
     "trial#test": {
       "dependsOn": ["build", "typecheck"],

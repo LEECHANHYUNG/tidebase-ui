@@ -1,4 +1,9 @@
-# 테마 쓰는 법
+---
+title: 테마
+description: 밝은 테마와 어두운 테마를 바꾸고 저장한다. 새로 고쳐도 깜빡이지 않는다.
+---
+
+<Example name="theme/picker" />
 
 테마는 `<html data-theme="…">`의 값으로 정해진다. 값은 `light`, `dark`, `system` 세 가지이고, `system`은 CSS만으로 기기 설정을 따라간다. 고른 값은 `tide-theme` 쿠키 하나에 저장한다.
 
@@ -10,20 +15,7 @@
 
 페이지를 미리 만들 때는 누가 볼지 모르므로 `system`으로 적어 둔다.
 
-```tsx
-import { themeScript } from "@tidebase-ui/react";
-
-export default function Layout({ children }: { children: React.ReactNode }) {
-  return (
-    <html lang="ko" data-theme="system" suppressHydrationWarning>
-      <head>
-        <script dangerouslySetInnerHTML={{ __html: themeScript }} />
-      </head>
-      <body>{children}</body>
-    </html>
-  );
-}
-```
+<include lang="tsx" meta='title="layout.tsx"'>../../app/(install)/layout.tsx</include>
 
 `suppressHydrationWarning`이 필요한 까닭은 React가 시작하기 전에 스크립트가 `data-theme`을 바꾸기 때문이다. 서버가 만든 HTML과 다르다는 경고를 `<html>` 태그에서만 끈다. 안쪽 태그의 경고는 그대로 나온다.
 
@@ -31,39 +23,11 @@ export default function Layout({ children }: { children: React.ReactNode }) {
 
 HTML에 처음부터 맞는 테마가 들어가서 자바스크립트가 꺼져 있어도 색이 맞다. 쿠키에는 무엇이든 들어 있을 수 있으니 꼭 `toTheme`을 거친다. 모르는 값은 `system`이 된다.
 
-```tsx
-import { themeCookieName, themeScript, toTheme } from "@tidebase-ui/react";
-import { cookies } from "next/headers";
-
-export default async function Layout({ children }: { children: React.ReactNode }) {
-  const theme = toTheme((await cookies()).get(themeCookieName)?.value);
-  return (
-    <html lang="ko" data-theme={theme}>
-      <head>
-        <script dangerouslySetInnerHTML={{ __html: themeScript }} />
-      </head>
-      <body>{children}</body>
-    </html>
-  );
-}
-```
+<include lang="tsx" meta='title="layout.tsx"'>../../app/(csp)/layout.tsx</include>
 
 ## 2. 테마를 바꾸고 읽는다
 
-```tsx
-"use client";
-
-import { setTheme, type Theme, useTheme } from "@tidebase-ui/react";
-
-export function ThemePicker({ onServer }: { onServer?: Theme }) {
-  const theme = useTheme(onServer);
-  return (
-    <button type="button" onClick={() => setTheme(theme === "dark" ? "light" : "dark")}>
-      지금: {theme}
-    </button>
-  );
-}
-```
+<include lang="tsx" meta='title="theme-picker.tsx"'>../../examples/theme/picker.tsx</include>
 
 - **서버 페이지:** 서버가 `toTheme`으로 읽은 값을 `useTheme`에 넘긴다. 첫 화면부터 맞는 값이 나온다.
 - **정적 페이지:** 넘길 값이 없다. `useTheme`은 처음에 `system`이었다가 React가 시작하면 실제 값이 된다. 색은 처음부터 맞고, 고른 버튼 표시처럼 이 값으로 그리는 것만 잠깐 다르다.
@@ -89,7 +53,11 @@ import { themeScriptHash } from "@tidebase-ui/react";
 const policy = `script-src 'self' '${themeScriptHash}'`;
 ```
 
-Next.js는 정적 페이지에 자기 인라인 스크립트도 넣는다. 그 스크립트를 허용하는 방법은 Next.js 문서를 따른다.
+Next.js는 자기 인라인 스크립트도 넣는다. 요청마다 nonce를 만들면 Next.js가 자기 스크립트에 붙인다. 이 사이트의 [시험 화면](/checks/csp)이 아래 파일로 `unsafe-inline` 없이 돈다.
+
+<include lang="ts" meta='title="proxy.ts"'>../../proxy.ts</include>
+
+**빌드할 때 미리 만드는 페이지에는 이 방법을 쓸 수 없다.** nonce는 요청이 올 때 정해지기 때문이다. 이 사이트의 글도 미리 만들어서 이 정책을 켜지 않았다.
 
 ## 알아 둘 것
 
