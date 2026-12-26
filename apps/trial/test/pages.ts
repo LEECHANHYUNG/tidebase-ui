@@ -82,6 +82,75 @@ export function checkPages(mode: "dev" | "start") {
     },
   );
 
+  test.each(["/button", "/button?theme=dark"])(
+    "%s: a server component can draw a button as a link",
+    async (path) => {
+      const html = await fetch(server.url + path).then((response) => response.text());
+      expect(html).toMatch(/<a [^>]*href="\/edge"/);
+      expect(html).toMatch(
+        /<a [^>]*class="button_root[^>]*href="\/scroll"|<a [^>]*href="\/scroll"[^>]*class="button_root/,
+      );
+      expect(html).not.toMatch(/<[^>]+\sstyle=/);
+
+      const { page, problems } = await open(path);
+      const link = (name: string) => page.getByRole("link", { name, exact: true });
+      for (const name of ["이동 중", "못 가는 곳"]) {
+        expect(await link(name).getAttribute("aria-disabled")).toBe("true");
+        // Playwright will not tap what is marked as disabled, but a finger can.
+        await link(name).tap({ force: true });
+        await link(name).focus();
+        await page.keyboard.press("Enter");
+      }
+      await settle(page);
+      expect(page.url()).toBe(server.url + path);
+
+      await page.evaluate(() => Object.assign(window, { sameDocument: true }));
+      await link("서버가 만든 링크").tap();
+      await page.waitForURL("**/scroll");
+      await page.goBack();
+      await link("화면 끝으로").tap();
+      await page.waitForURL("**/edge");
+      expect(await page.evaluate(() => "sameDocument" in window)).toBe(true);
+      expect(problems).toEqual([]);
+      await page.context().close();
+    },
+  );
+
+  test("a form that is being saved is not sent again", async () => {
+    const { page, problems } = await open("/button");
+    const save = page.getByRole("button", { name: "저장", exact: true });
+    await save.focus();
+    await page.keyboard.press("Enter");
+    await expect.poll(() => save.getAttribute("aria-disabled")).toBe("true");
+    await page.keyboard.press("Enter");
+    await page.keyboard.press("Space");
+    await save.tap({ force: true });
+    expect(await save.evaluate((element) => element === document.activeElement)).toBe(true);
+    await expect.poll(() => page.locator("[aria-live=polite]").textContent()).toBe("처리 중");
+    await page.getByRole("textbox", { name: "가게" }).tap();
+    await page.keyboard.press("Enter");
+
+    const saved = () => page.getByLabel("저장한 횟수").textContent();
+    await expect.poll(saved, { timeout: 5000 }).toBe("1번");
+    await expect.poll(() => save.getAttribute("aria-disabled")).toBe(null);
+    // Long enough for a second one to finish, had it been let through.
+    await page.waitForTimeout(1800);
+    expect(await saved()).toBe("1번");
+    expect(problems).toEqual([]);
+    await page.context().close();
+  });
+
+  test("a tap leaves no hover color behind", async () => {
+    const { page } = await open("/button");
+    const button = page.getByRole("button", { name: "subtle neutral" });
+    const color = () => button.evaluate((element) => getComputedStyle(element).backgroundColor);
+    const before = await color();
+    await button.tap();
+    expect(await button.evaluate((element) => element.matches(":hover"))).toBe(true);
+    await expect.poll(color).toBe(before);
+    await page.context().close();
+  });
+
   test("menus at the edges stay on screen", async () => {
     const { page } = await open("/edge");
     for (const name of ["오른쪽 끝", "모서리"]) {

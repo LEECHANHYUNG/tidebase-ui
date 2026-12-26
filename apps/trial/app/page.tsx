@@ -9,6 +9,7 @@ export default function Page() {
         <Link href="/edge">화면 끝</Link>
         <Link href="/scroll">스크롤 영역 안</Link>
         <Link href="/keyboard">입력창 옆</Link>
+        <Link href="/button">버튼</Link>
       </nav>
       <ScrollTrial />
       <EdgeTrial />
