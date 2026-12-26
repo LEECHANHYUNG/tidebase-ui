@@ -1189,11 +1189,14 @@ test("nothing keeps listening once the last field is gone", async () => {
 });
 
 describe("a form that is being saved", () => {
+  let finish = () => {};
   /** Saves until the test lets it finish. */
   function Slow({ lock, onSave }: { lock: boolean; onSave: () => void }) {
     const [, save, pending] = useActionState(async () => {
       onSave();
-      await new Promise((done) => setTimeout(done, 300));
+      await new Promise<void>((done) => {
+        finish = done;
+      });
       return null;
     }, null);
     return (
@@ -1221,6 +1224,8 @@ describe("a form that is being saved", () => {
     await button().click({ force: true });
     await box().click();
     await userEvent.keyboard("{Enter}");
+    // React would keep a second one waiting until now.
+    finish();
     await expect.element(button()).not.toHaveAttribute("aria-disabled");
     await settle();
     expect(onSave).toHaveBeenCalledTimes(1);
@@ -1233,5 +1238,6 @@ describe("a form that is being saved", () => {
     await pressWithEnter();
     await expect.element(button()).toHaveAttribute("aria-disabled", "true");
     await expect.element(button()).not.toHaveFocus();
+    finish();
   });
 });
