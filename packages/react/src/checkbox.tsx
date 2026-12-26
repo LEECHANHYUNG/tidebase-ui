@@ -9,6 +9,7 @@ import {
   useEffect,
   useId,
   useImperativeHandle,
+  useInsertionEffect,
   useLayoutEffect,
   useRef,
   useState,
@@ -209,15 +210,27 @@ export function CheckboxGroup({
   const isNew = useRef(true);
   const held = useRef(value !== undefined);
   const last = useRef<readonly string[]>(value ?? defaultValue);
-  const [add] = useState(() => (item: HTMLInputElement) => {
-    items.add(item);
-    // One that comes back is as it was. When the product holds the values, it says so itself.
-    if (!isNew.current && !held.current) item.checked = last.current.includes(item.value);
-    return () => {
-      items.delete(item);
+  const [add] = useState(() => {
+    const known = new WeakSet<HTMLInputElement>();
+    const remember = (item: HTMLInputElement) => {
       const others = last.current.filter((it) => it !== item.value);
       if (!item.checked) last.current = others;
       else if (others.length === last.current.length) last.current = [...others, item.value];
+    };
+    return (item: HTMLInputElement) => {
+      items.add(item);
+      // When the product holds the values, it says so itself.
+      if (!isNew.current && !held.current) {
+        // The same tag was only hidden by an <Activity>. The form went on sending it, so what
+        // it says now counts. A new one is as the one was that went away.
+        if (known.has(item)) remember(item);
+        else item.checked = last.current.includes(item.value);
+      }
+      known.add(item);
+      return () => {
+        items.delete(item);
+        remember(item);
+      };
     };
   });
   /** What the product hears of. It may show only some of them, such as those of a search. */
@@ -272,18 +285,26 @@ export function CheckboxGroup({
     isNew.current = false;
     if (value && [...items].some((it) => it.checked !== value.includes(it.value))) tell(read());
   });
+  // An <Activity> that hides the group stops its effects, but a form can be reset meanwhile.
+  // Those of this kind go on, and are only taken back when the group is gone for good.
   const start = useRef(defaultValue);
-  useLayoutEffect(() => {
+  const stopWatching = useRef<() => void>(undefined);
+  useInsertionEffect(() => {
     held.current = value !== undefined;
     start.current = defaultValue;
   });
-  useLayoutEffect(
-    () =>
-      watchReset(input.current as HTMLInputElement, () => {
-        if (!held.current) last.current = start.current;
-      }),
+  useInsertionEffect(
+    () => () => {
+      stopWatching.current?.();
+      stopWatching.current = undefined;
+    },
     [],
   );
+  useLayoutEffect(() => {
+    stopWatching.current ??= watchReset(input.current as HTMLInputElement, () => {
+      if (!held.current) last.current = start.current;
+    });
+  }, []);
 
   // `Field` waits for the `focus` of the tag with the label, to not say an error that is read
   // there anyway. The group itself never has focus, and that of a checkbox does not bubble.

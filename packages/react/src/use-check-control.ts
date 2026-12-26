@@ -3,6 +3,7 @@ import {
   type InputHTMLAttributes,
   type Ref,
   useImperativeHandle,
+  useInsertionEffect,
   useLayoutEffect,
   useRef,
 } from "react";
@@ -75,6 +76,8 @@ export function useCheckControl(
   }: CheckControlProps & { indeterminate?: boolean | undefined },
 ) {
   const node = useRef<HTMLInputElement>(null);
+  /** The same tag, also while an `<Activity>` hides it. React empties `node` for as long. */
+  const known = useRef<HTMLInputElement>(null);
   // The list keeps a `ref` that stays the same from running again every time this draws.
   useImperativeHandle(ref, () => node.current as HTMLInputElement, []);
   const { checked } = props;
@@ -96,10 +99,6 @@ export function useCheckControl(
       }
     }
     if (checked === undefined) return;
-    // A reset goes back to `defaultChecked`, and React resets a form by itself after its
-    // action. React leaves the value of the first time in there, and the product would hold
-    // another value than the one that shows and is sent.
-    tag.defaultChecked = checked;
     tag.checked = checked;
   });
 
@@ -118,12 +117,16 @@ export function useCheckControl(
 
   useLayoutEffect(() => {
     const tag = node.current as HTMLInputElement;
+    known.current = tag;
     // React compares every press with the value that it saw last, and does not see a reset.
     // Without this it would miss a press that leads back to that value.
-    return watchReset(tag, () => {
+    const show = () => {
       const { checked } = tag;
       tag.checked = checked;
-    });
+    };
+    // Nobody watches while an <Activity> hides it, so there may have been a reset by now.
+    show();
+    return watchReset(tag, show);
   }, []);
 
   const link = useFieldControl({
@@ -136,6 +139,16 @@ export function useCheckControl(
     errorMessages,
     own: props,
   });
+
+  // A reset goes back to `defaultChecked`, and React resets a form by itself after its action.
+  // React leaves the value of the first time in there, and the product would hold another
+  // value than the one that shows and is sent. This kind of effect also runs while an
+  // <Activity> hides the tag. One that was never on the page yet can only be found by its `id`.
+  const { id } = link;
+  useInsertionEffect(() => {
+    const tag = known.current ?? (id && document.getElementById(id));
+    if (tag && checked !== undefined) (tag as HTMLInputElement).defaultChecked = checked;
+  }, [checked, id]);
 
   return {
     ...props,
