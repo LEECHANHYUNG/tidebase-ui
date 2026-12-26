@@ -1,7 +1,7 @@
 import { Button, IconButton } from "@tidebase-ui/react";
 import { Plus } from "lucide-react";
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
-import { commands, page, server, userEvent } from "vitest/browser";
+import { commands, page, userEvent } from "vitest/browser";
 import "@tidebase-ui/react/styles.css";
 import { OwnIcon } from "./fixture.tsx";
 import { TAB } from "./keys.ts";
@@ -23,8 +23,16 @@ const states = [
   },
 ];
 
-// Safari has no high contrast mode, so WebKit cannot turn it on.
-describe.skipIf(server.browser === "webkit")("high contrast mode", () => {
+/**
+ * WebKit only turns on the media query and leaves every color as it is. There, a button keeps
+ * its own look, except for what our CSS changes itself: the colors of the disabled state.
+ */
+const replacesColors = CSS.supports("forced-color-adjust", "none");
+const own = { color: "var(--tide-color-text-on-bold)", border: "transparent" };
+const expected = (it: (typeof states)[number]) =>
+  replacesColors || it.props.disabled ? { color: it.color, border: it.border } : own;
+
+describe("high contrast mode", () => {
   beforeEach(() => commands.emulateMedia({ forcedColors: "active" }));
   afterEach(() => commands.emulateMedia({ forcedColors: "none" }));
 
@@ -41,9 +49,11 @@ describe.skipIf(server.browser === "webkit")("high contrast mode", () => {
 
   test("the colors below can be told apart, or comparing them would prove nothing", () => {
     expect(matchMedia("(forced-colors: active)").matches).toBe(true);
-    const colors = ["Canvas", "ButtonText", "GrayText", "LinkText"].map(read);
+    const looks = states.map(expected);
+    const colors = ["Canvas", ...new Set(looks.map(({ color }) => color))].map(read);
+    expect(colors.length).toBe(replacesColors ? 4 : 3);
     expect(new Set(colors).size).toBe(colors.length);
-    expect(read("ButtonBorder")).not.toBe(read("Canvas"));
+    for (const { border } of looks) expect(read(border)).not.toBe(read("Canvas"));
   });
 
   test.each(states)("$state: the border, the text and the icon show", async (it) => {
@@ -61,22 +71,26 @@ describe.skipIf(server.browser === "webkit")("high contrast mode", () => {
       </>,
     );
     await expect.element(page.getByTestId("own")).toBeVisible();
+    const look = expected(it);
     for (const name of ["button", "lucide", "own"]) {
       const { color, backgroundColor, borderColor, borderStyle, borderWidth } = getComputedStyle(
         find(name),
       );
       expect({ name, color, borderColor, borderStyle, borderWidth }).toEqual({
         name,
-        color: read(it.color),
-        borderColor: read(it.border),
+        color: read(look.color),
+        borderColor: read(look.border),
         borderStyle: "solid",
         borderWidth: "1px",
       });
       expect(borderColor).not.toBe(backgroundColor);
+      // Without a border, the background is all that shows the shape.
+      if (look === own)
+        expect([read("Canvas"), read("transparent")]).not.toContain(backgroundColor);
     }
     // The first <svg>, because a pending button has a second one.
-    expect(getComputedStyle(find("lucide").querySelector("svg")!).stroke).toBe(read(it.color));
-    expect(getComputedStyle(find("own").querySelector("svg")!).fill).toBe(read(it.color));
+    expect(getComputedStyle(find("lucide").querySelector("svg")!).stroke).toBe(read(look.color));
+    expect(getComputedStyle(find("own").querySelector("svg")!).fill).toBe(read(look.color));
   });
 
   test("the focus ring shows on everything that can have focus", async () => {
