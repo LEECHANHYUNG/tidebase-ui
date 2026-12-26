@@ -38,6 +38,11 @@ export interface FieldControlOptions {
   input: RefObject<Control["input"] | null>;
   /** The tag that takes focus, if it is another one. */
   target?: RefObject<HTMLElement | null> | undefined;
+  /**
+   * Do the returned attributes go to a group around `target`? Then the group has the name,
+   * and the behavior that holds it checks that.
+   */
+  isGroup?: boolean;
   /** Runs the function of the product with the value as it is right now. */
   validate: (() => string | undefined) | undefined;
   errorMessages: ErrorMessages | undefined;
@@ -57,7 +62,7 @@ export interface FieldControlOptions {
  * a `Field` uses this, and works without one too.
  */
 export function useFieldControl(options: FieldControlOptions) {
-  const { component, input, target, validate, errorMessages, own } = options;
+  const { component, input, target, isGroup, validate, errorMessages, own } = options;
   const field = use(FieldContext);
   const [ownError, setOwnError] = useState<string>();
   const [control] = useState(() => createControl());
@@ -97,7 +102,7 @@ export function useFieldControl(options: FieldControlOptions) {
         `<${component}>: its \`aria-label\` has no effect inside a <Field>, because the \`label\` of the <Field> is the name. Leave it out.`,
       );
     }
-    if (target?.current ?? input.current) {
+    if (!isGroup && (target?.current ?? input.current)) {
       const tag = (target?.current ?? input.current) as HTMLElement;
       if (!isNamed(tag)) {
         console.error(
@@ -105,7 +110,7 @@ export function useFieldControl(options: FieldControlOptions) {
         );
       }
     }
-  }, [component, isUnplaced, isNamedTwice, input, target]);
+  }, [component, isUnplaced, isNamedTwice, input, target, isGroup]);
 
   return {
     // What field.css.ts looks at. An item inside of the control must not have it.

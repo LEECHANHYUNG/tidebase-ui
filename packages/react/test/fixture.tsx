@@ -1,11 +1,14 @@
 import {
   AmountField,
   Button,
+  Checkbox,
+  CheckboxGroup,
   Field,
   Icon,
   IconButton,
   koMessages,
   MessagesProvider,
+  Switch,
   Textarea,
   TextField,
 } from "@tidebase-ui/react";
@@ -251,6 +254,136 @@ export function AmountsFromServer({ onValue = () => {} }: { onValue?: (value: un
   );
 }
 
+/** The states of a checkbox and a switch, by name. */
+export const checkStates = {
+  off: {},
+  on: { control: { defaultChecked: true } },
+  described: { field: { description: "You can change it later." } },
+  required: { control: { required: true } },
+  "invalid off": { field: { error: "Turn it on first." } },
+  "invalid on": { field: { error: "Turn it off first." }, control: { defaultChecked: true } },
+  "read-only off": { control: { readOnly: true } },
+  "read-only on": { control: { readOnly: true, defaultChecked: true } },
+  "disabled off": { control: { disabled: true } },
+  "disabled on": { control: { disabled: true, defaultChecked: true } },
+} satisfies Record<
+  string,
+  {
+    field?: { description?: string; error?: string };
+    control?: ComponentProps<typeof Switch>;
+  }
+>;
+
+/** Every state of the checkbox and the switch, and a group, on a card like in the design. */
+export const Checks = () => (
+  <Card>
+    {Object.entries(checkStates).map(([name, state]) => {
+      const field = "field" in state ? state.field : {};
+      const control = "control" in state ? state.control : {};
+      return (
+        <div key={name}>
+          <Field label={`${name} checkbox`} {...field}>
+            <Checkbox {...control} />
+          </Field>
+          <Field label={`${name} switch`} {...field}>
+            <Switch {...control} />
+          </Field>
+        </div>
+      );
+    })}
+    {[{}, { readOnly: true }, { disabled: true }].map((state) => {
+      const name = ["mixed", ...Object.keys(state)].join(" ");
+      return (
+        <Field key={name} label={name}>
+          <Checkbox indeterminate {...state} />
+        </Field>
+      );
+    })}
+    {["days", "invalid days"].map((name) => (
+      <Field key={name} label={name} error={name === "days" ? undefined : "Pick another one."}>
+        <CheckboxGroup required defaultValue={["mon"]}>
+          <Field label={`${name} Monday`}>
+            <Checkbox value="mon" />
+          </Field>
+          <Field label={`${name} Tuesday`}>
+            <Checkbox value="tue" />
+          </Field>
+        </CheckboxGroup>
+      </Field>
+    ))}
+  </Card>
+);
+
+/** What a server component would write, and some that the product holds. */
+export function ChecksFromServer({
+  onValue = () => {},
+}: {
+  onValue?: (name: string, value: unknown) => void;
+}) {
+  const [agreed, setAgreed] = useState(false);
+  const [alerts, setAlerts] = useState(true);
+  const [days, setDays] = useState<readonly string[]>(["mon"]);
+  const week = Object.entries({ mon: "월", tue: "화", wed: "수" });
+  return (
+    <MessagesProvider messages={koMessages}>
+      <form>
+        <Field label="동의" description="나중에 바꿀 수 있어요." error="동의해 주세요.">
+          <Checkbox name="agree" required />
+        </Field>
+        <Field label="알림">
+          <Switch name="alerts" defaultChecked />
+        </Field>
+        <Field label="잠긴 동의">
+          <Checkbox name="locked" readOnly defaultChecked />
+        </Field>
+        <Field label="직접 동의">
+          <Checkbox
+            checked={agreed}
+            onCheckedChange={(it) => {
+              setAgreed(it);
+              onValue("agreed", it);
+            }}
+          />
+        </Field>
+        <Field label="직접 알림">
+          <Switch
+            checked={alerts}
+            onCheckedChange={(it) => {
+              setAlerts(it);
+              onValue("alerts", it);
+            }}
+          />
+        </Field>
+        <Field label="쉬는 날">
+          <CheckboxGroup name="days" defaultValue={["mon"]} required>
+            {week.map(([value, label]) => (
+              <Field key={value} label={label}>
+                <Checkbox value={value} />
+              </Field>
+            ))}
+          </CheckboxGroup>
+        </Field>
+        <Field label="직접 고른 날">
+          <CheckboxGroup
+            name="held"
+            value={days}
+            onValueChange={(it) => {
+              setDays(it);
+              onValue("days", it);
+            }}
+          >
+            {week.map(([value, label]) => (
+              <Field key={value} label={`직접 ${label}`}>
+                <Checkbox value={value} />
+              </Field>
+            ))}
+          </CheckboxGroup>
+        </Field>
+      </form>
+    </MessagesProvider>
+  );
+}
+
 /** Dates that the product holds. The browser writes the first one in a shorter way. */
 export function Dates({ onValue = () => {} }: { onValue?: (name: string, value: string) => void }) {
   const [values, setValues] = useState<Record<string, string>>({
@@ -289,5 +422,6 @@ export const fixtures = {
   fields: <FieldsFromServer />,
   filledFields: <FilledFields />,
   amounts: <AmountsFromServer />,
+  checks: <ChecksFromServer />,
   dates: <Dates />,
 };
