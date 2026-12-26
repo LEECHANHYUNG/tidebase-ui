@@ -1,10 +1,10 @@
 "use client";
 
-import type { HTMLAttributes, ReactNode, Ref } from "react";
+import type { ReactNode, Ref } from "react";
 import { createSelection } from "./behaviors/index.ts";
 import * as styles from "./chip.css.ts";
 import { ChipContent } from "./chip.tsx";
-import { createReactParts, type PartProps } from "./create-react-parts.tsx";
+import { createReactParts, type PropsOf } from "./create-react-parts.tsx";
 import { join } from "./join.ts";
 
 interface Options {
@@ -34,8 +34,7 @@ const chips = createReactParts(
 const Group = chips.part("group", "div");
 const Item = chips.part("item", "button");
 
-export interface FilterChipsProps
-  extends Omit<HTMLAttributes<HTMLDivElement>, "defaultValue" | "onChange" | "role" | "tabIndex"> {
+export interface FilterChipsProps extends Omit<PropsOf<typeof Group>, "defaultValue" | "onChange"> {
   /**
    * The values of the chips that are on, when the product keeps them. Change it in
    * `onValueChange`, or no chip can be turned on or off.
@@ -80,7 +79,7 @@ export function FilterChips({
   );
 }
 
-export interface FilterChipsItemProps extends PartProps<"button"> {
+export interface FilterChipsItemProps extends PropsOf<typeof Item> {
   /** What `value` of `<FilterChips>` calls this chip. No two may have the same. */
   value: string;
   /**

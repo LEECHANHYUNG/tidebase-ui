@@ -22,11 +22,27 @@ export interface Assembly {
   subscribe(listener: () => void): () => void;
 }
 
-/** Element props, minus the ones the behaviors own. */
-export type PartProps<Tag extends keyof HTMLElementTagNameMap> = Omit<
-  HTMLAttributes<HTMLElementTagNameMap[Tag]>,
-  keyof PartAttributes | "tabIndex"
-> & { ref?: Ref<HTMLElementTagNameMap[Tag]> | undefined };
+/** Element props, minus the ones that the part writes itself. */
+export type PartProps<
+  Tag extends keyof HTMLElementTagNameMap,
+  Written extends keyof PartAttributes = keyof PartAttributes,
+> = Omit<HTMLAttributes<HTMLElementTagNameMap[Tag]>, Written | "tabIndex"> &
+  Forbidden<Written> & { ref?: Ref<HTMLElementTagNameMap[Tag]> | undefined };
+
+/**
+ * In JSX any name with a hyphen passes, also one that is not in the type, so leaving those out
+ * stops nobody. A part that does not say what it writes could write anything, and then this
+ * would also forbid the `aria-label` that it may need.
+ */
+type Forbidden<Written extends keyof PartAttributes> = keyof PartAttributes extends Written
+  ? unknown
+  : { [Name in Extract<Written, `${string}-${string}`>]?: never };
+
+/** What a product can give to a component that is made of one part. */
+export type PropsOf<Component extends (props: never) => ReactNode> = Omit<
+  Parameters<Component>[0],
+  "options"
+>;
 
 /** Asks for `options` only where there is something to say. */
 // biome-ignore lint/suspicious/noConfusingVoidType: a part without options has `void` there.
@@ -35,6 +51,9 @@ type WithOptions<Options> = void extends Options ? { options?: Options } : { opt
 export type RootProps<Options> = WithOptions<Options> & { children: ReactNode };
 
 type OptionsOf<It> = It extends Part<infer Options> ? Options : never;
+type WrittenOf<It> = It extends { attributes(options: never): infer Attributes }
+  ? keyof Attributes & keyof PartAttributes
+  : never;
 
 export interface ReactParts<Behavior extends Assembly, Options> {
   /** Holds one assembly for the parts inside. Renders no element. */
@@ -47,7 +66,10 @@ export interface ReactParts<Behavior extends Assembly, Options> {
   part<Name extends keyof Behavior["parts"] & string, Tag extends keyof HTMLElementTagNameMap>(
     name: Name,
     tag: Tag,
-  ): (props: PartProps<Tag> & WithOptions<OptionsOf<Behavior["parts"][Name]>>) => ReactNode;
+  ): (
+    props: PartProps<Tag, WrittenOf<Behavior["parts"][Name]>> &
+      WithOptions<OptionsOf<Behavior["parts"][Name]>>,
+  ) => ReactNode;
   /**
    * Reads something from the assembly around it, and draws again when that changes. `read`
    * has to return the same object as long as nothing has changed.

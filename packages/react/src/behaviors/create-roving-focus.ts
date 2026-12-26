@@ -35,9 +35,12 @@ export type RovingItem<ItemRole extends string = string> = ItemRole extends `men
   ? Optional<{ value?: string; disabled?: boolean | undefined }>
   : { value: string; disabled?: boolean | undefined };
 
+/** What it writes on every item. */
+export type RovingAttribute = "role" | "tabindex" | "disabled" | "aria-disabled";
+
 export interface RovingFocus<ItemRole extends string = string> {
   itemRole: ItemRole;
-  item: Part<RovingItem<ItemRole>>;
+  item: Part<RovingItem<ItemRole>, RovingAttribute>;
   /** `current` is the item that Tab goes to. */
   focus(to: "first" | "last" | "current"): void;
   /**
@@ -147,7 +150,10 @@ export function createRovingFocus<const ItemRole extends string>(
     return wrap ? (find(step === 1 ? "first" : "last") ?? "none") : "none";
   }
 
-  const item: Part<Optional<{ value?: string; disabled?: boolean | undefined }>> = {
+  const item: Part<
+    Optional<{ value?: string; disabled?: boolean | undefined }>,
+    RovingAttribute
+  > = {
     attributes(options) {
       const { value, disabled } = options ?? {};
       const isDisabled = disabled ? true : undefined;
@@ -175,7 +181,7 @@ export function createRovingFocus<const ItemRole extends string>(
 
   return {
     itemRole,
-    item: item as Part<RovingItem<ItemRole>>,
+    item: item as Part<RovingItem<ItemRole>, RovingAttribute>,
     focus: (to) => find(to)?.element.focus(),
     setCurrent(value) {
       current = value;

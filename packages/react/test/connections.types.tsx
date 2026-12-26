@@ -8,6 +8,7 @@ import {
   createPopup,
   createRovingFocus,
   createSelection,
+  type Part,
 } from "@tidebase-ui/react/experimental/behaviors";
 import { createReactParts } from "@tidebase-ui/react/experimental/behaviors/react";
 
@@ -101,6 +102,34 @@ export const valueless = <Letter>A</Letter>;
 // @ts-expect-error Whether it is checked belongs to the behavior.
 export const wrong = <Letter options={{ value: "a" }} role="checkbox" />;
 
+// @ts-expect-error The same, for a name that TypeScript does not look at by itself.
+export const wrongState = <Letter options={{ value: "a" }} aria-checked={false} />;
+
+/** Only what a part writes itself is taken. */
+export const free = <Letter options={{ value: "a" }} id="mine" aria-label="A" />;
+
+const tabs = createRovingFocus({ itemRole: "tab" });
+const own = createReactParts("Tabs", () => ({
+  parts: {
+    list: {
+      attributes: () => ({ role: "tablist" }),
+      mount: (element: HTMLElement) => tabs.mountContainer(element),
+    },
+    // Does not say what it writes, so it could be anything.
+    unknown: {} as Part,
+  },
+  subscribe: tabs.subscribe,
+}));
+const [List, Unknown] = [own.part("list", "div"), own.part("unknown", "div")];
+export const named = <List id="mine" hidden aria-label="Views" />;
+export const guarded = <Unknown aria-label="Views" />;
+
+// @ts-expect-error The part has a role already.
+export const roles = <List role="menu" />;
+
+// @ts-expect-error It may write an `id` of its own.
+export const identified = <Unknown id="mine" />;
+
 export const complete = (
   <Menu>
     <MenuTrigger>Open</MenuTrigger>
@@ -115,6 +144,15 @@ export const unnamed = <MenuTrigger />;
 
 // @ts-expect-error An item needs an action.
 export const inert = <MenuItem>Item</MenuItem>;
+
+export const anchored = (
+  <MenuItem id="mine" onSelect={() => {}}>
+    Item
+  </MenuItem>
+);
+
+// @ts-expect-error The trigger is found by its `id`.
+export const moved = <MenuTrigger id="mine">Open</MenuTrigger>;
 
 // @ts-expect-error The role belongs to the behavior.
 export const otherRole = <MenuContent role="dialog">Item</MenuContent>;

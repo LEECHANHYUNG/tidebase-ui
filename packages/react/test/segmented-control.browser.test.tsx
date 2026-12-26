@@ -1118,6 +1118,20 @@ describe("the look", () => {
   });
 });
 
+test("HTML attributes of an item reach its button", async () => {
+  render(
+    inField({
+      children: (
+        <SegmentedControlItem value="out" id="own" title="Money out" data-mine="">
+          Out
+        </SegmentedControlItem>
+      ),
+    }),
+  );
+  await expect.element(radio("Out")).toHaveAttribute("title", "Money out");
+  expect(radio("Out").element().matches("button#own[data-mine]")).toBe(true);
+});
+
 describe("warnings", () => {
   test("a group without a name", async () => {
     const problems = watchProblems();

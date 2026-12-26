@@ -1,7 +1,6 @@
 "use client";
 
 import {
-  type HTMLAttributes,
   type ReactNode,
   type Ref,
   type RefObject,
@@ -15,7 +14,7 @@ import {
 import { createRovingFocus, createSelection } from "./behaviors/index.ts";
 import * as chip from "./chip.css.ts";
 import { ChipContent } from "./chip.tsx";
-import { createReactParts, type PartProps } from "./create-react-parts.tsx";
+import { createReactParts, type PropsOf } from "./create-react-parts.tsx";
 import { useFieldControl } from "./field-control.ts";
 import { join } from "./join.ts";
 import * as styles from "./segmented-control.css.ts";
@@ -58,8 +57,7 @@ const segmented = createReactParts(
 const Group = segmented.part("group", "div");
 const Item = segmented.part("item", "button");
 
-interface OwnProps
-  extends Omit<HTMLAttributes<HTMLDivElement>, "defaultValue" | "onChange" | "role" | "tabIndex"> {
+interface OwnProps extends Omit<PropsOf<typeof Group>, "defaultValue" | "onChange"> {
   /**
    * How the items lie. `segments` are next to each other and equally wide. `chips` are as
    * wide as their text, on as many lines as they need.
@@ -362,7 +360,7 @@ function Radios({
   );
 }
 
-export interface SegmentedControlItemProps extends PartProps<"button"> {
+export interface SegmentedControlItemProps extends PropsOf<typeof Item> {
   /** What `value` of `<SegmentedControl>` calls this item. No two may have the same. */
   value: string;
   /**

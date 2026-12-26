@@ -28,11 +28,12 @@ export interface PartAttributes {
 
 /**
  * One element of a component, described without any framework. Where several elements are
- * the same part, such as the items of a list, `Options` is what tells them apart.
+ * the same part, such as the items of a list, `Options` is what tells them apart. `Written`
+ * are the attributes that it writes itself, so nobody else can.
  */
-export interface Part<Options = void> {
+export interface Part<Options = void, Written extends keyof PartAttributes = keyof PartAttributes> {
   /** Safe to call on the server. Read it again whenever the behavior notifies. */
-  attributes(options: Options): PartAttributes;
+  attributes(options: Options): Pick<PartAttributes, Written>;
   /**
    * Adds the event listeners. Returns a function that removes them. When the options
    * change, remove them and mount the element again.

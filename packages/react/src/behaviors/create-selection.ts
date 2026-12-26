@@ -1,5 +1,5 @@
 import { createCheck } from "./create-check.ts";
-import type { RovingFocus } from "./create-roving-focus.ts";
+import type { RovingAttribute, RovingFocus } from "./create-roving-focus.ts";
 import type { Part } from "./part.ts";
 
 /** What can change while the selection is there. */
@@ -55,9 +55,28 @@ export interface SelectionItem {
   disabled?: boolean | undefined;
 }
 
+/**
+ * Without `aria-label`: the group writes one only for `{ label }`. For `{ from: "element" }`
+ * the product has to.
+ */
+type GroupPart = Part<
+  void,
+  | "role"
+  | "aria-disabled"
+  | "aria-readonly"
+  | "aria-required"
+  | "data-disabled"
+  | "data-readonly"
+  | "data-required"
+>;
+type ItemPart = Part<
+  SelectionItem,
+  RovingAttribute | "type" | "aria-checked" | "aria-pressed" | "data-selected"
+>;
+
 export interface Selection<Settings extends { value: unknown }> {
   /** Every `item` has to be a `<button>`, inside of the element of `group`. */
-  parts: { group: Part; item: Part<SelectionItem> };
+  parts: { group: GroupPart; item: ItemPart };
   value(): Settings["value"];
   /**
    * Does what a press on the item does: chooses it, or turns it on or off. Nothing happens
@@ -159,7 +178,7 @@ export function createSelection(
     return problems;
   }
 
-  const groupPart: Part = {
+  const groupPart: GroupPart = {
     attributes: () => ({
       role,
       ...("label" in name && { "aria-label": name.label }),
@@ -184,7 +203,7 @@ export function createSelection(
     },
   };
 
-  const itemPart: Part<SelectionItem> = {
+  const itemPart: ItemPart = {
     attributes({ value, disabled }) {
       const isOff = disabled || settings.disabled;
       const isOn = isSelected(value);
