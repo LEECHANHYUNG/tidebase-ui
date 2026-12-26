@@ -6,6 +6,7 @@ import {
   MessagesProvider,
   SegmentedControl,
   SegmentedControlItem,
+  type SegmentedControlProps,
 } from "@tidebase-ui/react";
 import { ArrowDownToLine, Bus, Shapes, ShoppingBasket, Soup, Ticket } from "lucide-react";
 import type { ReactNode } from "react";
@@ -79,7 +80,8 @@ const meta = {
 } satisfies Meta<typeof SegmentedControl>;
 
 export default meta;
-type Story = StoryObj<typeof meta>;
+/** `Omit` makes one type of the two that a value and a first value have. */
+type Story = StoryObj<Omit<SegmentedControlProps, never>>;
 
 export const Playground: Story = {};
 

@@ -95,6 +95,8 @@ export interface FilterChipsItemProps extends PartProps<"button"> {
   startIcon?: ReactNode;
   /** What the chip says. */
   children: ReactNode;
+  /** Receives the `<button>`. */
+  ref?: Ref<HTMLButtonElement> | undefined;
 }
 
 /** One chip that is on or off. */

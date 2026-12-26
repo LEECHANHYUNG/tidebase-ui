@@ -283,6 +283,8 @@ export interface SegmentedControlItemProps extends PartProps<"button"> {
   startIcon?: ReactNode;
   /** What the item says. */
   children: ReactNode;
+  /** Receives the `<button>`. */
+  ref?: Ref<HTMLButtonElement> | undefined;
 }
 
 /** One of the items to choose from. */
