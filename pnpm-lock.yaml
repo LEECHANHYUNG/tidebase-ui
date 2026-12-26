@@ -186,10 +186,25 @@ catalogs:
     '@types/node':
       specifier: ^26.6.12
       version: 26.6.12
+    '@types/react':
+      specifier: ^19.3.4
+      version: 19.3.4
+    '@types/react-dom':
+      specifier: ^19.3.0
+      version: 19.3.0
     '@vanilla-extract/css':
       specifier: ^1.21.3
       version: 1.21.3
+    '@vitest/browser-playwright':
+      specifier: ^5.1.2
+      version: 5.1.2
+    playwright:
+      specifier: ^1.66.1
+      version: 1.66.1
     react:
+      specifier: ^19.3.1
+      version: 19.3.1
+    react-dom:
       specifier: ^19.3.1
       version: 19.3.1
     tsdown:
@@ -222,56 +237,68 @@ importers:
         specifier: ^16.5.3
         version: 16.5.3(@babel/core@7.29.21)(@types/node@26.6.12)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       react:
-        specifier: ^19.3.1
+        specifier: 'catalog:'
         version: 19.3.1
       react-dom:
-        specifier: ^19.3.1
+        specifier: 'catalog:'
         version: 19.3.1(react@19.3.1)
     devDependencies:
       '@types/node':
-        specifier: ^26.6.12
+        specifier: 'catalog:'
         version: 26.6.12
       '@types/react':
-        specifier: ^19.3.4
+        specifier: 'catalog:'
         version: 19.3.4
       '@types/react-dom':
-        specifier: ^19.3.0
+        specifier: 'catalog:'
         version: 19.3.0(@types/react@19.3.4)
       playwright:
-        specifier: ^1.66.1
+        specifier: 'catalog:'
         version: 1.66.1
       typescript:
-        specifier: ^7.1.2
+        specifier: 'catalog:'
         version: 7.1.2
       vitest:
-        specifier: ^5.1.2
+        specifier: 'catalog:'
         version: 5.1.2(@types/node@26.6.12)(@vitest/browser-playwright@5.1.2)(@vitest/ui@5.1.2)(vite@8.4.6(@types/node@26.6.12)(esbuild@0.28.2))
 
   packages/react:
     devDependencies:
+      '@tidebase-ui/build':
+        specifier: workspace:*
+        version: link:../../tools/build
+      '@tidebase-ui/tokens':
+        specifier: workspace:*
+        version: link:../tokens
       '@types/react':
-        specifier: ^19.3.4
+        specifier: 'catalog:'
         version: 19.3.4
       '@types/react-dom':
-        specifier: ^19.3.0
+        specifier: 'catalog:'
         version: 19.3.0(@types/react@19.3.4)
+      '@vanilla-extract/css':
+        specifier: 'catalog:'
+        version: 1.21.3
       '@vitest/browser-playwright':
-        specifier: ^5.1.2
+        specifier: 'catalog:'
         version: 5.1.2(playwright@1.66.1)(vite@8.4.6(@types/node@26.6.12)(esbuild@0.28.2))(vitest@5.1.2)
       playwright:
-        specifier: ^1.66.1
+        specifier: 'catalog:'
         version: 1.66.1
       react:
-        specifier: ^19.0.0
+        specifier: 'catalog:'
         version: 19.3.1
       react-dom:
-        specifier: ^19.0.0
+        specifier: 'catalog:'
         version: 19.3.1(react@19.3.1)
+      tsdown:
+        specifier: 'catalog:'
+        version: 0.23.12(typescript@7.1.2)
       typescript:
-        specifier: ^7.1.2
+        specifier: 'catalog:'
         version: 7.1.2
       vitest:
-        specifier: ^5.1.2
+        specifier: 'catalog:'
         version: 5.1.2(@types/node@26.6.12)(@vitest/browser-playwright@5.1.2)(@vitest/ui@5.1.2)(vite@8.4.6(@types/node@26.6.12)(esbuild@0.28.2))
 
   packages/tokens:

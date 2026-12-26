@@ -10,6 +10,9 @@ const renderOnServer: BrowserCommand<[]> = async ({ project }) => {
   return render();
 };
 
+/** Chromium, unless a script asks for "firefox" or "webkit". */
+const browser = (process.env.TEST_BROWSER ?? "chromium") as "chromium" | "firefox" | "webkit";
+
 export default defineConfig({
   test: {
     projects: [
@@ -33,7 +36,7 @@ export default defineConfig({
             headless: true,
             screenshotFailures: false,
             provider: playwright(),
-            instances: [{ browser: "chromium", viewport: { width: 390, height: 664 } }],
+            instances: [{ browser, viewport: { width: 390, height: 664 } }],
             commands: { renderOnServer },
           },
         },
