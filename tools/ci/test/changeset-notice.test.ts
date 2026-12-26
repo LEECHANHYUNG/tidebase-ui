@@ -47,6 +47,7 @@ test("tests, their settings and documents do not need one", () => {
   change({
     "packages/react/test/button.browser.test.tsx": "",
     "packages/react/vitest.config.ts": "",
+    "packages/react/vitest.visual.config.ts": "",
     "packages/react/README.md": "",
     "docs/decisions.md": "",
   });

@@ -4,6 +4,8 @@ import { dirname, join, relative } from "node:path";
 
 /** The browser that each script has to use. */
 const BROWSERS = { test: "chromium", "test:firefox": "firefox", "test:webkit": "webkit" };
+/** Compares pictures, which exist for Chromium only. */
+const VISUAL = { script: "test:visual", browser: "chromium" };
 
 /**
  * Finds tests that never run and scripts that are not there. Neither fails by itself:
@@ -16,7 +18,10 @@ export function findTestGaps(root: string): string[] {
       scripts?: Record<string, string>;
     };
     const gaps = scripts.typecheck ? [] : [`${folder} has no "typecheck" script`];
-    const tests = findTests(root, folder);
+    const all = findTests(root, folder);
+    const visual = all.filter((file) => /\.visual\.test\.[^/]+$/.test(file));
+    gaps.push(...findVisualGaps(root, folder, scripts, visual));
+    const tests = all.filter((file) => !visual.includes(file));
     if (tests.length === 0) return gaps;
     if (!scripts.test) return [...gaps, `${folder} has tests but no "test" script`];
 
@@ -39,6 +44,33 @@ export function findTestGaps(root: string): string[] {
         if (projects.get(file)?.endsWith(`(${browser})`)) continue;
         gaps.push(`${file} does not run in ${browser} with "${name}"`);
       }
+    }
+    return gaps;
+  });
+}
+
+/** Visual tests need one browser only, and must stay out of the scripts for all of them. */
+function findVisualGaps(
+  root: string,
+  folder: string,
+  scripts: Record<string, string>,
+  tests: string[],
+): string[] {
+  if (tests.length === 0) return [];
+  const script = scripts[VISUAL.script];
+  if (!script) return [`${folder} has visual tests but no "${VISUAL.script}" script`];
+  const listed = listTests(root, folder, script);
+  const others = Object.keys(BROWSERS).flatMap((name) =>
+    scripts[name] ? [{ name, projects: listTests(root, folder, scripts[name]) }] : [],
+  );
+  return tests.flatMap((file) => {
+    const project = listed.get(file);
+    const gaps = others
+      .filter(({ projects }) => projects.has(file))
+      .map(({ name }) => `${file} also runs with "${name}"`);
+    if (project === undefined) gaps.push(`${file} is a test that never runs`);
+    else if (!project.endsWith(`(${VISUAL.browser})`)) {
+      gaps.push(`${file} does not run in ${VISUAL.browser} with "${VISUAL.script}"`);
     }
     return gaps;
   });

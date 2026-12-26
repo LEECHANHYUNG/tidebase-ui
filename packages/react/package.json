@@ -32,7 +32,8 @@
     "typecheck": "tsc -p .",
     "test": "vitest run",
     "test:firefox": "TEST_BROWSER=firefox vitest run",
-    "test:webkit": "TEST_BROWSER=webkit vitest run"
+    "test:webkit": "TEST_BROWSER=webkit vitest run",
+    "test:visual": "vitest run --config vitest.visual.config.ts"
   },
   "peerDependencies": {
     "react": "^19.0.0",
@@ -45,9 +46,11 @@
     "@types/react-dom": "catalog:",
     "@vanilla-extract/css": "catalog:",
     "@vitest/browser-playwright": "catalog:",
+    "@vitest/ui": "catalog:",
     "axe-core": "catalog:",
     "lucide-react": "catalog:",
     "playwright": "catalog:",
+    "pretendard": "catalog:",
     "react": "catalog:",
     "react-dom": "catalog:",
     "tsdown": "catalog:",
