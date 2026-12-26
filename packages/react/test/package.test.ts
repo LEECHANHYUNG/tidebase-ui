@@ -55,6 +55,59 @@ test("warnings for development are left out", async () => {
   expect(field.js).not.toContain("no name for screen readers");
 });
 
+/** What a behavior says when a connection is missing. */
+const WARNINGS = [
+  "no name for screen readers",
+  "part is not on the page",
+  "more than one item has the value",
+  "no item has the value",
+  "has to be a <button>",
+];
+
+test("warnings of the behaviors are left out, with React and without", async () => {
+  const written = readFileSync(join(cwd, "dist/behaviors/create-selection.js"), "utf8");
+  // Or else nothing below would show anything.
+  for (const text of WARNINGS) expect(written).toContain(text);
+  const without = `
+    import { createSelection, createRovingFocus } from "@tidebase-ui/react/experimental/behaviors";
+    console.log(createSelection, createRovingFocus);
+  `;
+  const withReact = `
+    import { FilterChips, SegmentedControl } from "@tidebase-ui/react";
+    console.log(FilterChips, SegmentedControl);
+  `;
+  for (const code of [without, withReact]) {
+    const { js } = await bundle(code);
+    expect(js).toContain("aria-checked");
+    expect(js).not.toContain("console.error");
+    for (const text of WARNINGS) expect(js).not.toContain(text);
+  }
+});
+
+test("the behaviors come without React, and the way to React has an address of its own", async () => {
+  const plain = await bundle(
+    'import * as all from "@tidebase-ui/react/experimental/behaviors"; console.log(all);',
+  );
+  expect(plain.js).toContain("showPopover");
+  expect(plain.js).not.toMatch(/from "react/);
+  const react = await bundle(`
+    import { createReactParts } from "@tidebase-ui/react/experimental/behaviors/react";
+    console.log(createReactParts);
+  `);
+  expect(react.js).toMatch(/from "react"/);
+  expect(react.files).toEqual(["dist/create-react-parts.js"]);
+});
+
+test("things to choose bring neither the menu nor its popup", async () => {
+  const { files } = await bundle(`
+    import { SegmentedControl } from "@tidebase-ui/react";
+    console.log(SegmentedControl);
+  `);
+  expect(files).toContain("dist/behaviors/create-selection.js");
+  for (const name of ["menu", "filter-chips", "button", "behaviors/create-popup"])
+    expect(files).not.toContain(`dist/${name}.js`);
+});
+
 test("a field for text brings neither the button nor the field for several lines", async () => {
   const { files } = await bundle(`
     import { Field, TextField } from "@tidebase-ui/react";
@@ -90,7 +143,7 @@ test("every rule is in the tidebase layer", () => {
 
 test("it can be packed, with the code, types and CSS of every public path", () => {
   const files = packedFiles(cwd);
-  for (const name of ["index", "experimental", "behaviors/index"]) {
+  for (const name of ["index", "experimental", "behaviors/index", "behaviors/react"]) {
     expect(files).toContain(`dist/${name}.js`);
     expect(files).toContain(`dist/${name}.d.ts`);
   }

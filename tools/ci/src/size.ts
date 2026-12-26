@@ -23,8 +23,8 @@ export async function measurePackage(cwd: string): Promise<Size[]> {
   };
   const sizes: Size[] = [];
   for (const [path, target] of Object.entries(exports)) {
-    // Behaviors are parts to build components from.
-    if (path.endsWith("/behaviors")) continue;
+    // Behaviors, and what makes React components of them, are parts to build components from.
+    if (/\/behaviors(\/|$)/.test(path)) continue;
     const address = name + path.slice(1);
     if (typeof target === "string") {
       const { css } = await bundle(cwd, `import "${address}";`, { minify: true });

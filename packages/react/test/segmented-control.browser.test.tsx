@@ -1,0 +1,605 @@
+import {
+  Button,
+  Field,
+  SegmentedControl,
+  SegmentedControlItem,
+  type SegmentedControlProps,
+  TextField,
+} from "@tidebase-ui/react";
+import { Plus } from "lucide-react";
+import {
+  type ComponentProps,
+  createRef,
+  type ReactNode,
+  useActionState,
+  useRef,
+  useState,
+} from "react";
+import { afterEach, describe, expect, test, vi } from "vitest";
+import { commands, page, userEvent } from "vitest/browser";
+import "@tidebase-ui/react/styles.css";
+import { expectAccessible } from "./axe.ts";
+import { Choices } from "./fixture.tsx";
+import { SHIFT_TAB, TAB } from "./keys.ts";
+import { container, hydrate, render, watchProblems } from "./render.tsx";
+
+const group = (name = "Kind") => page.getByRole("radiogroup", { name, exact: true });
+const radio = (name: string) => page.getByRole("radio", { name, exact: true });
+const areaOf = (element: Element) => element.getBoundingClientRect();
+const chosen = () =>
+  [...container.querySelectorAll('[role="radio"][aria-checked="true"]')]
+    .map((it) => it.textContent)
+    .join();
+const focused = () => document.activeElement?.textContent;
+const errorOf = () => container.querySelector("[id$=-error]")?.textContent ?? "";
+/** Longer than anything here waits before it does something. */
+const settle = () => new Promise((done) => setTimeout(done, 80));
+
+type Props = Partial<Omit<SegmentedControlProps, "value" | "defaultValue">> & {
+  value?: string;
+  defaultValue?: string;
+};
+const Items = () => (
+  <>
+    <SegmentedControlItem value="out">Out</SegmentedControlItem>
+    <SegmentedControlItem value="in">In</SegmentedControlItem>
+    <SegmentedControlItem value="moved">Moved</SegmentedControlItem>
+  </>
+);
+const Kind = ({ children = <Items />, ...props }: Props) => (
+  <SegmentedControl
+    {...((props.value === undefined ? { defaultValue: "out" } : {}) as { defaultValue: string })}
+    {...(props as object)}
+  >
+    {children}
+  </SegmentedControl>
+);
+const inField = (props: Props = {}, field: Partial<ComponentProps<typeof Field>> = {}) => (
+  <Field label="Kind" {...field}>
+    <Kind {...props} />
+  </Field>
+);
+const Save = () => <Button type="submit">Save</Button>;
+/** Safari does not give focus to a button that is clicked, so this uses the keyboard. */
+async function save() {
+  (page.getByRole("button", { name: "Save" }).element() as HTMLElement).focus();
+  await userEvent.keyboard("{Enter}");
+}
+const dataOf = () => [...new FormData(container.querySelector("form")!)];
+
+afterEach(() => {
+  document.querySelector("[data-tide-announcer]")?.remove();
+  document.documentElement.removeAttribute("data-theme");
+  (document.activeElement as HTMLElement | null)?.blur();
+});
+
+test.each(["light", "dark"])("axe finds nothing in any state, %s", async (theme) => {
+  document.documentElement.dataset.theme = theme;
+  render(<Choices />);
+  await expect.element(group("normal chips")).toBeVisible();
+  await expectAccessible(container);
+});
+
+describe("choosing", () => {
+  test("it reads as a radiogroup with radios", async () => {
+    render(inField());
+    await expect.element(group()).toBeVisible();
+    await expect.element(radio("Out")).toBeChecked();
+    await expect.element(radio("In")).not.toBeChecked();
+    expect(container.querySelectorAll("[role=radio]")).toHaveLength(3);
+  });
+
+  test("a press chooses, and `onValueChange` hears of it once", async () => {
+    const onValueChange = vi.fn();
+    render(inField({ onValueChange }));
+    await radio("In").click();
+    await expect.element(radio("In")).toBeChecked();
+    expect(chosen()).toBe("In");
+    await radio("In").click();
+    expect(onValueChange.mock.calls).toEqual([["in"]]);
+  });
+
+  test("Tab enters at the chosen item and leaves in one step, in both directions", async () => {
+    render(
+      <>
+        <a href="#before">Before</a>
+        {inField({ defaultValue: "in" })}
+        <a href="#after">After</a>
+      </>,
+    );
+    await expect.element(radio("In")).toBeVisible();
+    (page.getByText("Before").element() as HTMLElement).focus();
+    await userEvent.keyboard(TAB);
+    await expect.element(radio("In")).toHaveFocus();
+    await userEvent.keyboard(TAB);
+    expect(focused()).toBe("After");
+    await userEvent.keyboard(SHIFT_TAB);
+    await expect.element(radio("In")).toHaveFocus();
+    await userEvent.keyboard(SHIFT_TAB);
+    expect(focused()).toBe("Before");
+  });
+
+  test("the arrow keys choose at once and go around, Home and End do nothing", async () => {
+    const onValueChange = vi.fn();
+    render(inField({ onValueChange }));
+    await expect.element(radio("Out")).toBeVisible();
+    (radio("Out").element() as HTMLElement).focus();
+    for (const [key, name] of [
+      ["{ArrowRight}", "In"],
+      ["{ArrowDown}", "Moved"],
+      ["{ArrowRight}", "Out"],
+      ["{ArrowLeft}", "Moved"],
+      ["{ArrowUp}", "In"],
+      ["{Home}", "In"],
+      ["{End}", "In"],
+    ] as const) {
+      await userEvent.keyboard(key);
+      await expect.element(radio(name)).toHaveFocus();
+      await expect.element(radio(name)).toBeChecked();
+    }
+    expect(onValueChange.mock.calls.flat()).toEqual(["in", "moved", "out", "moved", "in"]);
+  });
+
+  test("the product can hold the value", async () => {
+    function Held() {
+      const [value, setValue] = useState("out");
+      return inField({ value, onValueChange: setValue });
+    }
+    render(<Held />);
+    await radio("In").click();
+    await expect.element(radio("In")).toBeChecked();
+    (radio("In").element() as HTMLElement).focus();
+    await userEvent.keyboard("{ArrowRight}");
+    await expect.element(radio("Moved")).toBeChecked();
+    await expect.element(radio("Moved")).toHaveFocus();
+  });
+
+  test("a value that the product does not accept is not shown, but focus goes on", async () => {
+    const onValueChange = vi.fn();
+    render(<form>{inField({ value: "out", name: "kind", onValueChange })}</form>);
+    await radio("In").click();
+    await settle();
+    expect(chosen()).toBe("Out");
+    (radio("Out").element() as HTMLElement).focus();
+    await userEvent.keyboard("{ArrowRight}{ArrowRight}");
+    await expect.element(radio("Moved")).toHaveFocus();
+    expect(chosen()).toBe("Out");
+    expect(dataOf()).toEqual([["kind", "out"]]);
+    expect(onValueChange.mock.calls.flat()).toEqual(["in", "in", "moved"]);
+  });
+
+  test("a change by the product shows, without `onValueChange`", async () => {
+    const onValueChange = vi.fn();
+    render(inField({ value: "out", onValueChange }));
+    await expect.element(radio("Out")).toBeChecked();
+    render(inField({ value: "moved", onValueChange }));
+    await expect.element(radio("Moved")).toBeChecked();
+    await expect.element(radio("Moved")).toHaveAttribute("tabindex", "0");
+    expect(onValueChange).not.toHaveBeenCalled();
+  });
+
+  test("a disabled item is skipped", async () => {
+    render(
+      inField({
+        children: (
+          <>
+            <SegmentedControlItem value="out">Out</SegmentedControlItem>
+            <SegmentedControlItem value="in" disabled>
+              In
+            </SegmentedControlItem>
+            <SegmentedControlItem value="moved">Moved</SegmentedControlItem>
+          </>
+        ),
+      }),
+    );
+    await expect.element(radio("In")).toBeDisabled();
+    (radio("Out").element() as HTMLElement).focus();
+    await userEvent.keyboard("{ArrowRight}");
+    await expect.element(radio("Moved")).toHaveFocus();
+    expect(chosen()).toBe("Moved");
+  });
+
+  test("read-only: every item can have focus, none can be chosen, and the value is sent", async () => {
+    render(<form>{inField({ name: "kind", readOnly: true })}</form>);
+    await radio("In").click();
+    (radio("Out").element() as HTMLElement).focus();
+    await userEvent.keyboard("{ArrowRight} ");
+    await expect.element(radio("In")).toHaveFocus();
+    expect(chosen()).toBe("Out");
+    await expect.element(group()).toHaveAttribute("aria-readonly", "true");
+    expect(dataOf()).toEqual([["kind", "out"]]);
+  });
+});
+
+describe("in a field", () => {
+  test("the group has the label, the description and the error", async () => {
+    render(
+      inField({ required: true }, { description: "Money in or out.", error: "Pick another one." }),
+    );
+    await expect.element(group()).toHaveAccessibleName("Kind");
+    await expect.element(group()).toHaveAccessibleDescription("Money in or out. Pick another one.");
+    await expect.element(group()).toHaveAttribute("aria-invalid", "true");
+    await expect.element(group()).toHaveAttribute("aria-required", "true");
+    await expect.element(page.getByText("Required")).toBeVisible();
+  });
+
+  test("sending checks the value, shows the error, and focuses the chosen item", async () => {
+    const onSubmit = vi.fn((event: { preventDefault(): void }) => event.preventDefault());
+    render(
+      <form onSubmit={onSubmit}>
+        {inField({
+          defaultValue: "in",
+          validate: (value) => (value === "in" ? "Not today." : undefined),
+        })}
+        <Save />
+      </form>,
+    );
+    await expect.element(group()).toBeVisible();
+    await save();
+    expect(onSubmit).not.toHaveBeenCalled();
+    await expect.poll(errorOf).toBe("Not today.");
+    await expect.element(radio("In")).toHaveFocus();
+    await expectAccessible(container);
+    await userEvent.keyboard("{ArrowRight}");
+    await expect.poll(errorOf).toBe("");
+    await save();
+    expect(onSubmit).toHaveBeenCalledTimes(1);
+  });
+
+  test("required: an item with an empty value does not count as an answer", async () => {
+    render(
+      <form onSubmit={(event) => event.preventDefault()}>
+        {inField({
+          defaultValue: "",
+          required: true,
+          errorMessages: { valueMissing: "Pick one." },
+          children: (
+            <>
+              <SegmentedControlItem value="">Later</SegmentedControlItem>
+              <Items />
+            </>
+          ),
+        })}
+        <Save />
+      </form>,
+    );
+    await expect.element(radio("Later")).toBeChecked();
+    await save();
+    await expect.poll(errorOf).toBe("Pick one.");
+    await expect.element(radio("Later")).toHaveFocus();
+    await radio("In").click();
+    await expect.poll(errorOf).toBe("");
+  });
+
+  test("without a field the bubble of the browser does not hold focus where nobody sees it", async () => {
+    render(
+      <form onSubmit={(event) => event.preventDefault()}>
+        <Kind aria-label="Kind" defaultValue="" required>
+          <SegmentedControlItem value="">Later</SegmentedControlItem>
+          <Items />
+        </Kind>
+        <Save />
+      </form>,
+    );
+    await expect.element(radio("Later")).toBeVisible();
+    await save();
+    await expect.element(radio("Later")).toHaveFocus();
+  });
+
+  test("another choice takes back what the server said, also when the product holds it", async () => {
+    function Held() {
+      const [value, setValue] = useState("out");
+      return inField({ value, onValueChange: setValue }, { error: "Not that one." });
+    }
+    for (const ui of [inField({}, { error: "Not that one." }), <Held key="held" />]) {
+      render(ui);
+      await expect.element(page.getByText("Not that one.")).toBeVisible();
+      await radio("In").click();
+      await expect.poll(errorOf).toBe("");
+      await expect.element(group()).not.toHaveAttribute("aria-invalid");
+    }
+  });
+
+  test("another field that depends on it is checked again", async () => {
+    function Form() {
+      const form = useRef<HTMLFormElement>(null);
+      return (
+        <form ref={form} onSubmit={(event) => event.preventDefault()}>
+          {inField({ name: "kind" })}
+          <Field label="Shop">
+            <TextField
+              validate={() =>
+                new FormData(form.current!).get("kind") === "out" ? "Only for income." : undefined
+              }
+            />
+          </Field>
+          <Save />
+        </form>
+      );
+    }
+    render(<Form />);
+    await expect.element(group()).toBeVisible();
+    await save();
+    await expect.poll(errorOf).toBe("Only for income.");
+    await radio("In").click();
+    await expect.poll(errorOf).toBe("");
+  });
+
+  test("disabled, by itself and by a <fieldset>: no focus, no press, not sent", async () => {
+    for (const ui of [
+      <form key="own">{inField({ name: "kind", disabled: true })}</form>,
+      <form key="fieldset">
+        <fieldset disabled>{inField({ name: "kind" })}</fieldset>
+      </form>,
+    ]) {
+      render(ui);
+      await expect.element(radio("In")).toBeDisabled();
+      await expect.element(radio("Out")).toBeDisabled();
+      (radio("In").element() as HTMLElement).click();
+      await userEvent.keyboard(TAB);
+      expect(container.contains(document.activeElement)).toBe(false);
+      expect(chosen()).toBe("Out");
+      expect(dataOf()).toEqual([]);
+      const label = page.getByText("Kind", { exact: true }).element().parentElement!;
+      const probe = container.appendChild(document.createElement("i"));
+      probe.style.color = "var(--tide-color-text-disabled)";
+      expect(getComputedStyle(label).color).toBe(getComputedStyle(probe).color);
+      probe.remove();
+    }
+  });
+});
+
+describe("in a form", () => {
+  const Form = (props: Props) => (
+    <form>
+      {inField({ name: "kind", ...props })}
+      <button type="reset">Reset</button>
+    </form>
+  );
+
+  test("it sends its value, and hears of no key that would send the form", async () => {
+    const onSubmit = vi.fn((event: { preventDefault(): void }) => event.preventDefault());
+    render(<form onSubmit={onSubmit}>{inField({ name: "kind" })}</form>);
+    await expect.element(group()).toBeVisible();
+    expect(dataOf()).toEqual([["kind", "out"]]);
+    await radio("In").click();
+    await expect.poll(dataOf).toEqual([["kind", "in"]]);
+    (radio("In").element() as HTMLElement).focus();
+    await userEvent.keyboard("{Enter} ");
+    expect(onSubmit).not.toHaveBeenCalled();
+  });
+
+  test("it can belong to a form somewhere else", async () => {
+    render(
+      <>
+        <form id="far" />
+        {inField({ name: "kind", form: "far", defaultValue: "in" })}
+      </>,
+    );
+    await expect.element(group()).toBeVisible();
+    expect(dataOf()).toEqual([["kind", "in"]]);
+  });
+
+  test("a reset goes back to the first value, on the page and in the form", async () => {
+    const onValueChange = vi.fn();
+    render(<Form onValueChange={onValueChange} />);
+    await radio("Moved").click();
+    await expect.poll(dataOf).toEqual([["kind", "moved"]]);
+    await page.getByText("Reset").click();
+    await expect.element(radio("Out")).toBeChecked();
+    expect(chosen()).toBe("Out");
+    expect(dataOf()).toEqual([["kind", "out"]]);
+    expect(onValueChange.mock.calls).toEqual([["moved"]]);
+  });
+
+  test("a reset that the product stops changes nothing", async () => {
+    render(
+      <form onReset={(event) => event.preventDefault()}>
+        {inField({ name: "kind" })}
+        <button type="reset">Reset</button>
+      </form>,
+    );
+    await radio("In").click();
+    await page.getByText("Reset").click();
+    await settle();
+    expect(chosen()).toBe("In");
+    expect(dataOf()).toEqual([["kind", "in"]]);
+  });
+
+  test("a reset leaves a value that the product holds, on the page and in the form", async () => {
+    function Held() {
+      const [value, setValue] = useState("out");
+      return <Form value={value} onValueChange={setValue} />;
+    }
+    render(<Held />);
+    await radio("In").click();
+    await expect.element(radio("In")).toBeChecked();
+    await page.getByText("Reset").click();
+    await settle();
+    expect(chosen()).toBe("In");
+    expect(dataOf()).toEqual([["kind", "in"]]);
+  });
+
+  test("a server action: its answer stays, and so does what it gives back", async () => {
+    function Saved() {
+      const [answer, action] = useActionState(
+        async (_before: object, data: FormData) => ({
+          kind: String(data.get("kind")),
+          error: "Not that one.",
+        }),
+        { kind: "out" } as { kind: string; error?: string },
+      );
+      return (
+        <form action={action}>
+          {inField({ name: "kind", defaultValue: answer.kind }, { error: answer.error })}
+          <Save />
+        </form>
+      );
+    }
+    render(<Saved />);
+    await radio("In").click();
+    await save();
+    await expect.poll(errorOf).toBe("Not that one.");
+    await settle();
+    expect(errorOf()).toBe("Not that one.");
+    expect(chosen()).toBe("In");
+    expect(dataOf()).toEqual([["kind", "in"]]);
+  });
+});
+
+describe("the look", () => {
+  const widths = () =>
+    [...container.querySelectorAll("[role=radio]")].map((it) => areaOf(it).width.toFixed(2));
+  const chips = (items: ReactNode, props: Props = {}) => (
+    <Kind aria-label="Kind" variant="chips" {...props}>
+      {items}
+    </Kind>
+  );
+
+  test("segments are equally wide, fill the line, and are 44px high", async () => {
+    render(<div style={{ width: 318 }}>{inField()}</div>);
+    await expect.element(group()).toBeVisible();
+    // Browsers round to a fraction of a pixel.
+    expect(Math.max(...widths().map(Number)) - Math.min(...widths().map(Number))).toBeLessThan(0.1);
+    expect(areaOf(radio("Moved").element()).right).toBeCloseTo(areaOf(group().element()).right, 0);
+    expect(areaOf(radio("Out").element()).height).toBeCloseTo(44, 0);
+  });
+
+  test("what is chosen has a check mark, in place of the icon", async () => {
+    render(
+      chips(
+        <>
+          <SegmentedControlItem value="out">Out</SegmentedControlItem>
+          <SegmentedControlItem value="in" startIcon={<Plus />}>
+            In
+          </SegmentedControlItem>
+        </>,
+      ),
+    );
+    const shown = (name: string) =>
+      [...radio(name).element().querySelectorAll("svg")]
+        .filter((it) => it.checkVisibility())
+        .map((it) => (it.classList.contains("lucide") ? "icon" : "mark"));
+    await expect.element(radio("Out")).toBeVisible();
+    expect([shown("Out"), shown("In")]).toEqual([["mark"], ["icon"]]);
+    await radio("In").click();
+    await expect.poll(() => [shown("Out"), shown("In")]).toEqual([[], ["mark"]]);
+  });
+
+  test("choosing changes no width, with an icon and without", async () => {
+    render(
+      chips(
+        <>
+          <Items />
+          <SegmentedControlItem value="more" startIcon={<Plus />}>
+            More
+          </SegmentedControlItem>
+        </>,
+      ),
+    );
+    await expect.element(radio("More")).toBeVisible();
+    const before = widths();
+    for (const name of ["In", "More", "Out"]) {
+      await radio(name).click();
+      await expect.element(radio(name)).toBeChecked();
+      expect(widths()).toEqual(before);
+    }
+  });
+
+  test("five chips fit on a screen that is 320px wide, on more than one line", async () => {
+    const names = ["식비", "생활", "여가", "교통", "기타"];
+    render(
+      // What is left of 320px next to the edge of the screen and inside of a card.
+      <div style={{ width: 320 - 2 * 16 - 2 * 20 }}>
+        {chips(
+          names.map((name) => (
+            <SegmentedControlItem key={name} value={name} startIcon={<Plus />}>
+              {name}
+            </SegmentedControlItem>
+          )),
+          { defaultValue: "식비" },
+        )}
+      </div>,
+    );
+    await expect.element(radio("기타")).toBeVisible();
+    const areas = names.map((name) => areaOf(radio(name).element()));
+    const edge = areaOf(group().element());
+    expect(new Set(areas.map(({ top }) => top)).size).toBe(2);
+    for (const { left, right, height } of areas) {
+      expect(left).toBeGreaterThanOrEqual(edge.left);
+      expect(right).toBeLessThanOrEqual(edge.right);
+      expect(height).toBeCloseTo(44, 0);
+    }
+    expect(edge.height).toBeCloseTo(44 * 2 + 6, 0);
+  });
+
+  test("long words stay inside, in both shapes", async () => {
+    const long = "가나다라마바사아자차카타파하".repeat(3);
+    for (const variant of ["segments", "chips"] as const) {
+      render(
+        <div style={{ width: 288 }}>
+          <Kind aria-label="Kind" variant={variant} defaultValue="long">
+            <SegmentedControlItem value="long">{long}</SegmentedControlItem>
+            <SegmentedControlItem value="icon" startIcon={<Plus />}>
+              {long}
+            </SegmentedControlItem>
+          </Kind>
+        </div>,
+      );
+      await expect.element(group()).toBeVisible();
+      for (const element of container.querySelectorAll("[role=radio], [role=radio] span")) {
+        expect(areaOf(element).right).toBeLessThanOrEqual(areaOf(container).left + 288.5);
+      }
+    }
+  });
+
+  test("`hidden`, `className`, `ref` and HTML attributes reach the outermost tag", async () => {
+    const ref = createRef<HTMLDivElement>();
+    render(<Kind aria-label="Kind" className="mine" id="own" data-mine="" hidden ref={ref} />);
+    await expect.poll(() => ref.current).not.toBeNull();
+    expect(ref.current!.matches("#own.mine[data-mine][role=radiogroup]")).toBe(true);
+    expect(ref.current!.checkVisibility()).toBe(false);
+  });
+});
+
+describe("warnings", () => {
+  test("a group without a name", async () => {
+    const problems = watchProblems();
+    render(<Kind />);
+    await expect.poll(() => String(problems)).toContain("no name for screen readers");
+    expect(problems).toHaveLength(1);
+  });
+
+  test("a value that no item has", async () => {
+    const problems = watchProblems();
+    render(inField({ defaultValue: "gone" }));
+    await expect.poll(() => String(problems)).toContain('no item has the value "gone"');
+  });
+
+  test("none in a field", async () => {
+    const problems = watchProblems();
+    render(<Choices />);
+    await expect.element(group("normal chips")).toBeVisible();
+    await settle();
+    expect(problems).toEqual([]);
+  });
+});
+
+test("HTML of the server is complete, has no inline styles, and hydrates", async () => {
+  const html = await commands.renderOnServer("choices");
+  expect(html.replace(/<div style="[^"]*">/, "")).not.toMatch(/<[^>]+\sstyle=|<style/);
+  // Before any JavaScript runs, everything already belongs together.
+  container.innerHTML = html;
+  await expect.element(group("invalid chips")).toHaveAccessibleDescription("Pick another one.");
+  expect(group("normal chips").element().querySelectorAll('[aria-checked="true"]')).toHaveLength(1);
+  expect(group("normal chips").element().querySelectorAll('[tabindex="0"]')).toHaveLength(1);
+
+  let problems: unknown[] = [];
+  await new Promise<void>((done) => {
+    problems = hydrate(html, <Choices />, done);
+  });
+  const inside = group("normal chips").getByRole("radio", { name: "In" });
+  await inside.click();
+  await expect.element(inside).toBeChecked();
+  expect(problems).toEqual([]);
+});

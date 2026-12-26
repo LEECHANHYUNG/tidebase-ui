@@ -23,6 +23,10 @@ const source = {
     export const Menu = () => <div>menu</div>;
     export const MenuItem = () => <div>item</div>;
   `,
+  "behaviors/index.ts": 'export { createPopup } from "./create-popup.ts";',
+  "behaviors/create-popup.ts": "export const createPopup = () => 1;",
+  "behaviors/react.ts": 'export { createReactParts } from "../create-react-parts.tsx";',
+  "create-react-parts.tsx": "export const createReactParts = () => 1;",
   "card.tsx": "export const Card = () => <div>card</div>;",
 };
 
@@ -39,7 +43,12 @@ beforeEach(() => {
       import { definePackage } from "@tidebase-ui/build";
       export default definePackage({
         cwd: import.meta.dirname,
-        entry: { index: "src/index.ts", experimental: "src/experimental.ts" },
+        entry: {
+          index: "src/index.ts",
+          experimental: "src/experimental.ts",
+          "behaviors/index": "src/behaviors/index.ts",
+          "behaviors/react": "src/behaviors/react.ts",
+        },
         css: "styles.css",
       });
     `,
@@ -62,7 +71,7 @@ function build(changes: Record<string, string> = {}) {
 const measure = () => measurePackage(workspace.path(folder));
 const names = async () => (await measure()).map(({ name }) => name);
 
-test("one row for each component with all of its parts, and one for the CSS", async () => {
+test("one row for each component with all of its parts, one for the CSS, none for behaviors", async () => {
   build();
   expect(await names()).toEqual(["Button", "Menu, MenuItem", "styles.css"]);
 });
