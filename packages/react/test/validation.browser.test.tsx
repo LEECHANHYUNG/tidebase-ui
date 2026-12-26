@@ -29,6 +29,12 @@ const errorOf = (name = "Shop") => {
 /** For `expect.poll`, which hands over an argument of its own. */
 const shopError = () => errorOf();
 const said = () => document.querySelector("[data-tide-announcer]")?.textContent ?? "";
+/**
+ * What is below an error moves up when that goes away. Between pressing the mouse and letting
+ * go, this takes a small button away from under it, and then there is no click. So a test that
+ * fixes a value waits for this before it presses a button.
+ */
+const isFixed = (name = "Shop") => expect.poll(() => errorOf(name)).toBe("");
 /** Longer than anything here waits before it does something. */
 const settle = () => new Promise((done) => setTimeout(done, 150));
 
@@ -102,6 +108,7 @@ describe.each(both)("%s", (_name, Control) => {
     await press();
     expect(onSubmit).not.toHaveBeenCalled();
     await box().fill("free");
+    await isFixed();
     await press();
     expect(onSubmit).toHaveBeenCalledTimes(1);
   });
@@ -178,6 +185,7 @@ describe("several fields", () => {
     await press();
     await expect.element(box("One")).toHaveFocus();
     await userEvent.keyboard("a");
+    await isFixed("One");
     await press();
     await expect.element(box("Two")).toHaveFocus();
     expect(onSubmit).not.toHaveBeenCalled();
@@ -486,9 +494,49 @@ test("while there is an error, no handler and no action of the product runs", as
   expect(action).not.toHaveBeenCalled();
   expect(capture).not.toHaveBeenCalled();
   await box().fill("free");
-  await press();
-  await expect.poll(() => action.mock.calls.length).toBe(1);
+  await isFixed();
+  // This failed once, in Firefox on CI, and nothing told whether the click or the sending got
+  // lost. If it does again, the message says how far it came.
+  const seen: string[] = [];
+  const note = ({ type, target }: Event) => {
+    seen.push((target as Element).closest("button, form") ? type : `${type} elsewhere`);
+  };
+  const steps = ["mousedown", "mouseup", "click", "submit"];
+  for (const it of steps) window.addEventListener(it, note, true);
+  try {
+    await press();
+    await expect
+      .poll(() => ({ seen, sent: action.mock.calls.length }))
+      .toEqual({ seen: steps, sent: 1 });
+  } finally {
+    for (const it of steps) window.removeEventListener(it, note, true);
+  }
   expect(capture).toHaveBeenCalledTimes(1);
+});
+
+test("what was fixed is sent at once, while the error is still there", async () => {
+  const action = vi.fn((data: FormData) => data.get("shop"));
+  render(
+    <form action={(data) => void action(data)}>
+      <Field label="Shop">
+        <TextField name="shop" defaultValue="taken" validate={notTaken} />
+      </Field>
+    </form>,
+  );
+  await expect.element(box()).toBeVisible();
+  const tagOfForm = container.querySelector("form")!;
+  tagOfForm.requestSubmit();
+  await expect.poll(shopError).toBe("That one is taken.");
+  let before = "";
+  const send = () => {
+    before = errorOf();
+    tagOfForm.requestSubmit();
+  };
+  tagOfForm.addEventListener("input", send, { once: true });
+  await box().fill("free");
+  await isFixed();
+  expect(before).toBe("That one is taken.");
+  expect(action.mock.results.map(({ value }) => value)).toEqual(["free"]);
 });
 
 test("Enter in the field and `requestSubmit()` are checked like the button", async () => {
@@ -715,6 +763,7 @@ describe("an error of the server", () => {
     await expect.poll(shopError).toBe("No such shop.");
     expect(seen).toEqual(["", "No such shop."]);
     await box().fill("Corner 3");
+    await isFixed();
     await press();
     await settle();
     expect(errorOf()).toBe("");

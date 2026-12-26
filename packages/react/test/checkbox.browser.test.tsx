@@ -14,6 +14,11 @@ const settle = () => new Promise((done) => setTimeout(done, 100));
 const sent = () => new FormData(container.querySelector("form")!).getAll("days");
 const press = (name: string) => page.getByRole("button", { name, exact: true }).click();
 const said = () => document.querySelector("[data-tide-announcer]")?.textContent ?? "";
+/**
+ * The button moves up when the error goes away. If that is between pressing the mouse and
+ * letting go, there is no click. So a test that fixes the group waits for this first.
+ */
+const isFixed = (name: string) => expect.element(box(name)).not.toHaveAccessibleDescription();
 const week = ["Monday", "Tuesday", "Wednesday"];
 
 const onSubmit = vi.fn((event: { preventDefault(): void }) => event.preventDefault());
@@ -499,6 +504,7 @@ describe("a group", () => {
     expect(onSubmit).not.toHaveBeenCalled();
     await expect.element(box("Tuesday")).toHaveFocus();
     await box("Tuesday").click();
+    await isFixed("Tuesday");
     await press("Save");
     expect(sent()).toEqual(["Tuesday"]);
     expect(validate).toHaveBeenLastCalledWith(["Tuesday"]);
@@ -574,6 +580,7 @@ describe("a group", () => {
     await expect.element(box("Monday")).toHaveFocus();
     await box("Tuesday").click();
     expect(sent()).toEqual(["Tuesday"]);
+    await isFixed("Tuesday");
     await press("Save");
     expect(onSubmit).toHaveBeenCalledTimes(1);
   });
