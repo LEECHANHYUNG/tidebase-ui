@@ -1,8 +1,9 @@
 {
   "$schema": "./node_modules/turbo/schema.json",
   // Files outside a package that change what its tasks produce.
-  "globalDependencies": ["tsconfig.base.json"],
-  "globalEnv": ["NODE_ENV"],
+  "globalDependencies": [".node-version", "pnpm-workspace.yaml", "tsconfig.base.json"],
+  // Turborepo hands CI and NODE_OPTIONS to every task whether or not they are listed here.
+  "globalEnv": ["CI", "NODE_ENV", "NODE_OPTIONS"],
   // By default every worktree writes to the cache of the main one.
   "cacheDir": ".turbo/cache",
   "remoteCache": { "enabled": false },
@@ -57,7 +58,8 @@
     },
     "trial#build": {
       "dependsOn": ["^build"],
-      "outputs": [".next/**", "!.next/cache/**", "!.next/dev/**"]
+      "outputs": [".next/**", "!.next/cache/**", "!.next/dev/**"],
+      "env": ["NEXT_*"]
     },
     // The build, the type check and the tests all write to .next, so they take turns.
     "trial#test": {

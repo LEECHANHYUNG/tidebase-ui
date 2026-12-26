@@ -36,7 +36,13 @@ export function createWorkspace() {
     writeFileSync(path(name), content);
   };
 
-  for (const name of [".gitignore", "pnpm-lock.yaml", "tsconfig.base.json", "turbo.json"]) {
+  for (const name of [
+    ".gitignore",
+    ".node-version",
+    "pnpm-lock.yaml",
+    "tsconfig.base.json",
+    "turbo.json",
+  ]) {
     cpSync(join(repository, name), path(name));
   }
   const { packageManager } = JSON.parse(readFileSync(join(repository, "package.json"), "utf8"));
