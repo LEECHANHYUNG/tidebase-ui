@@ -28,6 +28,13 @@ async function readCode(article: string): Promise<Code[]> {
   return found;
 }
 
+async function readText(article: string) {
+  const { page, close } = await open(`${inject("url")}${article}`);
+  const text = await page.locator("#nd-page").innerText();
+  await close();
+  return text;
+}
+
 /** Puts the code into files. Code for a file that is there already goes to its end. */
 function toFiles(all: Code[]): Files {
   const files: Files = {};
@@ -223,6 +230,51 @@ describe("following the article about the theme", () => {
       await close();
       const { problems: _, ...rest } = good;
       expect(await look(url)).toMatchObject(rest);
+    });
+  }, 120_000);
+
+  test("the saved theme survives an error that takes the whole page away", async () => {
+    const tag = /global-error\.tsx.*?(<html[^>]*>)/.exec(await readText("/theme"))?.[1];
+    expect(tag).toBeDefined();
+    const app = apps.add("error", {
+      ...installed(false),
+      "app/page.tsx": `import { Crash } from "./crash";
+export default function Page() {
+  return <Crash />;
+}
+`,
+      "app/crash.tsx": `"use client";
+import { useState } from "react";
+export function Crash() {
+  const [isBroken, setBroken] = useState(false);
+  if (isBroken) throw new Error("crash");
+  return <button type="button" onClick={() => setBroken(true)}>고장 내기</button>;
+}
+`,
+      "app/global-error.tsx": `"use client";
+export default function GlobalError({ retry }: { retry: () => void }) {
+  return (
+    ${tag}
+      <body>
+        <button type="button" onClick={() => retry()}>다시</button>
+      </body>
+    </html>
+  );
+}
+`,
+    });
+    build(app);
+    await visit(app, "start", async (url) => {
+      const { page, close } = await open("about:blank");
+      await save(page, url);
+      await page.goto(url, { waitUntil: "networkidle" });
+      const current = () => page.evaluate(() => document.documentElement.dataset.theme);
+      expect(await current()).toBe("dark");
+      await page.getByRole("button", { name: "고장 내기" }).click();
+      await page.getByRole("button", { name: "다시" }).click();
+      await page.getByRole("button", { name: "고장 내기" }).waitFor();
+      expect(await current()).toBe("dark");
+      await close();
     });
   }, 120_000);
 });
