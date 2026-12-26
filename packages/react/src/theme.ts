@@ -12,7 +12,7 @@ export function toTheme(value: string | undefined): Theme {
   return value === "light" || value === "dark" ? value : "system";
 }
 
-/** Chrome keeps a cookie for 400 days at most. Safari cuts it to 7 days. */
+/** Chrome keeps a cookie for 400 days at most. */
 const ATTRIBUTES = "; Path=/; Max-Age=34560000; SameSite=Lax";
 
 /** What to write to `document.cookie`. */
@@ -20,8 +20,8 @@ export const themeCookie = (theme: Theme) => `${themeCookieName}=${theme}${ATTRI
 
 /**
  * Goes into an inline `<script>` in `<head>`, on every page. It sets the saved theme
- * before anything is drawn, and saves it again: Safari deletes a cookie that a script
- * wrote after 7 days, so without this the theme would be lost a week after it was chosen.
+ * before anything is drawn, and saves it again: browsers delete a cookie some time after
+ * it was written, Safari as soon as after 7 days, even if someone comes back every day.
  */
 export const themeScript = `(()=>{let t=/(?:^|; )${themeCookieName}=(light|dark|system)(?:;|$)/.exec(document.cookie)?.[1];if(t){document.documentElement.dataset.theme=t;document.cookie="${themeCookieName}="+t+"${ATTRIBUTES}"}})()`;
 
