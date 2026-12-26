@@ -152,7 +152,14 @@ function onSubmit(event: Event): void {
     event.preventDefault();
     event.stopImmediatePropagation();
   };
-  const first = isUnchecked ? undefined : checkAll(all);
+  let first: Control | undefined;
+  try {
+    first = isUnchecked ? undefined : checkAll(all);
+  } catch (error) {
+    // A bug in a function of the product. Nobody knows whether the values are fine.
+    stop();
+    throw error;
+  }
   if (!first) {
     for (const control of all) control.sent();
     return;

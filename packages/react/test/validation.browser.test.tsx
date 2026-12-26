@@ -1031,6 +1031,40 @@ describe("sending with the cursor in the field, where focus has no way to go", (
   });
 });
 
+test("a `validate` that throws keeps the form from being sent, and the browser hears of it", async () => {
+  const thrown: unknown[] = [];
+  const note = (event: ErrorEvent) => {
+    // Vitest would count it as an error of the test.
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    thrown.push(event.error);
+  };
+  window.addEventListener("error", note, true);
+  try {
+    const bug = new Error("A bug of the product.");
+    const validate = (value: string) => {
+      if (value === "bug") throw bug;
+      return undefined;
+    };
+    render(
+      form(
+        <Field label="Shop">
+          <TextField defaultValue="bug" validate={validate} />
+        </Field>,
+      ),
+    );
+    await press();
+    await settle();
+    expect(onSubmit).not.toHaveBeenCalled();
+    expect(thrown).toEqual([bug]);
+    await box().fill("free");
+    await press();
+    expect(onSubmit).toHaveBeenCalledTimes(1);
+  } finally {
+    window.removeEventListener("error", note, true);
+  }
+});
+
 test("the error is on the page before focus gets there", async () => {
   const atFocus: (string | null)[] = [];
   render(
