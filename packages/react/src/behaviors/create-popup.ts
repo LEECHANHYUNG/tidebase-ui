@@ -36,6 +36,14 @@ export interface Popup {
   close(reason: CloseReason): void;
 }
 
+/**
+ * After these the user is done pressing, so the page may scroll to show the trigger
+ * that gets focus back. Any other close can happen while they scroll or aim at
+ * something: an outside press closes before its click, and scrolling in between
+ * makes the click land on whatever moved under the finger.
+ */
+const MAY_SCROLL = new Set<CloseReason>(["trigger", "select", "escape", "tab"]);
+
 /** A finger that moves further than this is scrolling, not pressing. */
 const PRESS_SLOP = 10;
 
@@ -101,8 +109,7 @@ export function createPopup(options: PopupOptions): Popup {
     stopWatching?.();
     // Focus that is already elsewhere, such as in a text field, stays there.
     if (content?.contains(document.activeElement)) {
-      // Scrolling back would undo the scroll that hid the trigger.
-      trigger?.focus({ preventScroll: reason === "anchor-hidden" });
+      trigger?.focus({ preventScroll: !MAY_SCROLL.has(reason) });
     }
     content?.hidePopover();
     notify();

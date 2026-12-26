@@ -42,12 +42,14 @@ export function checkPages(mode: "dev" | "start") {
       () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))),
     );
 
-  async function drag(page: Page, x: number, from: number, to: number) {
+  async function drag(page: Page, x: number, from: number, to: number, holdMs = 0) {
     const cdp = await page.context().newCDPSession(page);
     const send = (type: "touchStart" | "touchMove" | "touchEnd", y?: number) =>
       cdp.send("Input.dispatchTouchEvent", { type, touchPoints: y === undefined ? [] : [{ x, y }] });
     await send("touchStart", from);
     for (let step = 1; step <= 8; step++) await send("touchMove", from + ((to - from) * step) / 8);
+    // Resting the finger before lifting it keeps the page from coasting on.
+    await page.waitForTimeout(holdMs);
     await send("touchEnd");
     await settle(page);
   }
@@ -112,6 +114,53 @@ export function checkPages(mode: "dev" | "start") {
 
     await page.touchscreen.tap(340, 40);
     await expect.poll(() => page.getByRole("menu").count()).toBe(0);
+    await page.context().close();
+  });
+
+  test.each([
+    ["scrolled by 10px", 10, false],
+    ["scrolled by 36px", 36, false],
+    ["dragged by 10px", 10, true],
+    ["dragged by 36px", 36, true],
+  ])("a tap hits the button it aims at while the trigger is partly hidden, %s", async (_name, hidden, byFinger) => {
+    const { page } = await open("/edge");
+    const trigger = page.getByRole("button", { name: "오른쪽 끝" });
+    await page.evaluate(() => {
+      const main = document.querySelector("main")!;
+      const rows = document.createElement("div");
+      main.querySelector("[aria-haspopup=menu]")!.parentElement!.after(rows);
+      for (let row = 0; row < 30; row++) {
+        const button = document.createElement("button");
+        button.textContent = `Row ${row}`;
+        button.style.cssText = "display: block; height: 44px";
+        button.onclick = () => (main.dataset.pressed = `${main.dataset.pressed ?? ""}${row};`);
+        rows.append(button);
+      }
+    });
+    await trigger.tap();
+    await expect.poll(() => page.getByRole("menu").count()).toBe(1);
+    const distance = (await box(page, "button", "오른쪽 끝")).y + hidden;
+    // The browser keeps the first 15px of a drag for telling it from a tap.
+    if (byFinger) await drag(page, 340, 600, 600 - distance - 15, 200);
+    else await page.evaluate((y) => window.scrollTo(0, y), distance);
+    await settle(page);
+
+    const read = () =>
+      page.evaluate(() => ({
+        trigger: document.querySelector("main [aria-haspopup=menu]")!.getBoundingClientRect().top,
+        scroll: window.scrollY,
+        pressed: document.querySelector("main")!.dataset.pressed,
+      }));
+    const before = await read();
+    expect(before.trigger).toBeLessThan(0);
+    expect(before.trigger).toBeGreaterThan(-44);
+    expect(await page.getByRole("menu").count()).toBe(1);
+
+    const row = await box(page, "button", "Row 6");
+    await page.touchscreen.tap(row.x + 20, row.y + 4);
+    await expect.poll(async () => (await read()).pressed).toBe("6;");
+    expect((await read()).scroll).toBe(before.scroll);
+    expect(await page.getByRole("menu").count()).toBe(0);
     await page.context().close();
   });
 

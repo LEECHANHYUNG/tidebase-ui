@@ -29,12 +29,12 @@ function buildMenu(id: string, labels: string[], parent: HTMLElement = document.
 const nextFrames = () =>
   new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
 
-function touch(type: string, target: Element, x: number, y: number) {
+function touch(type: string, target: Element, x: number, y: number, pointerType = "touch") {
   target.dispatchEvent(
     new PointerEvent(type, {
       bubbles: true,
       composed: true,
-      pointerType: "touch",
+      pointerType,
       pointerId: 7,
       isPrimary: true,
       clientX: x,
@@ -109,6 +109,36 @@ test("a finger that scrolls or drags outside leaves the popup open", () => {
   touch("pointerdown", document.body, 300, 500);
   touch("pointerup", document.body, 300, 460);
   expect(popup.isOpen()).toBe(true);
+});
+
+test.each(["touch", "mouse"])(
+  "closing with a %s press outside does not scroll back to a trigger that is partly hidden",
+  (pointerType) => {
+    const { popup, trigger } = buildMenu("fruit", ["Apple"]);
+    trigger.element.style.cssText = "display: block; height: 44px";
+    document.body.appendChild(document.createElement("div")).style.height = "2000px";
+    popup.open();
+    const scrolled = trigger.element.getBoundingClientRect().top + window.scrollY + 36;
+    window.scrollTo(0, scrolled);
+    const before = window.scrollY;
+
+    touch("pointerdown", document.body, 300, 500, pointerType);
+    touch("pointerup", document.body, 300, 500, pointerType);
+    expect(popup.isOpen()).toBe(false);
+    expect(document.activeElement).toBe(trigger.element);
+    expect(window.scrollY).toBe(before);
+  },
+);
+
+test("closing with Escape scrolls to the trigger, so keyboard users see where they are", async () => {
+  const { popup, trigger } = buildMenu("fruit", ["Apple"]);
+  trigger.element.style.cssText = "display: block; height: 44px";
+  document.body.appendChild(document.createElement("div")).style.height = "2000px";
+  popup.open();
+  window.scrollTo(0, trigger.element.getBoundingClientRect().top + window.scrollY + 36);
+  await userEvent.keyboard("{Escape}");
+  expect(document.activeElement).toBe(trigger.element);
+  expect(trigger.element.getBoundingClientRect().top).toBeGreaterThanOrEqual(0);
 });
 
 test("a tap keeps a focused text field focused, before and after choosing", () => {

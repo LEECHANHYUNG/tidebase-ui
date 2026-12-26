@@ -103,6 +103,44 @@ test("pressing outside closes the menu", async () => {
   await expect.element(menu("Edit")).not.toBeInTheDocument();
 });
 
+test.each([10, 36])(
+  "pressing a button in a list presses that button while the trigger is hidden by %ipx",
+  async (hidden) => {
+    const pressed = vi.fn<(row: number) => void>();
+    render(
+      <>
+        <div style={{ height: 300 }} />
+        <Menu>
+          <MenuTrigger style={{ display: "block", height: 44 }}>Filter</MenuTrigger>
+          <MenuContent>
+            <MenuItem onSelect={() => {}}>All</MenuItem>
+          </MenuContent>
+        </Menu>
+        {Array.from({ length: 30 }, (_, row) => (
+          <button key={row} style={{ display: "block", height: 44 }} onClick={() => pressed(row)}>
+            {`Delete ${row}`}
+          </button>
+        ))}
+      </>,
+    );
+    await trigger("Filter").click();
+    await expect.element(menu("Filter")).toBeVisible();
+    const top = trigger("Filter").element().getBoundingClientRect().top + window.scrollY;
+    window.scrollTo(0, top + hidden);
+    const scrolled = window.scrollY;
+
+    try {
+      // Near the top edge of the row, where a small jump already hits the one above.
+      await page.getByRole("button", { name: "Delete 6" }).click({ position: { x: 20, y: 4 } });
+      await expect.element(menu("Filter")).not.toBeInTheDocument();
+      expect(pressed.mock.calls).toEqual([[6]]);
+      expect(window.scrollY).toBe(scrolled);
+    } finally {
+      window.scrollTo(0, 0);
+    }
+  },
+);
+
 test("opening one menu closes the other, and nothing gets mixed up", async () => {
   const onAction = vi.fn<(action: string) => void>();
   render(<TwoMenus onAction={onAction} />);
