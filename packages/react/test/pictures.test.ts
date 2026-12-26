@@ -26,19 +26,38 @@ afterEach(() => {
 /** The menu has no look of its own yet: ticket 17 takes it out. The provider never has one. */
 const WITHOUT_PICTURE = ["Menu", "MenuContent", "MenuItem", "MenuTrigger", "MessagesProvider"];
 
+/** The components of `names` that no code draws. Being named in a comment is not enough. */
+function findMissing(names: string[], code: string): string[] {
+  // This also cuts code after a "//" in a text. That makes the test fail, not pass.
+  const drawn = code.replaceAll(/\/\*[\s\S]*?\*\/|\/\/.*/g, "");
+  return names.filter((name) => !new RegExp(`<${name}\\b`).test(drawn));
+}
+
 test("every public component is in a picture", () => {
-  const code = find("*.visual.test.tsx")
+  const code = find("**/*.visual.test.tsx")
+    // The folders of pictures have the names of their tests.
+    .filter((file) => !file.includes("__screenshots__"))
     .map((file) => readFileSync(file, "utf8"))
     .join("\n");
-  const missing = Object.keys({ ...stable, ...experimental })
-    .filter((name) => /^[A-Z]/.test(name))
-    .filter((name) => !new RegExp(`<${name}\\b`).test(code));
-  expect(missing.sort()).toEqual(WITHOUT_PICTURE);
+  const components = Object.keys({ ...stable, ...experimental }).filter((it) => /^[A-Z]/.test(it));
+  expect(findMissing(components, code).sort()).toEqual(WITHOUT_PICTURE);
+});
+
+test("a component that is only in a comment is not in a picture", () => {
+  const code = `
+    // <Card />
+    /* <Icon>
+       <Badge /> */
+    <p>{/* <Input /> */}</p>
+    <Button>Save</Button> // <Tabs />
+  `;
+  const names = ["Card", "Icon", "Badge", "Input", "Tabs"];
+  expect(findMissing([...names, "Button"], code)).toEqual(names);
 });
 
 // vitest.visual.config.ts notices these as well, but only on GitHub.
 test("no pictures are left of a test that is gone", () => {
-  const folders = new Set(find("__screenshots__/*/*.png").map((file) => dirname(file)));
+  const folders = new Set(find("**/__screenshots__/*/*.png").map((file) => dirname(file)));
   const left = [...folders].filter(
     (folder) => !existsSync(join(folder, "../..", basename(folder))),
   );
