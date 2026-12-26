@@ -452,7 +452,10 @@ describe("what screen readers are told", () => {
     render(<Answered moves={false} error="Not that one." />);
     await wait();
     expect(heard).toEqual(["Kind: Not that one."]);
+    // On the page first: an answer comes later. React also runs effects twice when it mounts
+    // something in development, and the second time focus would not move any more.
     render(<Answered moves={true} key="other" />);
+    await expect.element(group()).not.toHaveAttribute("aria-invalid");
     render(<Answered moves={true} key="other" error="Not this one." />);
     await expect.element(radio("Out")).toHaveFocus();
     await wait();
