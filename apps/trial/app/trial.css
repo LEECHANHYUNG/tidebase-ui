@@ -5,7 +5,9 @@
 body {
   margin: 0;
   padding: 16px;
-  font: 17px/1.5 system-ui, sans-serif;
+  font:
+    17px / 1.5 system-ui,
+    sans-serif;
 }
 h1 {
   font-size: 22px;

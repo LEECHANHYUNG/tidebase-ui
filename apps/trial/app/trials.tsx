@@ -30,10 +30,16 @@ export function EdgeTrial() {
       <h2>화면 끝</h2>
       <p>오른쪽 끝 버튼과 오른쪽 아래 모서리 버튼을 누릅니다.</p>
       <div className="end">
-        <TrialMenu name="오른쪽 끝" items={["이번 달 내역 보기", "지난달 내역 보기", "올해 내역 보기"]} />
+        <TrialMenu
+          name="오른쪽 끝"
+          items={["이번 달 내역 보기", "지난달 내역 보기", "올해 내역 보기"]}
+        />
       </div>
       <div className="corner">
-        <TrialMenu name="모서리" items={["지출 추가하기", "수입 추가하기", "예산 고치기", "분류 고치기"]} />
+        <TrialMenu
+          name="모서리"
+          items={["지출 추가하기", "수입 추가하기", "예산 고치기", "분류 고치기"]}
+        />
       </div>
     </section>
   );

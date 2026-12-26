@@ -4,9 +4,15 @@
   "type": "module",
   "packageManager": "pnpm@12.29.0",
   "scripts": {
+    "lint": "biome check",
+    "format": "biome check --write",
     "typecheck": "pnpm -r typecheck",
     "test": "pnpm --filter @tidebase-ui/react test",
     "test:trial": "pnpm --filter trial test",
     "trial": "pnpm --filter trial build && pnpm --filter trial start"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "^2.6.12",
+    "turbo": "^2.11.17"
   }
 }

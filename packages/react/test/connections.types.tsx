@@ -2,9 +2,10 @@
  * Leaving out a connection a menu needs must be a type error. `pnpm typecheck`
  * runs this file: an unused @ts-expect-error is itself an error.
  */
+
+import { Menu, MenuContent, MenuItem, MenuTrigger } from "@tidebase-ui/react/experimental";
 import { createPopup, createRovingFocus } from "@tidebase-ui/react/experimental/behaviors";
 import { createReactParts } from "../src/create-react-parts.tsx";
-import { Menu, MenuContent, MenuItem, MenuTrigger } from "@tidebase-ui/react/experimental";
 
 const ids = { trigger: "t", content: "c" };
 const name = { from: "trigger" } as const;

@@ -1,8 +1,8 @@
-import { StrictMode, useState, type ReactNode } from "react";
+import { Menu, MenuContent, MenuItem, MenuTrigger } from "@tidebase-ui/react/experimental";
+import { type ReactNode, StrictMode, useState } from "react";
 import { createRoot, hydrateRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { commands, page, userEvent } from "vitest/browser";
-import { Menu, MenuContent, MenuItem, MenuTrigger } from "@tidebase-ui/react/experimental";
 import { createReactParts } from "../src/create-react-parts.tsx";
 import { TwoMenus } from "./fixture.tsx";
 import { watchRunning } from "./running.ts";

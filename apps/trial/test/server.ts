@@ -1,6 +1,6 @@
 import { spawn } from "node:child_process";
 import { once } from "node:events";
-import { createServer, type AddressInfo } from "node:net";
+import { type AddressInfo, createServer } from "node:net";
 
 const app = new URL("..", import.meta.url).pathname;
 
@@ -28,7 +28,13 @@ export async function startNext(mode: "dev" | "start") {
       next.kill();
       throw new Error(`next ${mode} did not start:\n${output}`);
     }
-    if (await fetch(url).then((response) => response.ok, () => false)) break;
+    if (
+      await fetch(url).then(
+        (response) => response.ok,
+        () => false,
+      )
+    )
+      break;
     await new Promise((resolve) => setTimeout(resolve, 100));
   }
   return {

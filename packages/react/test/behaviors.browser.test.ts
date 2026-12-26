@@ -1,6 +1,10 @@
+import {
+  createPopup,
+  createPosition,
+  createRovingFocus,
+} from "@tidebase-ui/react/experimental/behaviors";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
-import { createPopup, createPosition, createRovingFocus } from "@tidebase-ui/react/experimental/behaviors";
 import { attach } from "./attach.ts";
 import { watchRunning } from "./running.ts";
 
@@ -347,7 +351,9 @@ test("createPosition works alone and keeps the popup on screen in the corner", a
 
   surface.style.height = "200px";
   await nextFrames();
-  expect(surface.getBoundingClientRect().bottom).toBeLessThanOrEqual(anchor.getBoundingClientRect().top);
+  expect(surface.getBoundingClientRect().bottom).toBeLessThanOrEqual(
+    anchor.getBoundingClientRect().top,
+  );
   stop();
 });
 
