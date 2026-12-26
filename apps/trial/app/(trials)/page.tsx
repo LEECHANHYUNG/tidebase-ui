@@ -10,6 +10,7 @@ export default function Page() {
         <Link href="/scroll">스크롤 영역 안</Link>
         <Link href="/keyboard">입력창 옆</Link>
         <Link href="/button">버튼</Link>
+        <Link href="/form">입력창</Link>
         <Link href="/theme/server">테마: 서버 페이지</Link>
         <Link href="/theme/static">테마: 정적 페이지</Link>
       </nav>
