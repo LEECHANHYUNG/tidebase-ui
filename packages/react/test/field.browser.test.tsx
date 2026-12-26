@@ -4,7 +4,7 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 import { cdp, commands, page, server, userEvent } from "vitest/browser";
 import "@tidebase-ui/react/styles.css";
 import { expectAccessible } from "./axe.ts";
-import { Fields, FieldsFromServer, FilledFields } from "./fixture.tsx";
+import { Dates, Fields, FieldsFromServer, FilledFields } from "./fixture.tsx";
 import { container, hydrate, hydrateFully, render, watchProblems } from "./render.tsx";
 
 const box = (name = "Shop") => page.getByRole("textbox", { name, exact: true });
@@ -405,4 +405,47 @@ test("a value that is there from the start is not a change", async () => {
   await expect.element(box()).toHaveValue("a\nb");
   await new Promise((done) => setTimeout(done, 50));
   expect(onValueChange).not.toHaveBeenCalled();
+});
+
+/** Values that the browser writes in another way, or not at all. */
+const rewritten = [
+  ["date", "2026-12-27T00:00:00Z"],
+  ["month", "2026-12-27"],
+  ["time", "9:30"],
+  ["datetime-local", "2026-12-27T10:00:00"],
+  ["datetime-local", "2026-12-27 10:00"],
+  ["number", "1,000"],
+  ["number", "12."],
+  ["email", " a@b.c "],
+  ["url", " https://a.b "],
+  ["text", "a\nb"],
+] as const;
+
+test.each(rewritten)(
+  "nobody typed: type=%s with %j leaves the value of the product alone",
+  async (type, value) => {
+    const onValueChange = vi.fn();
+    render(<TextField aria-label="Shop" type={type} value={value} onValueChange={onValueChange} />);
+    await expect.element(page.getByLabelText("Shop")).toBeVisible();
+    await new Promise((done) => setTimeout(done, 50));
+    expect(onValueChange).not.toHaveBeenCalled();
+  },
+);
+
+test("the same with HTML of the server, and a date typed before React arrives does arrive", async () => {
+  const dates = (onValue: (name: string, value: string) => void) => <Dates onValue={onValue} />;
+  container.innerHTML = await commands.renderOnServer("dates");
+  await page.getByLabelText("typed").fill("2026-12-31");
+  await page.getByLabelText("emptied").fill("");
+  const heard = new Map<string, string>();
+  const problems = hydrate(
+    undefined,
+    dates((name, value) => heard.set(name, value)),
+  );
+  await expect.poll(() => heard.size).toBeGreaterThan(0);
+  await new Promise((done) => setTimeout(done, 50));
+  expect(Object.fromEntries(heard)).toEqual({ typed: "2026-12-31", emptied: "" });
+  await expect.element(page.getByLabelText("typed")).toHaveValue("2026-12-31");
+  await expect.element(page.getByLabelText("emptied")).toHaveValue("");
+  expect(problems).toEqual([]);
 });
