@@ -26,6 +26,7 @@ import { Field, Switch } from "@tidebase-ui/react";
 - 켜져 있으면 폼에 `name`과 `value`가 들어간다. `value`를 적지 않으면 `on`이다. 꺼져 있으면 아무것도 들어가지 않는다.
 - 자바스크립트가 준비되기 전에 누른 것은 `onCheckedChange`로만 전해진다. HTML의 `onChange`에는 오지 않는다.
 - `required`이면 켜야 폼이 보내진다. `validate`는 켜졌는지를 `true`나 `false`로 받는다.
+- 여러 단계로 나눈 폼에서 `<Activity mode="hidden">`으로 숨겨도 값은 폼에 들어간다. 숨긴 스위치가 `required`인데 꺼져 있으면 브라우저가 아무 안내 없이 폼을 막으니, 다음 단계로 넘어가기 전에 검사한다.
 - 폼을 초기화하면 `defaultChecked`로 돌아간다. `checked`로 직접 다루는 것은 제품의 값이 그대로 남는다.
 
 ## 읽기 전용과 비활성
