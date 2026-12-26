@@ -119,6 +119,17 @@ describe("createRovingFocus", () => {
     await expect.element(page.getByRole("tab", { name: "b" })).toBeDisabled();
   });
 
+  test("an item that a <fieldset> disables is skipped too", async () => {
+    const { container, elements, press } = build("abc", { disabledItems: "skip" });
+    const fieldset = document.createElement("fieldset");
+    fieldset.disabled = true;
+    container.insertBefore(fieldset, elements[1]!.element);
+    fieldset.append(elements[1]!.element);
+    elements[0]!.element.focus();
+    expect(await press("{ArrowDown}")).toBe("c");
+    expect(await press("{ArrowUp}")).toBe("a");
+  });
+
   test("keys with Ctrl, Alt or Cmd stay with the browser", async () => {
     const { elements, press } = build("ab");
     elements[0]!.element.focus();

@@ -586,6 +586,22 @@ describe("in a form", () => {
     expect(dataOf()).toEqual([["kind", "in"]]);
   });
 
+  test("a reset of another form changes nothing", async () => {
+    render(
+      <>
+        <Form />
+        <form>
+          <button type="reset">Reset the other</button>
+        </form>
+      </>,
+    );
+    await radio("In").click();
+    await page.getByText("Reset the other").click();
+    await settle();
+    expect(chosen()).toBe("In");
+    expect(dataOf()).toEqual([["kind", "in"]]);
+  });
+
   test("a server action: its answer stays, and so does what it gives back", async () => {
     function Saved() {
       const [answer, action] = useActionState(
