@@ -32,6 +32,15 @@ function buildLink(name: string, parent: HTMLElement = document.body) {
   return link;
 }
 
+/** Collects what the behaviors complain about from now on. */
+const watchErrors = () => {
+  const found: string[] = [];
+  vi.spyOn(console, "error").mockImplementation((text) => void found.push(text));
+  return found;
+};
+/** Longer than a behavior waits before it complains. */
+const settle = () => new Promise((done) => setTimeout(done, 30));
+
 describe("createRovingFocus", () => {
   function build(items: string, options: Partial<RovingFocusOptions<"tab">> = {}) {
     const roving = createRovingFocus({ itemRole: "tab", ...options });
@@ -218,6 +227,81 @@ describe("createRovingFocus", () => {
     unmount();
     expect(await press("{ArrowDown}")).toBe("a");
     expect(moves).toEqual([]);
+  });
+});
+
+describe("createRovingFocus, warnings", () => {
+  const add = (roving: ReturnType<typeof createRovingFocus<"tab">>, value: string) =>
+    attach("button", roving.item, document.body, roving, { value });
+  const addMenuItem = (roving: ReturnType<typeof createRovingFocus<"menuitem">>) =>
+    attach("div", roving.item, document.body, roving);
+
+  test("items without an element that listens for their keys, once", async () => {
+    const found = watchErrors();
+    const roving = createRovingFocus({ itemRole: "tab" });
+    add(roving, "a");
+    await settle();
+    add(roving, "b");
+    await settle();
+    expect(found).toHaveLength(1);
+    expect(found[0]).toContain('createRovingFocus, "tab"');
+    expect(found[0]).toContain("`mountContainer` was not called");
+  });
+
+  test("items of a menu without it", async () => {
+    const found = watchErrors();
+    addMenuItem(createRovingFocus({ itemRole: "menuitem" }));
+    await settle();
+    expect(found.join()).toContain("`mountContainer` was not called");
+  });
+
+  test("one for two groups", async () => {
+    const found = watchErrors();
+    const roving = createRovingFocus({ itemRole: "radio", keys: "both" });
+    for (const value of ["a", "b"]) {
+      const selection = createSelection({
+        role: "radiogroup",
+        name: { label: value },
+        value,
+        items: roving,
+      });
+      const group = attach("div", selection.parts.group, document.body, selection);
+      attach("button", selection.parts.item, group.element, selection, { value });
+    }
+    await settle();
+    expect(found).toHaveLength(1);
+    expect(found[0]).toContain("more than one element at the same time");
+  });
+
+  test("none when everything is connected, in any order, or moves to another element", async () => {
+    const found = watchErrors();
+    const roving = createRovingFocus({ itemRole: "tab" });
+    const itemsFirst = add(roving, "a");
+    const unmount = roving.mountContainer(document.body);
+    await settle();
+    unmount();
+    const unmountNext = roving.mountContainer(document.createElement("div"));
+    await settle();
+    itemsFirst.unmount();
+    unmountNext();
+    // Nobody has to have items yet.
+    createRovingFocus({ itemRole: "tab" }).mountContainer(document.body);
+    await settle();
+    expect(found).toEqual([]);
+  });
+
+  test("none while the element goes first and its items follow later", async () => {
+    const found = watchErrors();
+    const roving = createRovingFocus({ itemRole: "tab" });
+    const unmount = roving.mountContainer(document.body);
+    const items = ["a", "b"].map((value) => add(roving, value));
+    unmount();
+    for (const item of items) {
+      await settle();
+      item.unmount();
+    }
+    await settle();
+    expect(found).toEqual([]);
   });
 });
 
@@ -457,15 +541,8 @@ describe("createSelection", () => {
   });
 
   describe("warnings", () => {
-    const warnings = () => {
-      const found: string[] = [];
-      vi.spyOn(console, "error").mockImplementation((text) => void found.push(text));
-      return found;
-    };
-    const settle = () => new Promise((done) => setTimeout(done, 30));
-
     test("nothing is wrong, also when the items arrive late", async () => {
-      const found = warnings();
+      const found = watchErrors();
       buildRadios("ab");
       buildToggles("ab", { value: ["gone"] });
       const late = buildRadios("", { value: "z" });
@@ -482,7 +559,7 @@ describe("createSelection", () => {
       ["no such item", () => buildRadios("bc"), 'no item has the value "a"'],
       ["a value twice", () => buildRadios("abb"), 'more than one item has the value "b"'],
     ])("%s", async (_name, build, text) => {
-      const found = warnings();
+      const found = watchErrors();
       build();
       await settle();
       expect(found).toHaveLength(1);
@@ -490,7 +567,7 @@ describe("createSelection", () => {
     });
 
     test("items without their group, and items that are no buttons", async () => {
-      const found = warnings();
+      const found = watchErrors();
       const selection = createSelection({ role: "group", name: { label: "Letters" }, value: [] });
       attach("div", selection.parts.item, document.body, selection, { value: "a" });
       await settle();
@@ -499,7 +576,7 @@ describe("createSelection", () => {
     });
 
     test("each of them comes once", async () => {
-      const found = warnings();
+      const found = watchErrors();
       const { selection } = buildRadios("bc");
       await settle();
       selection.update({ disabled: true });

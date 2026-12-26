@@ -1,3 +1,4 @@
+import { createCheck } from "./create-check.ts";
 import type { RovingFocus } from "./create-roving-focus.ts";
 import type { Part } from "./part.ts";
 
@@ -128,26 +129,10 @@ export function createSelection(
     Object.assign(settings, changes);
     showCurrent();
     notify();
-    checkLater();
+    check.later();
   }
 
-  let checking: ReturnType<typeof setTimeout> | undefined;
-  const reported = new Set<string>();
-  /**
-   * Looks for what no type can see. It waits, because parts are mounted one after another,
-   * and in any order.
-   */
-  function checkLater() {
-    if (process.env.NODE_ENV === "production") return;
-    clearTimeout(checking);
-    checking = setTimeout(() => {
-      for (const problem of findProblems()) {
-        if (reported.has(problem)) continue;
-        reported.add(problem);
-        console.error(`createSelection, "${role}": ${problem}`, group ?? "");
-      }
-    });
-  }
+  const check = createCheck(`createSelection, "${role}"`, findProblems, () => group);
 
   function findProblems(): string[] {
     if (process.env.NODE_ENV === "production") return [];
@@ -190,11 +175,11 @@ export function createSelection(
     mount(element) {
       group = element;
       const unmountItems = roving?.mountContainer(element, select);
-      checkLater();
+      check.later();
       return () => {
         group = undefined;
         unmountItems?.();
-        clearTimeout(checking);
+        check.stop();
       };
     },
   };
@@ -218,12 +203,12 @@ export function createSelection(
       const unmountFocus = roving?.item.mount(element, item);
       // Space and Enter on a button arrive as a click too.
       element.addEventListener("click", () => select(item.value), { signal: listening.signal });
-      checkLater();
+      check.later();
       return () => {
         items.delete(mounted);
         unmountFocus?.();
         listening.abort();
-        if (group) checkLater();
+        if (group) check.later();
       };
     },
   };

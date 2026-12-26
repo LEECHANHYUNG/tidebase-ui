@@ -2,10 +2,11 @@ import { Menu, MenuContent, MenuItem, MenuTrigger } from "@tidebase-ui/react/exp
 import { useState } from "react";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import { commands, page, userEvent } from "vitest/browser";
+import { createRovingFocus } from "../src/behaviors/index.ts";
 import { createReactParts } from "../src/create-react-parts.tsx";
 import { TwoMenus } from "./fixture.tsx";
 import { SHIFT_TAB, TAB } from "./keys.ts";
-import { container, hydrateFully, render } from "./render.tsx";
+import { container, hydrateFully, render, watchProblems } from "./render.tsx";
 import { watchRunning } from "./running.ts";
 
 const trigger = (name: string) => page.getByRole("button", { name });
@@ -322,5 +323,76 @@ describe("server rendering", () => {
   test("the check above does notice a mismatch", async () => {
     const html = await commands.renderOnServer("menus");
     expect(await hydrateAndOpen(html.replace("Edit one", "Edit uno"))).not.toEqual([]);
+  });
+});
+
+describe("warnings about the arrow keys", () => {
+  const settle = () => new Promise((done) => setTimeout(done, 50));
+
+  test("none for a menu that opens, closes, loses items and goes away", async () => {
+    const problems = watchProblems();
+    const menus = (names: string[]) => (
+      <>
+        {names.map((name) => (
+          <Menu key={name}>
+            <MenuTrigger>{name}</MenuTrigger>
+            <MenuContent>
+              {names.map((it) => (
+                <MenuItem key={it} onSelect={() => {}}>{`${name} ${it}`}</MenuItem>
+              ))}
+            </MenuContent>
+          </Menu>
+        ))}
+      </>
+    );
+    render(menus(["A", "B"]));
+    await trigger("A").click();
+    await expect.element(item("A B")).toBeVisible();
+    render(menus(["A"]));
+    await expect.element(item("A B")).not.toBeInTheDocument();
+    await settle();
+    await userEvent.keyboard("{Escape}");
+    render(null);
+    await settle();
+    expect(problems).toEqual([]);
+  });
+
+  test("tabs of a product, with the part that listens and without it", async () => {
+    const tabs = createReactParts("Tabs", () => {
+      const roving = createRovingFocus({ itemRole: "tab", keys: "horizontal" });
+      return {
+        parts: {
+          list: {
+            attributes: () => ({ role: "tablist" }),
+            mount: (it) => roving.mountContainer(it),
+          },
+          item: roving.item,
+        },
+        subscribe: roving.subscribe,
+      };
+    });
+    const [List, Tab] = [tabs.part("list", "div"), tabs.part("item", "button")];
+    const items = ["a", "b"].map((value) => (
+      <Tab key={value} options={{ value }}>
+        {value}
+      </Tab>
+    ));
+    const problems = watchProblems();
+    render(
+      <tabs.Root>
+        <List>{items}</List>
+      </tabs.Root>,
+    );
+    await expect.element(page.getByRole("tab", { name: "a" })).toBeVisible();
+    await settle();
+    expect(problems).toEqual([]);
+    render(
+      <tabs.Root key="forgotten">
+        <div role="tablist">{items}</div>
+      </tabs.Root>,
+    );
+    await expect.poll(() => String(problems)).toContain("`mountContainer` was not called");
+    await settle();
+    expect(problems).toHaveLength(1);
   });
 });

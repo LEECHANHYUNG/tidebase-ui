@@ -63,18 +63,23 @@ test("warnings for development are left out", async () => {
 });
 
 /** What a behavior says when a connection is missing. */
-const WARNINGS = [
-  "no name for screen readers",
-  "part is not on the page",
-  "more than one item has the value",
-  "no item has the value",
-  "has to be a <button>",
-];
+const WARNINGS = {
+  "create-selection": [
+    "no name for screen readers",
+    "part is not on the page",
+    "more than one item has the value",
+    "no item has the value",
+    "has to be a <button>",
+  ],
+  "create-roving-focus": ["was not called", "more than one element at the same time"],
+};
 
 test("warnings of the behaviors are left out, with React and without", async () => {
-  const written = readFileSync(join(cwd, "dist/behaviors/create-selection.js"), "utf8");
-  // Or else nothing below would show anything.
-  for (const text of WARNINGS) expect(written).toContain(text);
+  for (const [name, texts] of Object.entries(WARNINGS)) {
+    const written = readFileSync(join(cwd, `dist/behaviors/${name}.js`), "utf8");
+    // Or else nothing below would show anything.
+    for (const text of texts) expect(written).toContain(text);
+  }
   const without = `
     import { createSelection, createRovingFocus } from "@tidebase-ui/react/experimental/behaviors";
     console.log(createSelection, createRovingFocus);
@@ -83,11 +88,19 @@ test("warnings of the behaviors are left out, with React and without", async () 
     import { FilterChips, SegmentedControl } from "@tidebase-ui/react";
     console.log(FilterChips, SegmentedControl);
   `;
-  for (const code of [without, withReact]) {
+  const menu = `
+    import { Menu, MenuContent, MenuItem } from "@tidebase-ui/react/experimental";
+    console.log(Menu, MenuContent, MenuItem);
+  `;
+  for (const [code, sign] of [
+    [without, "aria-checked"],
+    [withReact, "aria-checked"],
+    [menu, "menuitem"],
+  ] as const) {
     const { js } = await bundle(code);
-    expect(js).toContain("aria-checked");
+    expect(js).toContain(sign);
     expect(js).not.toContain("console.error");
-    for (const text of WARNINGS) expect(js).not.toContain(text);
+    for (const text of Object.values(WARNINGS).flat()) expect(js).not.toContain(text);
   }
 });
 

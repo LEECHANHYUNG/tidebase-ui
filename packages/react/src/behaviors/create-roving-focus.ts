@@ -1,3 +1,4 @@
+import { createCheck } from "./create-check.ts";
 import type { Optional, Part } from "./part.ts";
 
 export interface RovingFocusOptions<ItemRole extends string> {
@@ -74,6 +75,25 @@ export function createRovingFocus<const ItemRole extends string>(
   /** The item that has focus. It stays the one for Tab, so that Shift+Tab leaves the group. */
   let focused: Mounted | undefined;
   let tabStop: string | undefined;
+  /** How many elements listen for keys right now. */
+  let containers = 0;
+  const check = createCheck(`createRovingFocus, "${itemRole}"`, findProblems);
+
+  function findProblems(): string[] {
+    if (process.env.NODE_ENV === "production") return [];
+    const problems: string[] = [];
+    if (items.size > 0 && containers === 0) {
+      problems.push(
+        "`mountContainer` was not called with the element around the items, so no key moves between them. The `group` of `createSelection` and the `content` of `createPopup` do it by themselves.",
+      );
+    }
+    if (containers > 1) {
+      problems.push(
+        "it listens on more than one element at the same time, so Tab reaches only one item of all of them. Create one for each.",
+      );
+    }
+    return problems;
+  }
 
   // Items can mount in any order, so sort by place in the document.
   const inOrder = () =>
@@ -141,6 +161,7 @@ export function createRovingFocus<const ItemRole extends string>(
       const { value, disabled = false } = options ?? {};
       const mounted = { element, value, isDisabled: disabled };
       items.add(mounted);
+      check.later();
       // It is mounted again when its options change, also while it has focus.
       if (element === element.ownerDocument.activeElement) focused = mounted;
       updateTabStop();
@@ -168,6 +189,8 @@ export function createRovingFocus<const ItemRole extends string>(
       };
     },
     mountContainer(container, onMove) {
+      containers++;
+      check.later();
       const listening = new AbortController();
       const { signal } = listening;
       container.addEventListener(
@@ -204,7 +227,12 @@ export function createRovingFocus<const ItemRole extends string>(
           { signal },
         );
       }
-      return () => listening.abort();
+      return () => {
+        listening.abort();
+        containers--;
+        // Its items may still be there for a moment.
+        check.stop();
+      };
     },
   };
 }
