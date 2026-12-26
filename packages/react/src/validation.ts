@@ -79,13 +79,16 @@ export function watch(control: Control): () => void {
   };
 }
 
+/** Is `checkAll` drawing right now? */
+let isDrawing = false;
+
 /**
  * Checks a control again if it shows an error. The error can only change or go away. It
  * stays when the function of the product throws: that is a bug, but nothing is being sent
  * now, so it must neither take the page down nor keep other fields from being checked.
  */
 export function recheck(control: Control): void {
-  if (control.error === undefined) return;
+  if (control.error === undefined || isDrawing) return;
   let error: string | undefined;
   try {
     error = findError(control);
@@ -126,12 +129,28 @@ const isBefore = (one: Element, other: Element) =>
 /**
  * Shows what is wrong with all of them, and returns the first one with an error. It is on
  * the page before focus gets there, or else screen readers would read the field without it.
+ *
+ * The product can send a form in the function that hears of a new value, before it gives that
+ * value back. Drawing then brings the old value back for a moment. So everything is decided
+ * before anything is drawn, and a form without errors is sent before it is drawn.
  */
 function checkAll(all: Control[]): Control | undefined {
-  flushSync(() => {
-    for (const control of all) show(control, findError(control));
-  });
-  return all.find(({ error }) => error !== undefined);
+  const errors = all.map(findError);
+  const first = all.find((_, index) => errors[index] !== undefined);
+  const draw = () => {
+    for (const [index, control] of all.entries()) show(control, errors[index]);
+  };
+  if (!first) {
+    draw();
+    return undefined;
+  }
+  isDrawing = true;
+  try {
+    flushSync(draw);
+  } finally {
+    isDrawing = false;
+  }
+  return first;
 }
 
 /**

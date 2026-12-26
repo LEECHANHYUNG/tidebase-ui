@@ -97,8 +97,10 @@ export function useTextControl<Element extends Tag, Given extends Props<Element>
     onChange:
       onChange || onValueChange
         ? (event: ChangeEvent<Element, Element>) => {
+            // A product that sends the form in `onChange` can bring the old value back.
+            const { value } = event.currentTarget;
             onChange?.(event);
-            onValueChange?.(event.currentTarget.value);
+            onValueChange?.(value);
           }
         : undefined,
     // On the way down, so that no `onKeyDown` hears of it, here or further up.

@@ -415,6 +415,60 @@ describe("nothing old keeps a form from being sent", () => {
   });
 });
 
+describe.each(both)(
+  "%s: the product sends the form before it takes the new value",
+  (_n, Control) => {
+    function Shop() {
+      const [shop, setShop] = useState("taken");
+      return (
+        <form
+          onSubmit={(event) => {
+            event.preventDefault();
+            onSubmit(event);
+            sent(new FormData(event.currentTarget).get("shop"));
+          }}
+        >
+          <Field label="Shop">
+            <Control
+              name="shop"
+              value={shop}
+              validate={notTaken}
+              onChange={(event) => event.currentTarget.form!.requestSubmit()}
+              onValueChange={setShop}
+            />
+          </Field>
+        </form>
+      );
+    }
+    const sent = vi.fn();
+    beforeEach(() => {
+      sent.mockClear();
+    });
+
+    test("what was fixed is sent as it is now", async () => {
+      render(<Shop />);
+      await expect.element(box()).toHaveValue("taken");
+      container.querySelector("form")!.requestSubmit();
+      await expect.poll(shopError).toBe("That one is taken.");
+      await box().fill("free");
+      await settle();
+      expect(sent.mock.calls).toEqual([["free"]]);
+      expect(errorOf()).toBe("");
+    });
+
+    test("what is wrong is not sent, and the error stays", async () => {
+      render(<Shop />);
+      await box().fill("free");
+      await expect.poll(() => sent.mock.calls).toEqual([["free"]]);
+      await box().fill("taken");
+      await settle();
+      expect(sent).toHaveBeenCalledTimes(1);
+      expect(errorOf()).toBe("That one is taken.");
+      await expect.element(box()).toHaveValue("taken");
+    });
+  },
+);
+
 test("while there is an error, no handler and no action of the product runs", async () => {
   const action = vi.fn();
   const capture = vi.fn();
