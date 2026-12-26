@@ -271,7 +271,7 @@ describe("in a field", () => {
     await expect.poll(errorOf).toBe("");
   });
 
-  test("without a field the bubble of the browser does not hold focus where nobody sees it", async () => {
+  test("without a field the browser shows its bubble, and any key leads back to the items", async () => {
     render(
       <form onSubmit={(event) => event.preventDefault()}>
         <Kind aria-label="Kind" defaultValue="" required>
@@ -283,6 +283,8 @@ describe("in a field", () => {
     );
     await expect.element(radio("Later")).toBeVisible();
     await save();
+    await expect.poll(() => document.activeElement?.localName).toBe("input");
+    await userEvent.keyboard("{Shift}");
     await expect.element(radio("Later")).toHaveFocus();
   });
 

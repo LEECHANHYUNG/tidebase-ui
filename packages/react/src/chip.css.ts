@@ -84,6 +84,8 @@ export const root = style([
       "(forced-colors: active)": {
         selectors: {
           "&[data-selected]": { backgroundColor: "SelectedItem", color: "SelectedItemText" },
+          // Firefox would draw it in the color of the text, which nobody can see on the page.
+          "&[data-selected]:focus-visible": { outlineColor: "CanvasText" },
           "&:disabled": {
             borderColor: "GrayText",
             backgroundColor: "ButtonFace",

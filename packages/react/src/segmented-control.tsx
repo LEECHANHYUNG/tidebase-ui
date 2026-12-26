@@ -254,7 +254,9 @@ function Radios({
         form={form}
         value={value}
         onChange={() => {}}
-        onFocus={() => target.current?.focus()}
+        // Without a `Field` the browser puts its bubble here, and focus. The first key goes on to
+        // where focus can be seen. Going there at once would leave the bubble behind in Firefox.
+        onKeyDown={() => target.current?.focus()}
         disabled={state.disabled}
         readOnly={state.readOnly}
         required={state.required}

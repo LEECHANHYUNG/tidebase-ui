@@ -216,8 +216,17 @@ describe.skipIf(server.browser === "webkit")("high contrast mode", () => {
     });
 
     test("the focus ring shows", async () => {
-      render(ui);
+      render(
+        <>
+          <a href="#before" {...named("before")}>
+            Before
+          </a>
+          {ui}
+        </>,
+      );
       await expect.element(page.getByTestId("chip off")).toBeVisible();
+      // Firefox would start at the place of the last click, in another test.
+      (find("before") as HTMLElement).focus();
       for (const name of ["radio on", "chip on", "chip off"]) {
         await userEvent.keyboard(TAB);
         expect(document.activeElement).toBe(find(name));
