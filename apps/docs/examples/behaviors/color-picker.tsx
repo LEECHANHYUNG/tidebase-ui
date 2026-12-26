@@ -26,6 +26,7 @@ function Color({ value, name }: { value: string; name: string }) {
       options={{ value }}
       aria-label={name}
       style={{
+        appearance: "none",
         boxSizing: "border-box",
         width: 44,
         height: 44,
@@ -49,6 +50,7 @@ export default function ColorPicker() {
         style={{
           display: "flex",
           gap: 12,
+          boxSizing: "border-box",
           padding: "var(--tide-space-card)",
           borderRadius: "var(--tide-radius-card)",
           background: "var(--tide-color-bg-card)",

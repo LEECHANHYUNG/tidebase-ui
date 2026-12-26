@@ -17,8 +17,7 @@ import { ChipContent } from "./chip.tsx";
 import { createReactParts, type PartProps } from "./create-react-parts.tsx";
 import { useFieldControl } from "./field-control.ts";
 import { join } from "./join.ts";
-import { segments } from "./segmented-control.css.ts";
-import { visuallyHidden } from "./shared.css.ts";
+import * as styles from "./segmented-control.css.ts";
 import type { ErrorMessages } from "./validation.ts";
 
 interface Options {
@@ -241,7 +240,7 @@ function Radios({
       {...props}
       {...link}
       ref={group}
-      className={join(variant === "chips" ? chip.wrapping : segments, className)}
+      className={join(variant === "chips" ? chip.wrapping : styles.segments, className)}
     >
       {children}
       {/* What the browser checks and sends. Text, because only that can be read-only. Without
@@ -249,7 +248,7 @@ function Radios({
       <input
         ref={input}
         type="text"
-        className={visuallyHidden}
+        className={styles.input}
         name={name}
         form={form}
         value={value}
