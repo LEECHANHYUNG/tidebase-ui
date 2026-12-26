@@ -820,6 +820,173 @@ describe("a form that is read or sent from inside `onValueChange`", () => {
   });
 });
 
+describe("the chosen item is not on the page any more", () => {
+  const lists = { spending: ["food", "bus"], income: ["pay", "gift"] };
+  type List = keyof typeof lists;
+  const items = (values: string[]) =>
+    values.map((value) => (
+      <SegmentedControlItem key={value} value={value}>
+        {value}
+      </SegmentedControlItem>
+    ));
+  const Form = ({
+    values,
+    onSend,
+    ...props
+  }: Props & { values: string[]; onSend?: () => void }) => (
+    <form
+      onSubmit={(event) => {
+        event.preventDefault();
+        onSend?.();
+      }}
+    >
+      {inField({ name: "kind", defaultValue: "food", children: items(values), ...props })}
+      <Save />
+    </form>
+  );
+
+  test.each([
+    ["held by the product", { value: "food" }],
+    ["kept by the component", {}],
+  ])("nothing is sent, and `required` stops the form, %s", async (_name, props) => {
+    watchProblems();
+    const onSubmit = vi.fn();
+    const form = (list: List, more: Props = {}) => (
+      <Form values={lists[list]} onSend={onSubmit} {...props} {...more} />
+    );
+    const required = { required: true, errorMessages: { valueMissing: "Pick one." } };
+    render(form("spending", required));
+    await expect.element(radio("food")).toBeChecked();
+    expect(dataOf()).toEqual([["kind", "food"]]);
+    render(form("income", required));
+    await expect.element(radio("pay")).toBeVisible();
+    expect(chosen()).toBe("");
+    expect(dataOf()).toEqual([]);
+    await save();
+    expect(onSubmit).not.toHaveBeenCalled();
+    expect(errorOf()).toBe("Pick one.");
+    // It is back, so what was chosen counts again, and the error goes by itself.
+    render(form("spending", required));
+    await expect.element(radio("food")).toBeChecked();
+    expect(dataOf()).toEqual([["kind", "food"]]);
+    await expect.poll(errorOf).toBe("");
+    render(form("income"));
+    await expect.element(radio("pay")).toBeVisible();
+    await save();
+    expect(onSubmit).toHaveBeenCalledTimes(1);
+  });
+
+  test("choosing one of the new items sends it, also at once", async () => {
+    watchProblems();
+    const seen: unknown[] = [];
+    const onValueChange = () => seen.push(...dataOf());
+    render(<Form values={lists.spending} onValueChange={onValueChange} />);
+    await expect.element(radio("food")).toBeChecked();
+    render(<Form values={lists.income} onValueChange={onValueChange} />);
+    await radio("gift").click();
+    await expect.poll(dataOf).toEqual([["kind", "gift"]]);
+    expect(seen).toEqual([["kind", "gift"]]);
+  });
+
+  test("a reset does not bring it back", async () => {
+    watchProblems();
+    // Without a `Field`, which would draw it again after a reset.
+    render(
+      <form>
+        <Kind aria-label="Kind" name="kind" defaultValue="food">
+          {items(lists.income)}
+        </Kind>
+      </form>,
+    );
+    await expect.element(radio("pay")).toBeVisible();
+    // Until React has run every effect a second time, as it does in development.
+    await settle();
+    expect(dataOf()).toEqual([]);
+    container.querySelector("form")!.reset();
+    await settle();
+    expect(dataOf()).toEqual([]);
+  });
+
+  test("items that change without the control around them count too", async () => {
+    watchProblems();
+    let show = (_list: List) => {};
+    function Changing() {
+      const [list, setList] = useState<List>("income");
+      show = setList;
+      // Without a `key` the same tags get other values.
+      return lists[list].map((value, index) => (
+        <SegmentedControlItem key={index} value={value}>
+          {value}
+        </SegmentedControlItem>
+      ));
+    }
+    render(
+      <form onSubmit={(event) => event.preventDefault()}>
+        {inField({
+          name: "kind",
+          defaultValue: "food",
+          required: true,
+          errorMessages: { valueMissing: "Pick one." },
+          children: <Changing />,
+        })}
+        <Save />
+      </form>,
+    );
+    for (const _time of ["first", "second"]) {
+      await expect.element(radio("pay")).toBeVisible();
+      expect(dataOf()).toEqual([]);
+      await save();
+      await expect.poll(errorOf).toBe("Pick one.");
+      show("spending");
+      await expect.element(radio("food")).toBeChecked();
+      expect(dataOf()).toEqual([["kind", "food"]]);
+      await expect.poll(errorOf).toBe("");
+      show("income");
+    }
+  });
+
+  test("an item that comes back in the same moment never leaves the form", async () => {
+    const problems = watchProblems();
+    // Another `key` takes the tag away and puts a new one there. Another option of the item
+    // connects the same tag again.
+    const form = (key: string, disabled: boolean) => (
+      <form>
+        {inField({
+          name: "kind",
+          children: (
+            <>
+              <SegmentedControlItem key={key} value="out" disabled={disabled}>
+                Out
+              </SegmentedControlItem>
+              <SegmentedControlItem value="in">In</SegmentedControlItem>
+            </>
+          ),
+        })}
+      </form>
+    );
+    render(form("a", false));
+    await expect.element(radio("Out")).toBeChecked();
+    const seen = new Set<string>();
+    const observer = new MutationObserver(() => seen.add(String(dataOf())));
+    observer.observe(container, { childList: true, subtree: true, attributes: true });
+    render(form("b", false));
+    await settle();
+    render(form("b", true));
+    await expect.element(radio("Out")).toBeDisabled();
+    await settle();
+    observer.disconnect();
+    expect([...seen]).toEqual(["kind,out"]);
+    expect(problems).toEqual([]);
+  });
+
+  test("no items at all are still on their way, so the value stays", async () => {
+    render(<Form values={[]} />);
+    await expect.element(group()).toBeInTheDocument();
+    await settle();
+    expect(dataOf()).toEqual([["kind", "food"]]);
+  });
+});
+
 describe("the look", () => {
   const widths = () =>
     [...container.querySelectorAll("[role=radio]")].map((it) => areaOf(it).width.toFixed(2));

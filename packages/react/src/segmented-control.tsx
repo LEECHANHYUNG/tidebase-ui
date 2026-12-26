@@ -8,6 +8,7 @@ import {
   useEffect,
   useImperativeHandle,
   useLayoutEffect,
+  useReducer,
   useRef,
   useState,
 } from "react";
@@ -176,18 +177,27 @@ function createEntry() {
   let shown = "";
   let isAsking = false;
 
-  function put(value: string) {
+  function put(value: string, isChosen: boolean) {
     const option = select.current?.options[0];
-    if (option) option.value = value;
+    if (!select.current || !option) return;
+    option.value = value;
+    // With -1 there is no value: nothing is sent, and `required` stops the form.
+    select.current.selectedIndex = isChosen ? 0 : -1;
   }
 
   /** Goes back to what shows. */
   function settle() {
-    if (!isAsking) put(shown);
+    if (isAsking) return;
+    const items = [...(select.current?.parentElement?.querySelectorAll('[role="radio"]') ?? [])];
+    // Without any item they may still be on their way.
+    const isChosen =
+      items.length === 0 || items.some((it) => it.getAttribute("aria-checked") === "true");
+    put(shown, isChosen);
   }
 
   return {
     select,
+    settle,
     /** `value` shows from now on. */
     show(value: string) {
       shown = value;
@@ -196,7 +206,7 @@ function createEntry() {
     /** Has the form hold `next` while `tell` runs, and until React has drawn what comes of it. */
     ask(next: string, tell: () => void) {
       isAsking = true;
-      put(next);
+      put(next, true);
       try {
         tell();
       } finally {
@@ -259,6 +269,20 @@ function Radios({
   });
 
   useLayoutEffect(() => entry.show(value));
+  // An item can come and go without this being drawn, and an error can be over then.
+  const [, checkAgain] = useReducer((times: number) => times + 1, 0);
+  useLayoutEffect(() => {
+    const observer = new MutationObserver(() => {
+      const before = input.current?.selectedIndex;
+      entry.settle();
+      if (input.current?.selectedIndex !== before) checkAgain();
+    });
+    if (group.current) {
+      const attributeFilter = ["aria-checked"];
+      observer.observe(group.current, { childList: true, subtree: true, attributeFilter });
+    }
+    return () => observer.disconnect();
+  }, [entry, input]);
 
   // A change of an <input> comes with an event. This one is changed by code, so it needs one
   // made by hand: it takes back what the server said, and has the fields that depend on this
@@ -292,13 +316,15 @@ function Radios({
     const onReset = (event: Event) => {
       if (event.target !== input.current?.form) return;
       setTimeout(() => {
-        if (event.defaultPrevented || latest.current === undefined) return;
-        selection.update({ value: latest.current });
+        if (event.defaultPrevented) return;
+        if (latest.current !== undefined) selection.update({ value: latest.current });
+        // The browser has chosen the only <option> again, also if no item shows it.
+        entry.settle();
       });
     };
     window.addEventListener("reset", onReset, true);
     return () => window.removeEventListener("reset", onReset, true);
-  }, [selection, input]);
+  }, [selection, entry, input]);
 
   return (
     <Group
