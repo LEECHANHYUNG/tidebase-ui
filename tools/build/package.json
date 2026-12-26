@@ -1,8 +1,12 @@
 {
   "name": "@tidebase-ui/build",
+  "version": "0.0.0",
   "private": true,
   "type": "module",
-  "exports": "./src/index.ts",
+  "exports": {
+    ".": "./src/index.ts",
+    "./packed-files": "./src/packed-files.ts"
+  },
   "scripts": {
     "typecheck": "tsc -p .",
     "test": "vitest run"

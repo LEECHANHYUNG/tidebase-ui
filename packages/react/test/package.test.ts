@@ -1,4 +1,5 @@
 import { readFileSync } from "node:fs";
+import { packedFiles } from "@tidebase-ui/build/packed-files";
 import { build, type Rolldown } from "vite";
 import { expect, test } from "vitest";
 
@@ -74,4 +75,17 @@ test("every rule is in the tidebase layer", () => {
   });
   expect(outside).toEqual([]);
   expect(depth).toBe(0);
+});
+
+test("it can be packed, with the code, types and CSS of every public path", () => {
+  const files = packedFiles(new URL("..", import.meta.url).pathname);
+  for (const name of ["index", "experimental", "behaviors/index"]) {
+    expect(files).toContain(`dist/${name}.js`);
+    expect(files).toContain(`dist/${name}.d.ts`);
+  }
+  expect(files).toContain("dist/styles.css");
+  expect(files.filter((name) => !name.startsWith("dist/")).sort()).toEqual([
+    "LICENSE",
+    "package.json",
+  ]);
 });
