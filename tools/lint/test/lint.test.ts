@@ -11,7 +11,12 @@ let workspace: string;
 /** A made-up workspace that uses the real rules of this repository. */
 beforeAll(() => {
   workspace = mkdtempSync(join(tmpdir(), "tidebase-lint-"));
-  for (const name of ["biome.json", ".gitignore", "tools/lint/no-raw-color.grit"]) {
+  for (const name of [
+    "biome.json",
+    ".gitignore",
+    "tools/lint/no-raw-color.grit",
+    "tools/lint/no-raw-color-css.grit",
+  ]) {
     cpSync(join(repository, name), join(workspace, name));
   }
   write("package.json", JSON.stringify({ private: true, devDependencies: { "only-root": "1" } }));
@@ -67,6 +72,46 @@ test.each([
   'export const label = { tone: "red", href: "#before", text: "Black Friday" };',
 ])("anything else is not: %s", (code) => {
   expect(lint("packages/react/src/example.tsx", code)).toEqual([]);
+});
+
+test.each([
+  ".a { color: #ff0000; }",
+  ".a { color: OKLCH(0.45 0.155 338); }",
+  ".a { box-shadow: 0 1px 2px rgb(0 0 0 / 0.5); }",
+  ".a { color: tomato; }",
+  ".a { border: 1px solid black; }",
+  ".a { column-rule: 1px solid Red; }",
+  ".a { filter: drop-shadow(0 0 1px black); }",
+  ".a { color: var(--tide-color-text-brand, tomato); }",
+  ".a { background: color-mix(in oklch, var(--tide-color-bg-page), white); }",
+  "@media (width > 1px) { .a { &:hover { color: red; } } }",
+  ".a { --plum: #fff; }",
+  ".a { --plum: oklch(0.45 0.155 338); }",
+  ".a { --plum: tomato; }",
+])("a raw color in a CSS file is reported: %s", (code) => {
+  expect(lint("packages/react/src/example.css", code)).toEqual([rawColor]);
+  expect(lint("apps/storybook/.storybook/example.css", code)).toEqual([rawColor]);
+});
+
+test.each([
+  ".a { color: var(--tide-color-text-brand); border-color: var(--tide-black); }",
+  ".a { background: transparent; border: 1px solid currentColor; fill: inherit; }",
+  ".a { background: Canvas; color: CanvasText; border: 1px solid ButtonBorder; }",
+  ".a { background: color-mix(in oklch, var(--tide-color-bg-page), transparent); }",
+  ".a { color: /* not #fff, red or rgb(0 0 0) */ var(--tide-color-text-brand); }",
+  '.a { animation-name: red; grid-area: tan; content: "#fff"; }',
+  ".a { outline-offset: calc(tan(30deg) * 1px); }",
+  ".a { fill: url(#fff); background: url(#black); mask: url(black.svg); }",
+  '#fff, .black, [data-tone="red"] { color: inherit; }',
+  "@supports (color: oklch(0 0 0)) or (color: red) { .a { color: inherit; } }",
+])("anything else in a CSS file is not: %s", (code) => {
+  expect(lint("packages/react/src/example.css", code)).toEqual([]);
+});
+
+test("CSS files of the tests and the trial app may hold raw colors", () => {
+  const code = ".a { color: #ff0000; }";
+  expect(lint("packages/react/test/example.css", code)).toEqual([]);
+  expect(lint("apps/trial/app/example.css", code)).toEqual([]);
 });
 
 test("only the file with the raw token values may hold raw colors", () => {

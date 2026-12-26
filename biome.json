@@ -31,6 +31,10 @@
         "!packages/tokens/src/primitives.ts",
         "!**/test/**"
       ]
+    },
+    {
+      "path": "./tools/lint/no-raw-color-css.grit",
+      "includes": ["packages/**", "apps/storybook/**", "!**/test/**"]
     }
   ],
   "overrides": [
