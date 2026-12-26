@@ -78,7 +78,7 @@ test.each(["docs#test", "trial#test"])("%s runs again when its server helper cha
 
 const CI = "@tidebase-ui/ci#test";
 
-// test-gaps.test.ts looks at these files, and size.test.ts runs the real build.
+// test-gaps.test.ts and workflow.test.ts look at these files, and size.test.ts runs the real build.
 test.each([
   "packages/react/package.json",
   "packages/react/vitest.config.ts",
@@ -87,6 +87,7 @@ test.each([
   "packages/react/test/button.browser.spec.tsx",
   "packages/react/src/deep/Slider.Test.tsx",
   "apps/storybook/test/start_test.ts",
+  "apps/trial/test/amounts.ts",
   "tools/build/src/check-package.ts",
   "apps/docs/vercel.json",
   "pnpm-lock.yaml",

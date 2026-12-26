@@ -55,6 +55,7 @@
         "$TURBO_ROOT$/{packages,apps,tools}/*/package.json",
         "$TURBO_ROOT$/{packages,apps,tools}/*/vitest*.config.ts",
         "$TURBO_ROOT$/{packages,apps,tools}/**/*{[tT]est,[sS]pec}*",
+        "$TURBO_ROOT$/apps/*/test/**",
         "$TURBO_ROOT$/tools/build/src/**",
         "!$TURBO_ROOT$/**/{node_modules,dist,storybook-static,.next,.turbo,.tmp}/**"
       ]
