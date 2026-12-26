@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { gzipSync } from "node:zlib";
 import { bundle } from "@tidebase-ui/build/bundle";
-import { parseAst } from "vite";
+import { type ESTree, parseAst } from "vite";
 import { report } from "./report.ts";
 
 export interface Size {
@@ -49,22 +49,39 @@ function measure(name: string, code: string): Size {
   return { name, minified: Buffer.byteLength(code), gzipped: gzipSync(code).length };
 }
 
-/** The names a public file exports, grouped by the file they come from: one per component. */
+/**
+ * The names a public file exports, grouped by the file they come from: one per component.
+ * The build writes `export ... from` when that is one file, and otherwise imports first
+ * and one `export` with the names of all of them.
+ */
 function readComponents(file: string): string[][] {
+  const { body } = parseAst(readFileSync(file, "utf8"));
+  /** Where a name comes from, by the name it has inside the public file. */
+  const origins = new Map<string, string>();
+  for (const statement of body) {
+    if (statement.type !== "ImportDeclaration") continue;
+    for (const { local } of statement.specifiers) origins.set(local.name, statement.source.value);
+  }
+
+  const unclear = `${file} does more than pass on components, so they cannot be told apart.`;
   const groups = new Map<string, string[]>();
-  for (const statement of parseAst(readFileSync(file, "utf8")).body) {
-    if (statement.type !== "ExportNamedDeclaration" || !statement.source) {
-      throw new Error(`${file} does more than pass on components, so they cannot be told apart.`);
+  for (const statement of body) {
+    if (statement.type === "ImportDeclaration") continue;
+    if (statement.type !== "ExportNamedDeclaration" || statement.declaration) {
+      throw new Error(unclear);
     }
-    const from = statement.source.value;
-    const names = statement.specifiers.map(({ exported }) =>
-      exported.type === "Identifier" ? exported.name : exported.value,
-    );
-    groups.set(from, [...(groups.get(from) ?? []), ...names]);
+    for (const { local, exported } of statement.specifiers) {
+      const from = statement.source?.value ?? origins.get(nameOf(local));
+      if (from === undefined) throw new Error(unclear);
+      groups.set(from, [...(groups.get(from) ?? []), nameOf(exported)]);
+    }
   }
   if (groups.size === 0) throw new Error(`${file} exports no component.`);
   return [...groups.values()];
 }
+
+const nameOf = (name: ESTree.ModuleExportName) =>
+  name.type === "Literal" ? name.value : name.name;
 
 export function formatSizes(sizes: Size[]): string {
   const kilobytes = (bytes: number) => `${(bytes / 1000).toFixed(2)} kB`;
