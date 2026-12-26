@@ -5,7 +5,7 @@ import { cdp, commands, page, server, userEvent } from "vitest/browser";
 import "@tidebase-ui/react/styles.css";
 import { expectAccessible } from "./axe.ts";
 import { Fields, FieldsFromServer, FilledFields } from "./fixture.tsx";
-import { container, hydrate, render, watchProblems } from "./render.tsx";
+import { container, hydrate, hydrateFully, render, watchProblems } from "./render.tsx";
 
 const box = (name = "Shop") => page.getByRole("textbox", { name, exact: true });
 const styleOf = (locator: { element(): Element }) => getComputedStyle(locator.element());
@@ -362,9 +362,18 @@ test("HTML of the server is complete, has no inline styles, and hydrates", async
   await expect.element(page.getByText("필수").first()).toBeVisible();
   await expect.element(box("메모")).toHaveAccessibleName("메모");
 
-  const problems = hydrate(html, <FieldsFromServer />);
+  const problems = await hydrateFully(html, <FieldsFromServer />);
   await expect.poll(() => container.querySelector("label[for=memo]")).not.toBeNull();
   expect(problems).toEqual([]);
+});
+
+test.each([
+  ["text", "영수증에 적힌 이름", "다른 설명"],
+  ["an attribute", 'name="shop"', 'name="other"'],
+])("the check above does notice a mismatch in %s", async (_name, from, to) => {
+  const html = await commands.renderOnServer("fields");
+  expect(html).toContain(from);
+  expect(await hydrateFully(html.replace(from, to), <FieldsFromServer />)).not.toEqual([]);
 });
 
 test("what was typed before React arrives is still there", async () => {
