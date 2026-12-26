@@ -2,6 +2,7 @@
 
 import {
   type ButtonHTMLAttributes,
+  type KeyboardEvent,
   type ReactElement,
   type ReactNode,
   type Ref,
@@ -122,6 +123,9 @@ export function Button({
     props: {
       ...props,
       ...forTag,
+      onKeyDown: (event: KeyboardEvent) => {
+        if (event.key === "Enter" || event.key === " ") event.preventDefault();
+      },
       ref: ref as Ref<HTMLElement> | undefined,
       className: join(styles.root, styles.looks[variant][tone], styles.size[size], className),
       "aria-describedby": join(describedBy, pending && noteId),
