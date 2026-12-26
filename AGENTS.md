@@ -6,6 +6,8 @@
 
 저장소가 공개다. 이 디자인 시스템을 쓰는 앱은 "소비 관리 웹앱"까지만 적는다.
 
+새 컴포넌트를 만들거나 토큰을 더할 때는 먼저 `docs/adding-a-component.md`를 읽고 그 순서를 따른다.
+
 ## Agent skills
 
 ### Issue tracker
