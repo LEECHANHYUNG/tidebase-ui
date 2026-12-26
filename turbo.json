@@ -3,6 +3,8 @@
   // Files outside a package that change what its tasks produce.
   "globalDependencies": ["tsconfig.base.json"],
   "globalEnv": ["NODE_ENV"],
+  // By default every worktree writes to the cache of the main one.
+  "cacheDir": ".turbo/cache",
   "remoteCache": { "enabled": false },
   "tasks": {
     "build": {
