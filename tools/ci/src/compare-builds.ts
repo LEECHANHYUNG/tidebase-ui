@@ -98,9 +98,7 @@ function findDifferences(cached: Map<string, string>, fresh: Map<string, string>
 }
 
 if (import.meta.main) {
-  const { cacheWasReady, count, differences } = compareBuilds(
-    join(import.meta.dirname, "../../.."),
-  );
+  const { cacheWasReady, count, differences } = compareBuilds(process.cwd());
   const origin = cacheWasReady ? "전에 만들어 둔 캐시" : "방금 만든 캐시(전에 만든 것이 없음)";
   if (differences.length === 0) {
     report(

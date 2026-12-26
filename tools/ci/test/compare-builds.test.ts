@@ -50,3 +50,16 @@ test("it fails when a build fails", () => {
   workspace.setBuild("packages/react", "echo the reason && exit 1");
   expect(compare).toThrow("the reason");
 });
+
+test("the command fails when the builds differ, and only then", () => {
+  workspace.setBuild("packages/react", "mkdir -p dist && cp ../../outside.txt dist/");
+  workspace.write("outside.txt", "before");
+  const same = workspace.runCommand("compare-builds.ts");
+  expect(same.status).toBe(0);
+  expect(same.summary).toContain("새로 만든 빌드가 같습니다");
+
+  workspace.write("outside.txt", "after");
+  const different = workspace.runCommand("compare-builds.ts");
+  expect(different.status).toBe(1);
+  expect(different.summary).toContain("- packages/react/dist/outside.txt: 내용이 다름");
+});

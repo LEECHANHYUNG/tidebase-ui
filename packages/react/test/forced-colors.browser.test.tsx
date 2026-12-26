@@ -62,7 +62,9 @@ describe.skipIf(server.browser === "webkit")("high contrast mode", () => {
     );
     await expect.element(page.getByTestId("own")).toBeVisible();
     for (const name of ["button", "lucide", "own"]) {
-      const { color, borderColor, borderStyle, borderWidth } = getComputedStyle(find(name));
+      const { color, backgroundColor, borderColor, borderStyle, borderWidth } = getComputedStyle(
+        find(name),
+      );
       expect({ name, color, borderColor, borderStyle, borderWidth }).toEqual({
         name,
         color: read(it.color),
@@ -70,6 +72,7 @@ describe.skipIf(server.browser === "webkit")("high contrast mode", () => {
         borderStyle: "solid",
         borderWidth: "1px",
       });
+      expect(borderColor).not.toBe(backgroundColor);
     }
     // The first <svg>, because a pending button has a second one.
     expect(getComputedStyle(find("lucide").querySelector("svg")!).stroke).toBe(read(it.color));

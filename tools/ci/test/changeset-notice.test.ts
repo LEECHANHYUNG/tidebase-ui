@@ -61,6 +61,36 @@ test.each([
   expect(isMissing()).toBe(false);
 });
 
+test("a source file with a name that is not English needs a changeset too", () => {
+  change({ "packages/react/src/버튼.js": "" });
+  expect(isMissing()).toBe(true);
+});
+
+test("a changeset with a name that is not English counts", () => {
+  change({ "packages/react/src/index.js": "changed", ".changeset/버튼-수정.md": patch });
+  expect(isMissing()).toBe(false);
+});
+
+test("the command warns on the pull request without failing, and only when one is missing", () => {
+  change({ "docs/decisions.md": "" });
+  const enough = workspace.runCommand("changeset-notice.ts", "feat/base");
+  expect(enough).toMatchObject({ status: 0, summary: "" });
+  expect(enough.stdout).not.toContain("::warning");
+
+  change({ "packages/react/src/index.js": "changed" });
+  const missing = workspace.runCommand("changeset-notice.ts", "feat/base");
+  expect(missing.status).toBe(0);
+  expect(missing.stdout).toMatch(
+    /^::warning title=.*변경 설명 파일이 없습니다.*::.*pnpm changeset/m,
+  );
+  expect(missing.summary).toContain("변경 설명 파일이 없습니다");
+});
+
+test("the command fails when it cannot tell", () => {
+  expect(workspace.runCommand("changeset-notice.ts", "origin/nowhere").status).toBe(1);
+  expect(workspace.runCommand("changeset-notice.ts").status).toBe(1);
+});
+
 test("a pull request on top of another one is compared with that one", () => {
   change({ "docs/decisions.md": "" });
   expect(isMissing("feat/base")).toBe(false);

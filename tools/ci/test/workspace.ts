@@ -1,4 +1,4 @@
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import {
   cpSync,
   existsSync,
@@ -7,6 +7,7 @@ import {
   mkdtempSync,
   readFileSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -77,6 +78,21 @@ export function createWorkspace() {
     execFileSync(command, args, { cwd: root, encoding: "utf8", stdio: "pipe" });
   run("git", "init", "--quiet", "--initial-branch=main");
 
+  /** Runs a command of this package in the copy, as GitHub would run it for real. */
+  const runCommand = (file: string, ...args: string[]) => {
+    write("summary.md", "");
+    const { status, stdout } = spawnSync(
+      "node",
+      [join(repository, "tools/ci/src", file), ...args],
+      {
+        cwd: root,
+        env: { ...process.env, GITHUB_ACTIONS: "true", GITHUB_STEP_SUMMARY: path("summary.md") },
+        encoding: "utf8",
+      },
+    );
+    return { status, stdout, summary: readFileSync(path("summary.md"), "utf8") };
+  };
+
   const edit = (name: string, change: (text: string) => string) =>
     write(name, change(readFileSync(path(name), "utf8")));
 
@@ -86,11 +102,15 @@ export function createWorkspace() {
     write,
     edit,
     run,
+    runCommand,
     setBuild: (folder: string, build: string) =>
       edit(`${folder}/package.json`, (text) => {
         const manifest = JSON.parse(text) as Manifest;
         return JSON.stringify({ ...manifest, scripts: { ...manifest.scripts, build } });
       }),
+    /** Gives a package what is installed for the real one, so that its own tools can run. */
+    install: (folder: string) =>
+      symlinkSync(join(repository, folder, "node_modules"), path(`${folder}/node_modules`), "dir"),
     exists: (name: string) => existsSync(path(name)),
     remove: (name: string) => rmSync(path(name)),
     dispose: () => rmSync(root, { recursive: true, force: true }),

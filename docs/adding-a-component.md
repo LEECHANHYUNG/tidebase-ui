@@ -15,7 +15,7 @@
 6. **Storybook.** `apps/storybook/src/<이름>.stories.tsx`에 모든 모양과 상태를 넣는다. 두 테마는 저절로 함께 나온다.
 7. **시험 앱.** 서버 컴포넌트, 화면 키보드, 터치처럼 진짜 Next.js나 휴대폰에서 달라질 것이 있으면 `apps/trial`에 화면과 테스트를 더한다. 사람만 확인할 수 있는 것은 [직접 확인할 것](./manual-checks.md)에 적는다.
 8. **변경 설명 파일.** `pnpm changeset`을 실행해 어느 패키지가 어떻게 달라지는지 적고 함께 커밋한다. 이 글이 배포할 때 변경 기록이 된다. 패키지를 쓰는 사람에게 달라지는 것이 없으면 `pnpm changeset --empty`로 빈 파일을 만든다.
-9. **용량.** `pnpm size`로 새 컴포넌트가 표에 나오는지, 다른 컴포넌트가 뜻하지 않게 커지지 않았는지 본다. 표의 한 줄은 `src/index.ts`나 `src/experimental.ts`가 불러오는 파일 하나다. 부품이 여럿이면 한 파일에서 내보내야 한 줄로 나온다.
+9. **용량.** `pnpm size`로 새 컴포넌트가 표에 나오는지, 다른 컴포넌트가 뜻하지 않게 커지지 않았는지 본다. 표의 한 줄은 `src/index.ts`나 `src/experimental.ts`가 내보내는 파일 하나다. 부품이 여럿이면 한 파일에서 내보내야 한 줄로 나온다.
 
 ## 명령
 
@@ -57,5 +57,7 @@ PR을 열면 GitHub Actions가 위의 명령을 돌린다(`.github/workflows/che
 - **`캐시를 쓴 빌드와 새로 만든 빌드가 다릅니다`:** 빌드가 읽는 파일이나 환경 변수가 `turbo.json`에 없다. 그 task의 `inputs`나 `env`에 적는다.
 - **`변경 설명 파일이 없습니다`:** 경고일 뿐 막지 않는다. 8번을 한다.
 - **`Changesets failed`:** 변경 설명 파일이나 `.changeset/config.json`을 읽지 못했다. 함께 나온 글을 본다.
-- **`cannot be told apart`:** 공개 파일은 `export { ... } from "./<이름>.tsx"`만 적어야 한다.
+- **`cannot be told apart`:** 공개 파일이 무언가를 직접 만들거나 다른 패키지를 `export *`로 내보낸다. 만드는 코드는 `src/<이름>.tsx`로 옮기고, 공개 파일에는 `export { ... } from "./<이름>.tsx"`만 적는다. 컴포넌트 수만큼 여러 줄이어도 되고 `as`로 이름을 바꿔도 된다.
+- **`is a test that never runs`:** 테스트 파일의 이름이 그 패키지의 `vitest.config.ts`가 찾는 이름과 달라 실행되지 않는다. 5번의 이름으로 바꾼다.
+- **`has no "typecheck" script`, `has tests but no "test" script`, `has browser tests but no "test:firefox" script`:** 그 패키지의 `package.json`에 스크립트가 없어 검사가 말없이 빠진다. `packages/react`의 것을 보고 더한다.
 - **검사를 새로 더했다:** `all-checks`의 `needs`에도 적는다. 빠뜨리면 `tools/ci`의 테스트가 실패한다.

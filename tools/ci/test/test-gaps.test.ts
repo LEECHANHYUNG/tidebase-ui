@@ -1,0 +1,80 @@
+import { cpSync } from "node:fs";
+import { join } from "node:path";
+import { afterEach, beforeEach, describe, expect, test } from "vitest";
+import { findTestGaps } from "./test-gaps.ts";
+import { createWorkspace, repository, type Workspace } from "./workspace.ts";
+
+test("every test of this repository runs, in every browser it is meant for", () => {
+  expect(findTestGaps(repository)).toEqual([]);
+});
+
+describe("in a copy", () => {
+  const folder = "packages/react";
+  let workspace: Workspace;
+
+  beforeEach(() => {
+    workspace = createWorkspace();
+    workspace.install(folder);
+    cpSync(
+      join(repository, folder, "vitest.config.ts"),
+      workspace.path(`${folder}/vitest.config.ts`),
+    );
+    for (const name of ["button.browser.test.tsx", "position.test.ts", "keys.ts"]) {
+      workspace.write(`${folder}/test/${name}`, "");
+    }
+  });
+  afterEach(() => workspace.dispose());
+
+  const setScript = (name: string, script?: string) =>
+    workspace.edit(`${folder}/package.json`, (text) => {
+      const manifest = JSON.parse(text) as { scripts: Record<string, string> };
+      return JSON.stringify({ ...manifest, scripts: { ...manifest.scripts, [name]: script } });
+    });
+
+  test("tests with the right names leave no gap, and neither do their helpers", () => {
+    expect(findTestGaps(workspace.root)).toEqual([]);
+  });
+
+  test("a test with a name that Vitest does not look for never runs", () => {
+    const files = [
+      "src/slider.browser.test.tsx",
+      "test/Dialog.Test.tsx",
+      "test/button.browser.spec.tsx",
+      "test/card.browser.tests.tsx",
+      "test/checkbox.test.tsx",
+      "test/input.test.browser.tsx",
+      "test/switch_test.ts",
+      "test/체크박스.test.tsx",
+    ].map((file) => `${folder}/${file}`);
+    for (const file of files) workspace.write(file, "");
+    expect(findTestGaps(workspace.root).sort()).toEqual(
+      files.map((file) => `${file} is a test that never runs`),
+    );
+  });
+
+  test.each([
+    ["typecheck", 'has no "typecheck" script'],
+    ["test", 'has tests but no "test" script'],
+    ["test:firefox", 'has browser tests but no "test:firefox" script'],
+    ["test:webkit", 'has browser tests but no "test:webkit" script'],
+  ])("a missing %s script is noticed", (name, gap) => {
+    setScript(name);
+    expect(findTestGaps(workspace.root)).toEqual([`${folder} ${gap}`]);
+  });
+
+  test("a script that runs another browser than its name says is noticed", () => {
+    setScript("test:firefox", "vitest run");
+    expect(findTestGaps(workspace.root)).toEqual([
+      `${folder}/test/button.browser.test.tsx does not run in firefox with "test:firefox"`,
+    ]);
+  });
+
+  test("a new package is checked without naming it anywhere", () => {
+    workspace.write("packages/charts/package.json", '{ "name": "@tidebase-ui/charts" }');
+    workspace.write("packages/charts/test/line.browser.test.tsx", "");
+    expect(findTestGaps(workspace.root)).toEqual([
+      'packages/charts has no "typecheck" script',
+      'packages/charts has tests but no "test" script',
+    ]);
+  });
+});
