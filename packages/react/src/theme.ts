@@ -22,11 +22,27 @@ export const themeCookie = (theme: Theme) => `${themeCookieName}=${theme}${ATTRI
  * Goes into an inline `<script>` in `<head>`, on every page. It sets the saved theme
  * before anything is drawn, and saves it again: browsers delete a cookie some time after
  * it was written, Safari as soon as after 7 days, even if someone comes back every day.
+ *
+ * Then it stays, because the saved theme gets lost on a page that was made ahead of time
+ * - when the browser brings the page back from memory: no script runs again, and the
+ *   theme may have changed on another page meanwhile. Nothing fades then, for the same
+ *   reason as in `setTheme`;
+ * - when React starts over after a hydration error. It takes every attribute off `<html>`
+ *   and writes those in the code, all at once. Only that looks like a theme that was gone
+ *   and came back, so whoever sets the attribute without saving it is left alone.
  */
-export const themeScript = `(()=>{let t=/(?:^|; )${themeCookieName}=(light|dark|system)(?:;|$)/.exec(document.cookie)?.[1];if(t){document.documentElement.dataset.theme=t;document.cookie="${themeCookieName}="+t+"${ATTRIBUTES}"}})()`;
+export const themeScript = [
+  "(()=>{let p=document.documentElement,f=()=>{",
+  `let t=/(?:^|; )${themeCookieName}=(light|dark|system)(?:;|$)/.exec(document.cookie)?.[1];`,
+  `if(t){p.dataset.theme=t;document.cookie="${themeCookieName}="+t+"${ATTRIBUTES}"}};f();`,
+  'addEventListener("pageshow",e=>{if(e.persisted){f();',
+  "document.getAnimations().forEach(e=>e instanceof CSSTransition&&e.finish())}});",
+  "new MutationObserver(r=>r[1]&&r.some(e=>e.oldValue===null)&&f())",
+  '.observe(p,{attributeFilter:["data-theme"],attributeOldValue:true})})()',
+].join("");
 
 /**
  * Lets `themeScript` run under a strict Content-Security-Policy. Put it into `script-src`,
  * in single quotes. It changes whenever the script does, so do not copy the value.
  */
-export const themeScriptHash = "sha256-YiXJOBvHpI9hrpCDflZv62PcXV33r2xMwIohB3OId9I=";
+export const themeScriptHash = "sha256-vdbFJLirbWM38PJLlmnwvAC0v7mV9HbtnRs+TCGnhCA=";

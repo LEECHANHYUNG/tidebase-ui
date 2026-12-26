@@ -8,11 +8,13 @@ import {
   useTheme,
 } from "@tidebase-ui/react";
 import { Menu, MenuContent, MenuItem, MenuTrigger } from "@tidebase-ui/react/experimental";
-import { afterEach, beforeEach, describe, expect, test } from "vitest";
+import { hydrateRoot, type Root } from "react-dom/client";
+import { renderToString } from "react-dom/server";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { commands, page } from "vitest/browser";
 import "@tidebase-ui/react/styles.css";
 import { expectAccessible } from "./axe.ts";
-import { container, hydrate, render } from "./render.tsx";
+import { container, hydrate, render, watchProblems } from "./render.tsx";
 
 /** The background of a page and of what floats, from docs/design. */
 const PAGE = { light: "oklch(0.94 0.014 340)", dark: "oklch(0.17 0.018 330)" };
@@ -267,5 +269,137 @@ describe("the script for <head>", () => {
     run();
     expect(html.dataset.theme).toBe("system");
     expect(saved()).toBeUndefined();
+  });
+
+  describe("when React starts over and draws <html> from the code again", () => {
+    const Page = ({ by }: { by: string }) => (
+      <html lang="en" data-theme="system" suppressHydrationWarning>
+        <head>
+          <title>Page</title>
+          {/* biome-ignore lint/security/noDangerouslySetInnerHtml: This is how a product adds it. */}
+          <script dangerouslySetInnerHTML={{ __html: themeScript }} />
+        </head>
+        <body>{by}</body>
+      </html>
+    );
+    let frame: HTMLIFrameElement;
+    let root: Root | undefined;
+    afterEach(() => {
+      root?.unmount();
+      frame.remove();
+    });
+
+    /** A page where the browser draws other text than the server did, in a frame of its own. */
+    async function openBrokenPage() {
+      frame = document.createElement("iframe");
+      frame.srcdoc = `<!doctype html>${renderToString(<Page by="server" />)}`;
+      const loaded = new Promise((done) => frame.addEventListener("load", done));
+      document.body.append(frame);
+      await loaded;
+      const page = frame.contentDocument!;
+      const before = page.documentElement.dataset.theme;
+      const drawn = new Set<string | undefined>();
+      const look = () => {
+        drawn.add(page.documentElement.dataset.theme);
+        frame.contentWindow?.requestAnimationFrame(look);
+      };
+      frame.contentWindow!.requestAnimationFrame(look);
+
+      watchProblems();
+      const errors: unknown[] = [];
+      root = hydrateRoot(page, <Page by="browser" />, {
+        onRecoverableError: (error) => errors.push(error),
+      });
+      await expect.poll(() => page.body.textContent).toBe("browser");
+      await new Promise((done) => setTimeout(done, 100));
+      expect(errors).toHaveLength(1);
+      return { before, drawn: [...drawn], after: page.documentElement.dataset.theme };
+    }
+
+    test.each(themes)("a saved `%s` stays in every frame", async (theme) => {
+      save(theme);
+      expect(await openBrokenPage()).toEqual({ before: theme, drawn: [theme], after: theme });
+      expect(saved()).toBe(theme);
+    });
+
+    test("without a cookie, the page is what the code says", async () => {
+      expect(await openBrokenPage()).toEqual({
+        before: "system",
+        drawn: ["system"],
+        after: "system",
+      });
+      expect(saved()).toBeUndefined();
+    });
+  });
+
+  test("a page that comes back from memory gets the theme that was saved meanwhile", () => {
+    const show = (persisted: boolean) =>
+      dispatchEvent(new PageTransitionEvent("pageshow", { persisted }));
+    save("light");
+    html.dataset.theme = "system";
+    run();
+    save("dark");
+    show(false);
+    expect(html.dataset.theme).toBe("light");
+    show(true);
+    expect(html.dataset.theme).toBe("dark");
+  });
+
+  test("on a page that comes back, background and text change at the same moment", async () => {
+    save("light");
+    html.dataset.theme = "system";
+    run();
+    render(<Button>Save</Button>);
+    const button = page.getByRole("button", { name: "Save" });
+    await expect.element(button).toBeVisible();
+    save("dark");
+    dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true }));
+    const { backgroundColor, color } = getComputedStyle(button.element());
+    expect({ backgroundColor, color }).toEqual({
+      backgroundColor: "oklch(0.82 0.11 338)",
+      color: "oklch(0.22 0.05 335)",
+    });
+  });
+
+  describe("does not undo what someone else set", () => {
+    /** Long enough for whatever watches the page to act. */
+    const settle = () => new Promise((done) => setTimeout(done));
+    beforeEach(() => {
+      html.dataset.theme = "system";
+      save("dark");
+      run();
+      expect(html.dataset.theme).toBe("dark");
+    });
+
+    test("a theme that is not saved, such as a preview", async () => {
+      html.dataset.theme = "light";
+      await settle();
+      expect(html.dataset.theme).toBe("light");
+      delete html.dataset.theme;
+      await settle();
+      expect(html.dataset.theme).toBeUndefined();
+      html.dataset.theme = "light";
+      await settle();
+      expect(html.dataset.theme).toBe("light");
+      expect(saved()).toBe("dark");
+    });
+
+    test("a theme from setTheme() when the browser refuses to save it", async () => {
+      vi.spyOn(document, "cookie", "set").mockImplementation(() => {});
+      setTheme("light");
+      await settle();
+      expect(html.dataset.theme).toBe("light");
+      expect(saved()).toBe("dark");
+    });
+
+    test("a part of the page", async () => {
+      const part = container.appendChild(document.createElement("div"));
+      part.dataset.theme = "light";
+      part.removeAttribute("data-theme");
+      part.dataset.theme = "system";
+      await settle();
+      expect(part.dataset.theme).toBe("system");
+      expect(html.dataset.theme).toBe("dark");
+    });
   });
 });

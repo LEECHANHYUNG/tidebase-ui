@@ -21,6 +21,10 @@ export interface IconProps
    * the icon is then hidden from them.
    */
   label?: string | undefined;
+  /** Use `label`. TypeScript lets any prop with a `-` pass in JSX, unless it is listed. */
+  "aria-label"?: never;
+  /** Use `label`. */
+  "aria-labelledby"?: never;
   /** Receives the `<span>` around the icon. */
   ref?: Ref<HTMLSpanElement> | undefined;
 }
