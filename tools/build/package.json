@@ -1,0 +1,21 @@
+{
+  "name": "@tidebase-ui/build",
+  "private": true,
+  "type": "module",
+  "exports": "./src/index.ts",
+  "scripts": {
+    "typecheck": "tsc -p .",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@vanilla-extract/rollup-plugin": "^1.5.4",
+    "tsdown": "catalog:"
+  },
+  "devDependencies": {
+    "@types/node": "catalog:",
+    "@vanilla-extract/css": "^1.21.3",
+    "react": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  }
+}

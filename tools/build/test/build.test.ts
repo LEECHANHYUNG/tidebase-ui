@@ -1,0 +1,172 @@
+import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { build } from "tsdown";
+import { afterAll, beforeEach, expect, test } from "vitest";
+import { definePackage } from "../src/index.ts";
+
+// Inside this package, so that the fixtures find React.
+const cwd = join(import.meta.dirname, "../.tmp/fixture");
+
+function write(files: Record<string, string>) {
+  for (const [name, content] of Object.entries(files)) {
+    mkdirSync(dirname(join(cwd, name)), { recursive: true });
+    writeFileSync(join(cwd, name), content);
+  }
+}
+
+const run = () =>
+  build({
+    ...definePackage({ cwd, entry: { index: "src/index.ts" }, css: "styles.css" }),
+    config: false,
+    dts: false,
+    logLevel: "silent",
+  });
+
+const read = (name: string) => readFileSync(join(cwd, "dist", name), "utf8");
+
+const manifest = (fields: object) =>
+  JSON.stringify({ name: "fixture", type: "module", peerDependencies: { react: "*" }, ...fields });
+
+/** A package that is right. Each test below breaks one thing. */
+const good = {
+  "package.json": manifest({ sideEffects: ["**/*.css"] }),
+  "src/index.ts": `
+    export { Counter } from "./counter.tsx";
+    export { Title } from "./title.tsx";
+    export { add } from "./add.ts";
+  `,
+  "src/counter.tsx": `
+    "use client";
+    import { useCount } from "./use-count.ts";
+    import * as styles from "./counter.css.ts";
+    export function Counter() {
+      const [count, add] = useCount();
+      return <button className={styles.root} onClick={add}>{count}</button>;
+    }
+  `,
+  "src/use-count.ts": `
+    import { useState } from "react";
+    import { add } from "./add.ts";
+    export function useCount() {
+      const [count, setCount] = useState(0);
+      return [count, () => setCount(add)] as const;
+    }
+  `,
+  "src/counter.css.ts": `
+    import { style } from "@vanilla-extract/css";
+    export const root = style({ color: "inherit" });
+  `,
+  "src/title.tsx": "export const Title = ({ onRead, text }) => <h1 title={onRead}>{text}</h1>;",
+  "src/add.ts": "export const add = (value: number) => value + 1;",
+};
+
+beforeEach(() => {
+  rmSync(cwd, { recursive: true, force: true });
+  write(good);
+});
+afterAll(() => rmSync(cwd, { recursive: true, force: true }));
+
+test("writes one JavaScript file per source file and one CSS file in the layer", async () => {
+  await run();
+  expect(readdirSync(join(cwd, "dist")).sort()).toEqual([
+    "add.js",
+    "counter.css.js",
+    "counter.js",
+    "index.js",
+    "styles.css",
+    "title.js",
+    "use-count.js",
+  ]);
+  expect(read("counter.js")).toMatch(/^"use client";/);
+  for (const name of ["index.js", "title.js", "use-count.js", "add.js"]) {
+    expect(read(name)).not.toContain("use client");
+  }
+  expect(read("styles.css")).toMatch(/^@layer tidebase \{\n\.counter_root__\w+ \{/);
+});
+
+test("puts the CSS of other packages first", async () => {
+  write({
+    "node_modules/other/package.json": '{ "name": "other" }',
+    "node_modules/other/other.css": "@layer tidebase { :root { --tide-a: 1px; } }\n",
+  });
+  const config = definePackage({
+    cwd,
+    entry: { index: "src/index.ts" },
+    css: "styles.css",
+    cssBefore: ["other/other.css"],
+  });
+  await build({ ...config, config: false, dts: false, logLevel: "silent" });
+  expect(read("styles.css")).toMatch(
+    /^@layer tidebase \{ :root [^\n]+\n@layer tidebase \{\n\.counter_root/,
+  );
+});
+
+test.each<[string, Record<string, string>, RegExp]>([
+  [
+    '"use client" is missing where a hook is used',
+    { "src/counter.tsx": good["src/counter.tsx"].replace('"use client";', "") },
+    /use-count\.js uses useState, so it or a file that imports it needs "use client"/,
+  ],
+  [
+    '"use client" is missing where an event handler is set',
+    { "src/title.tsx": "export const Title = () => <h1 onClick={() => {}}>Title</h1>;" },
+    /title\.js uses onClick/,
+  ],
+  [
+    '"use client" is missing where a hook is used through the whole of React',
+    {
+      "src/title.tsx": `
+        import * as React from "react";
+        export const Title = () => <h1>{React.useState(0)[0]}</h1>;
+      `,
+    },
+    /title\.js uses useState/,
+  ],
+  [
+    '"use client" is on a component without anything client-only',
+    { "src/title.tsx": '"use client"; export const Title = () => <h1>Title</h1>;' },
+    /title\.js does not need "use client": nothing in it is client-only/,
+  ],
+  [
+    '"use client" is on a plain function',
+    { "src/add.ts": `"use client"; ${good["src/add.ts"]}` },
+    /add\.js does not need "use client": nothing in it is client-only/,
+  ],
+  [
+    '"use client" is on a file that only client files import',
+    { "src/use-count.ts": `"use client"; ${good["src/use-count.ts"]}` },
+    /use-count\.js does not need "use client": only client files import it/,
+  ],
+  ["`sideEffects` is missing", { "package.json": manifest({}) }, /needs a `sideEffects` list/],
+  [
+    "`sideEffects` is false",
+    { "package.json": manifest({ sideEffects: false }) },
+    /needs a `sideEffects` list/,
+  ],
+  [
+    "`sideEffects` leaves out the CSS",
+    { "package.json": manifest({ sideEffects: ["./other.css"] }) },
+    /leaves out dist\/styles\.css/,
+  ],
+  [
+    "`sideEffects` lists JavaScript made from styles",
+    { "package.json": manifest({ sideEffects: ["*.css", "*.css.js"] }) },
+    /must not list dist\/counter\.css\.js/,
+  ],
+  [
+    "React is not declared, so it would be copied into dist",
+    { "package.json": manifest({ sideEffects: ["**/*.css"], peerDependencies: {} }) },
+    /react/,
+  ],
+  [
+    "JavaScript imports CSS",
+    {
+      "package.json": manifest({ sideEffects: ["**/*.css"], dependencies: { other: "*" } }),
+      "src/add.ts": `import "other/other.css"; ${good["src/add.ts"]}`,
+    },
+    /add\.js imports CSS/,
+  ],
+])("the build fails when %s", async (_name, change, message) => {
+  write(change);
+  await expect(run()).rejects.toThrow(message);
+});
