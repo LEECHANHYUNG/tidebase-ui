@@ -8,6 +8,8 @@ async function bundle(code: string) {
     configFile: false,
     root: import.meta.dirname,
     logLevel: "silent",
+    // Vitest sets it to "test", which would keep the warnings for development.
+    define: { "process.env.NODE_ENV": '"production"' },
     build: {
       write: false,
       minify: false,
@@ -43,6 +45,12 @@ test("a product gets only the components it uses", async () => {
   expect(js).not.toContain("menuitem");
   expect(js).not.toContain("showPopover");
   expect(css).toBe("");
+});
+
+test("warnings for development are left out", async () => {
+  const { js } = await bundle('import { Button } from "@tidebase-ui/react"; console.log(Button);');
+  expect(js).not.toContain("does not pass on");
+  expect(js).not.toContain("data-tide-render");
 });
 
 test("class names do not stay behind when their component is not used", async () => {

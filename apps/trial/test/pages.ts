@@ -91,6 +91,7 @@ export function checkPages(mode: "dev" | "start") {
         /<a [^>]*class="button_root[^>]*href="\/scroll"|<a [^>]*href="\/scroll"[^>]*class="button_root/,
       );
       expect(html).not.toMatch(/<[^>]+\sstyle=/);
+      expect(html.includes("data-tide-render")).toBe(mode === "dev");
 
       const { page, problems } = await open(path);
       const link = (name: string) => page.getByRole("link", { name, exact: true });
