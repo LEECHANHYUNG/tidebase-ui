@@ -117,8 +117,11 @@ test("a pull request that changes pictures waits for the approval of the owner",
   const check = jobs.pictures?.steps.at(-1);
   expect(check).toMatchObject({
     if: "github.event_name == 'pull_request'",
-    run: 'node tools/ci/src/changed-pictures.ts "origin/$BASE_REF"',
+    run: "node tools/ci/src/changed-pictures.ts",
+    env: { HEAD_SHA: expect.stringContaining(" github.event.pull_request.head.sha ") },
   });
+  // Any branch can be the base by the time that it runs again.
+  expect(jobs.pictures?.steps[0]?.with).toMatchObject({ "fetch-depth": 0 });
 });
 
 test.each(workflows)("%s gives code from a fork nothing to steal or change", (name) => {

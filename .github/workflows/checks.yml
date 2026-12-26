@@ -119,15 +119,16 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          # Compares with the branch below, which may not be main.
+          # Compares with the branch that is below now, which may be any of them.
           fetch-depth: 0
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .node-version
       - if: github.event_name == 'pull_request'
-        run: node tools/ci/src/changed-pictures.ts "origin/$BASE_REF"
+        # It asks GitHub for the base. The event of a run that runs again has the old one.
+        run: node tools/ci/src/changed-pictures.ts
         env:
-          BASE_REF: ${{ github.base_ref }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           PULL_REQUEST: ${{ github.event.pull_request.number }}
           GITHUB_TOKEN: ${{ github.token }}
 
