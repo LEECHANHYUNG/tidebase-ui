@@ -21,6 +21,7 @@ export interface IconProps
    * the icon is then hidden from them.
    */
   label?: string | undefined;
+  /** Receives the `<span>` around the icon. */
   ref?: Ref<HTMLSpanElement> | undefined;
 }
 

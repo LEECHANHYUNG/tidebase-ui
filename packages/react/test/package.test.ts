@@ -23,9 +23,25 @@ test("a product gets only the components it uses", async () => {
     "dist/button.css.js",
     "dist/button.js",
     "dist/join.js",
+    "dist/messages.js",
     "dist/render.js",
     "dist/shared.css.js",
   ]);
+});
+
+test("a product pays for a language only when it uses it", async () => {
+  const hangul = /[\uac00-\ud7a3]/;
+  const english = await bundle(`
+    import { Button, koMessages, MessagesProvider } from "@tidebase-ui/react";
+    console.log(Button, MessagesProvider);
+  `);
+  expect(english.js).toContain("In progress");
+  expect(english.js).not.toMatch(hangul);
+  expect(english.files).not.toContain("dist/ko.js");
+  const korean = await bundle(
+    'import { koMessages } from "@tidebase-ui/react"; console.log(koMessages);',
+  );
+  expect(korean.js).toMatch(hangul);
 });
 
 test("warnings for development are left out", async () => {

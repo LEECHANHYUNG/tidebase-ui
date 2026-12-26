@@ -12,6 +12,7 @@ import {
 import { announce } from "./announce.ts";
 import * as styles from "./button.css.ts";
 import { join } from "./join.ts";
+import { useMessages } from "./messages.tsx";
 import { resolveRender, useRender } from "./render.ts";
 
 export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
@@ -25,7 +26,10 @@ export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
    * @default "brand"
    */
   tone?: "neutral" | "brand" | "danger";
-  /** @default "medium" */
+  /**
+   * How high it is and how much space is inside.
+   * @default "medium"
+   */
   size?: "small" | "medium";
   /**
    * The action is still running. The button keeps focus and its name, but pressing it
@@ -35,7 +39,8 @@ export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
    */
   pending?: boolean;
   /**
-   * What screen readers say while `pending`.
+   * What screen readers say while `pending`. Without it they say the word that
+   * `<MessagesProvider>` has for it.
    * @default "In progress"
    */
   pendingLabel?: string;
@@ -54,6 +59,7 @@ export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
    * pass on every prop and end up as `<a href>`. Props for forms are left out.
    */
   render?: ReactElement;
+  /** Receives the `<button>`, or the `<a>` that `render` draws. */
   ref?: Ref<HTMLButtonElement | HTMLAnchorElement> | undefined;
 }
 
@@ -65,7 +71,7 @@ export function Button({
   tone = "brand",
   size = "medium",
   pending = false,
-  pendingLabel = "In progress",
+  pendingLabel,
   disabled = false,
   render,
   className,
@@ -87,10 +93,12 @@ export function Button({
   const isDisabled = disabled && !pending;
   const node = useRef<HTMLElement>(null);
   const noteId = useId();
+  const messages = useMessages();
+  const note = pendingLabel ?? messages.pending;
 
   useEffect(() => {
-    if (pending && node.current) return announce(pendingLabel, node.current);
-  }, [pending, pendingLabel]);
+    if (pending && node.current) return announce(note, node.current);
+  }, [pending, note]);
 
   // A link has no `disabled`. This is as close as it gets: out of the Tab order, and
   // screen readers call it unavailable.
@@ -135,7 +143,7 @@ export function Button({
             <>
               <Spinner />
               <span id={noteId} hidden>
-                {pendingLabel}
+                {note}
               </span>
             </>
           )}
