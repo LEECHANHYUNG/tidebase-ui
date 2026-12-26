@@ -91,7 +91,7 @@ PR을 열면 GitHub Actions가 위의 명령을 돌린다(`.github/workflows/che
 - **한 브라우저에서만 실패한다:** 같은 이름의 명령을 내 컴퓨터에서 돌린다. 내 컴퓨터에서는 통과하면 운영체제 차이일 수 있다. PR 검사는 Linux에서 돈다.
 - **`캐시를 쓴 빌드와 새로 만든 빌드가 다릅니다`:** 빌드가 읽는 파일이나 환경 변수가 `turbo.json`에 없다. 그 task의 `inputs`나 `env`에 적는다.
 - **`변경 설명 파일이 없습니다`:** 경고일 뿐 막지 않는다. 10번을 한다.
-- **`Screenshot does not match the stored reference`:** 모양이 바뀌었다. 실행 화면 아래의 Artifacts에서 `index.html`을 열고 실패한 시험을 누르면 기준, 실제, 차이 사진이 나온다. 뜻한 변화가 아니면 코드를 고친다. 뜻한 변화이면 [기준 사진 넣기](#기준-사진-넣기)를 따른다. 같은 코드가 어떤 때만 실패하면 사진을 바꾸지 말고 무엇이 움직이는지 찾는다.
+- **`Screenshot does not match the stored reference`:** 모양이 바뀌었다. 실행 화면 아래의 Artifacts에서 `index.html`을 열고 실패한 시험을 누르면 기준, 실제, 차이 사진이 나온다. 압축하지 않은 파일이라 `gh run download`로는 받지 못한다. 뜻한 변화가 아니면 코드를 고친다. 뜻한 변화이면 [기준 사진 넣기](#기준-사진-넣기)를 따른다. 같은 코드가 어떤 때만 실패하면 사진을 바꾸지 말고 무엇이 움직이는지 찾는다.
 - **`No existing reference screenshot found`:** 새 모습의 기준 사진이 없다. [기준 사진 넣기](#기준-사진-넣기)를 따른다.
 - **`Delete these pictures of`, `no pictures are left of a test that is gone`:** 찍지 않는 사진이 남았다. 지운다. 남겨 두면 이름만 바꿔 모양이 바뀐 것을 숨길 수 있다.
 - **`이미 있던 기준 사진이 바뀌었습니다`:** 관리자가 볼 때까지 기다린다. [기준 사진 넣기](#기준-사진-넣기)의 마지막 두 문단을 본다.
