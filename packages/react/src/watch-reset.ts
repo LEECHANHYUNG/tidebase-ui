@@ -3,13 +3,16 @@
  * stops that. The event arrives before the values change, and the product can still stop it.
  */
 export function watchReset(input: HTMLInputElement, after: () => void): () => void {
-  const { ownerDocument } = input;
+  const root = input.getRootNode();
+  // The event does not leave a shadow root. A tag that is not on the page yet has another root
+  // than it will have there.
+  const place = "host" in root ? (root as ShadowRoot) : input.ownerDocument;
   const onReset = (event: Event) => {
     if (event.target !== input.form) return;
     setTimeout(() => {
       if (!event.defaultPrevented) after();
     });
   };
-  ownerDocument.addEventListener("reset", onReset, true);
-  return () => ownerDocument.removeEventListener("reset", onReset, true);
+  place.addEventListener("reset", onReset, true);
+  return () => place.removeEventListener("reset", onReset, true);
 }
