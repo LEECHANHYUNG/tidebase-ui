@@ -14,6 +14,7 @@ export interface SkeletonProps
   /**
    * What will be here. `text` is one line, as high as a line of the text around it. `box` is
    * anything else, 80px high unless `className` or `style` says otherwise. Both fill the width.
+   * In a row of a flex box they have none until you set `flex` or `width`.
    * @default "text"
    */
   variant?: "text" | "box";
