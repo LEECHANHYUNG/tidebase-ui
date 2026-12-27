@@ -525,6 +525,26 @@ describe.each(both)("%s", (_name, Control, role) => {
   });
 });
 
+test("the thumb of a switch slides, but not for a user who wants less motion", async () => {
+  render(<Switch aria-label="Alerts" />);
+  const tag = () => page.getByRole("switch").element() as HTMLInputElement;
+  await expect.element(page.getByRole("switch")).toBeVisible();
+  /** Asks right after a press, while it would be on its way. */
+  const slides = () => {
+    tag().click();
+    const thumb = tag().parentElement!.lastElementChild!;
+    return thumb.getAnimations().length > 0;
+  };
+  expect(slides()).toBe(true);
+  await commands.emulateMedia({ reducedMotion: "reduce" });
+  try {
+    await settle();
+    expect(slides()).toBe(false);
+  } finally {
+    await commands.emulateMedia({ reducedMotion: "no-preference" });
+  }
+});
+
 test("a reset of the product inside of the layer does not change how it looks", async () => {
   const style = document.createElement("style");
   style.textContent = `@layer tidebase.reset {
