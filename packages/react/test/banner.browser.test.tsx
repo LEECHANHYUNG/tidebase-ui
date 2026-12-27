@@ -519,6 +519,151 @@ describe("closing", () => {
     await expect.poll(place).toBe("text");
   });
 
+  describe("next to something that hears the arrow keys", () => {
+    const kinds = ["out", "in"].map((it) => (
+      <SegmentedControlItem key={it} value={it}>
+        {it}
+      </SegmentedControlItem>
+    ));
+    const groups: [string, ReactNode, unknown][] = [
+      [
+        "a segmented control",
+        <SegmentedControl aria-label="Kind" name="kind" defaultValue="in">
+          {kinds}
+        </SegmentedControl>,
+        ["in"],
+      ],
+      [
+        "filter chips",
+        <FilterChips aria-label="Kind" defaultValue={["in"]}>
+          <FilterChipsItem value="out">out</FilterChipsItem>
+          <FilterChipsItem value="in">in</FilterChipsItem>
+        </FilterChips>,
+        [],
+      ],
+      [
+        "checkboxes",
+        <CheckboxGroup aria-label="Kind" name="kind" defaultValue={["in"]}>
+          <Checkbox value="out" aria-label="out" />
+          <Checkbox value="in" aria-label="in" />
+        </CheckboxGroup>,
+        ["in"],
+      ],
+    ];
+
+    test.each(groups)("%s: a key changes nothing, and Tab goes there", async (_name, ui, value) => {
+      render(
+        <form>
+          <Banner>Saved</Banner>
+          {ui}
+          <p>After</p>
+          <button type="button">Send</button>
+        </form>,
+      );
+      await expect.element(close()).toBeVisible();
+      const form = container.querySelector("form")!;
+      const group = form.children[1]!;
+      const look = () => [
+        new FormData(form).getAll("kind"),
+        [...group.querySelectorAll("[aria-checked], [aria-pressed], input")].map((it) =>
+          it instanceof HTMLInputElement
+            ? it.checked
+            : [it.getAttribute("aria-checked"), it.getAttribute("aria-pressed")],
+        ),
+      ];
+      const before = look();
+      expect(before[0]).toEqual(value);
+      await closeByKey();
+      await expect.poll(() => page.getByText("Saved").elements()).toHaveLength(0);
+      await expect.poll(focused).not.toBe(document.body);
+      for (const key of ["{ArrowDown}", "{ArrowUp}", "{ArrowRight}", " ", "i"]) {
+        await userEvent.keyboard(key);
+      }
+      await wait(50);
+      expect(look()).toEqual(before);
+      await userEvent.keyboard(TAB);
+      expect(group.contains(focused())).toBe(true);
+    });
+
+    // Of the same kind as what will be there one day, such as tabs.
+    test.each([
+      "application",
+      "combobox",
+      "grid",
+      "listbox",
+      "menu",
+      "menubar",
+      "radiogroup",
+      "slider",
+      "spinbutton",
+      "tablist",
+      "toolbar",
+      "tree",
+      "treegrid",
+    ])("role=%s is no place for focus, and neither is what is in it", async (role) => {
+      const onKeyDown = vi.fn();
+      render(
+        <main data-testid="main">
+          <Banner>one</Banner>
+          {/* biome-ignore lint/a11y/noStaticElementInteractions: it has one of the roles above. */}
+          <div role={role} onKeyDown={onKeyDown}>
+            <Banner>two</Banner>
+            <p>Text</p>
+          </div>
+        </main>,
+      );
+      await expect.element(close(1)).toBeVisible();
+      await closeByKey(0);
+      await expect.poll(place).toBe("main");
+      await userEvent.keyboard("{ArrowDown}");
+      expect(onKeyDown).not.toHaveBeenCalled();
+      await closeByKey(0);
+      await expect.poll(place).toBe("main");
+    });
+  });
+
+  test("Tab goes on to the next button, also when a text comes after that", async () => {
+    render(
+      <main data-testid="main">
+        <p data-testid="before">Before</p>
+        <Banner>Saved</Banner>
+        <button type="button">Next</button>
+        <p>After</p>
+        <button type="button">Last</button>
+      </main>,
+    );
+    await expect.element(close()).toBeVisible();
+    await closeByKey();
+    await expect.poll(place).toBe("before");
+    await userEvent.keyboard(TAB);
+    expect(focused().textContent).toBe("Next");
+  });
+
+  test.each<[string, ReactNode]>([
+    ["banner", <Banner data-testid="next">two</Banner>],
+    ["card", <Card data-testid="next">two</Card>],
+  ])("it shows that focus is on the next %s, but only after a key", async (_name, next) => {
+    render(
+      <main>
+        <Banner>one</Banner>
+        {next}
+      </main>,
+    );
+    await expect.element(close()).toBeVisible();
+    const look = () => {
+      const { outlineStyle, outlineWidth, outlineColor } = getComputedStyle(
+        page.getByTestId("next").element(),
+      );
+      return [outlineStyle, outlineWidth, outlineColor];
+    };
+    expect(look()).toEqual(["solid", "1px", "rgba(0, 0, 0, 0)"]);
+    await closeByKey();
+    await expect.poll(place).toBe("next");
+    const [style, width, color] = look();
+    expect([style, width]).toEqual(["solid", "3px"]);
+    expect(color).not.toBe("rgba(0, 0, 0, 0)");
+  });
+
   test("focus stays close: around the banner rather than in another part of the page", async () => {
     render(
       <>
@@ -855,6 +1000,57 @@ describe("closing", () => {
       .toBe("Success Saved");
     await closeByKey();
     await expect.poll(place).toBe("dialog");
+  });
+
+  test("a tag that passes focus on to a button in it is no place", async () => {
+    const onPress = vi.fn();
+    function Own() {
+      const host = useRef<HTMLDivElement>(null);
+      useEffect(() => {
+        if (host.current!.shadowRoot) return;
+        const shadow = host.current!.attachShadow({ mode: "open", delegatesFocus: true });
+        const button = shadow.appendChild(document.createElement("button"));
+        button.textContent = "Delete";
+        button.addEventListener("click", onPress);
+      }, []);
+      return (
+        <div ref={host}>
+          <span>Text</span>
+        </div>
+      );
+    }
+    render(
+      <main data-testid="main">
+        <Banner>Saved</Banner>
+        <Own />
+      </main>,
+    );
+    await expect.element(close()).toBeVisible();
+    (close().element() as HTMLElement).focus();
+    await userEvent.keyboard("{Enter>3/}");
+    await expect.poll(place).toBe("main");
+    expect(onPress).not.toHaveBeenCalled();
+  });
+
+  test("it works in the document of a frame", async () => {
+    const frame = document.body.appendChild(document.createElement("iframe"));
+    onTestFinished(() => frame.remove());
+    const inside = frame.contentDocument!;
+    render(
+      createPortal(
+        <>
+          <Banner>Saved</Banner>
+          <p data-testid="after">After</p>
+        </>,
+        inside.body,
+      ),
+    );
+    await expect.poll(() => inside.querySelector("button")).not.toBeNull();
+    inside.querySelector("button")!.focus();
+    inside.querySelector("button")!.click();
+    await expect
+      .poll(() => (inside.activeElement as HTMLElement | null)?.dataset.testid)
+      .toBe("after");
   });
 
   test("it works in a shadow root", async () => {

@@ -180,8 +180,8 @@ function OpenBanner({
           // too, but then nothing new comes instead of it.
           if (!current.press || (current.press === "earlier" && place.isTaken())) return;
         }
-        const { activeElement } = document;
-        if (!activeElement || activeElement === document.body) place.focus();
+        const { activeElement, body } = banner.ownerDocument;
+        if (!activeElement || activeElement === body) place.focus();
       });
     };
   }, [life]);
