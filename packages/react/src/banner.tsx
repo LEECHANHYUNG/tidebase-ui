@@ -20,6 +20,7 @@ import { useMessages } from "./messages.tsx";
 import { useMergedRefs } from "./render.ts";
 import { rememberPlace } from "./restore-focus.ts";
 import { visuallyHidden } from "./shared.css.ts";
+import { watchShown } from "./watch-shown.ts";
 
 export interface BannerProps extends HTMLAttributes<HTMLDivElement> {
   /** The message. Its color and icon only repeat what kind it is. */
@@ -192,16 +193,28 @@ function OpenBanner({
     const banner = node.current as HTMLElement;
     let timer: ReturnType<typeof setTimeout> | undefined;
     let takeBack: (() => void) | undefined;
-    // The browser itself tells of an alert. It is less reliable with quieter messages.
-    if (!isImportant && banner.checkVisibility()) {
-      takeBack = say(message.current?.textContent ?? "", banner);
+    let wasShown = false;
+    const onShow = () => {
+      wasShown = true;
+      // The browser itself tells of an alert. It is less reliable with quieter messages.
+      if (isImportant) return;
+      // biome-ignore lint/performance/useDomNodeTextContent: `textContent` has what is hidden, and nothing between two paragraphs.
+      const text = message.current?.innerText ?? "";
+      takeBack = say(text.replace(/\s+/g, " ").trim(), banner);
       timer = setTimeout(takeBack, SAID);
-    }
+    };
+    /** When it shows again it is no news anymore. The browser would read an alert once more. */
+    const onHide = () => {
+      if (wasShown && banner.isConnected && !banner.checkVisibility()) setNews(false);
+    };
+    const stop = watchShown(banner, onShow, onHide);
     return () => {
+      stop();
       clearTimeout(timer);
       takeBack?.();
-      // An <Activity> hid it. When it shows again it is no news anymore.
-      if (banner.isConnected && !banner.checkVisibility()) setNews(false);
+      // An <Activity> may have hidden it. In strict mode a dialog around it can be closed for this
+      // moment only.
+      queueMicrotask(onHide);
     };
   }, [isNews, isImportant, setNews]);
 

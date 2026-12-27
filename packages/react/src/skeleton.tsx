@@ -7,6 +7,7 @@ import { useMessages } from "./messages.tsx";
 import { useMergedRefs } from "./render.ts";
 import { visuallyHidden } from "./shared.css.ts";
 import * as styles from "./skeleton.css.ts";
+import { watchShown } from "./watch-shown.ts";
 
 export interface SkeletonProps
   extends Omit<HTMLAttributes<HTMLSpanElement>, "aria-hidden" | "children"> {
@@ -59,8 +60,8 @@ export interface SkeletonGroupProps extends HTMLAttributes<HTMLDivElement> {
 }
 
 /**
- * A region that is loading. It tells screen readers so when it appears, and to whoever comes
- * across it. Draw the content in its place once that is there.
+ * A region that is loading. It tells screen readers so once it shows, and whoever comes across
+ * it. Draw the content in its place once that is there.
  */
 export function SkeletonGroup({ label, className, children, ...props }: SkeletonGroupProps) {
   const messages = useMessages();
@@ -68,7 +69,15 @@ export function SkeletonGroup({ label, className, children, ...props }: Skeleton
   const text = label || messages.loading;
 
   useEffect(() => {
-    if (note.current?.checkVisibility()) return announce(text, note.current);
+    const near = note.current as HTMLElement;
+    let takeBack: (() => void) | undefined;
+    const stop = watchShown(near, () => {
+      takeBack = announce(text, near);
+    });
+    return () => {
+      stop();
+      takeBack?.();
+    };
   }, [text]);
 
   return (
