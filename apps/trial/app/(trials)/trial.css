@@ -95,6 +95,19 @@
   .form-trial .row {
     flex-wrap: wrap;
   }
+  /* As the article about the tabs at the bottom says. Takes back the space around <body>. */
+  .tabs-trial {
+    display: flex;
+    flex-direction: column;
+    min-height: 100dvh;
+    margin: -16px;
+  }
+  .tabs-trial[data-theme] {
+    padding: 0;
+  }
+  .tabs-trial > main {
+    padding: 16px;
+  }
   /* What a card leaves on a screen that is 320px wide. */
   .small-screen {
     width: 248px;

@@ -1,0 +1,157 @@
+import { type Browser, chromium, type Page } from "playwright";
+import { afterAll, beforeAll, expect, test } from "vitest";
+import { startNext } from "./server";
+
+export function checkTabs(mode: "dev" | "start") {
+  let server: Awaited<ReturnType<typeof startNext>>;
+  let browser: Browser;
+
+  beforeAll(async () => {
+    [server, browser] = await Promise.all([startNext(mode), chromium.launch()]);
+  });
+  afterAll(async () => {
+    await browser?.close();
+    await server?.stop();
+  });
+
+  async function open(path: string, width = 390) {
+    const context = await browser.newContext({
+      viewport: { width, height: 664 },
+      hasTouch: true,
+      isMobile: true,
+    });
+    const page = await context.newPage();
+    const problems: string[] = [];
+    page.on("console", (message) => {
+      if (["error", "warning"].includes(message.type())) problems.push(message.text());
+    });
+    page.on("pageerror", (error) => problems.push(error.message));
+    await page.goto(server.url + path, { waitUntil: "networkidle" });
+    return { page, problems };
+  }
+  const tab = (page: Page, name: string) => page.getByRole("tab", { name, exact: true });
+  const viewOf = (page: Page) => new URL(page.url()).searchParams.get("view");
+  const isChosen = (page: Page, name: string) => tab(page, name).getAttribute("aria-selected");
+  /** Where the bar, its links and the end of the page are, scrolled all the way down. */
+  const measure = (page: Page) =>
+    page.evaluate(() => {
+      window.scrollTo(0, document.documentElement.scrollHeight);
+      // A phone rounds to its own pixels, and not to those of CSS.
+      const boxOf = (it: Element) => {
+        const { left, right, top, bottom } = it.getBoundingClientRect();
+        return Object.fromEntries(
+          Object.entries({ left, right, top, bottom }).map(([side, at]) => [side, Math.round(at)]),
+        ) as Record<"left" | "right" | "top" | "bottom", number>;
+      };
+      const nav = document.querySelector("nav[aria-label='주요 화면']")!;
+      const [bar, last] = [boxOf(nav.firstElementChild!), boxOf(document.querySelector("main")!)];
+      return {
+        nav: boxOf(nav).bottom,
+        left: bar.left,
+        right: bar.right,
+        top: bar.top,
+        bottom: bar.bottom,
+        lowestLink: Math.max(...[...nav.querySelectorAll("a")].map((it) => boxOf(it).bottom)),
+        end: last.bottom,
+      };
+    });
+
+  test.each(["/tabs", "/tabs?theme=dark"])(
+    "%s hydrates under a strict policy without a warning, and fits",
+    async (path) => {
+      const response = await fetch(server.url + path);
+      expect(response.headers.get("content-security-policy")).toContain("'strict-dynamic'");
+      // Next.js writes what it hands on to the browser into scripts, also what does not show.
+      const html = (await response.text()).replace(/<script.*?<\/script>/gs, "");
+      expect(html).not.toMatch(/<[^>]+\sstyle=/);
+      expect(html).toContain("월별 지출");
+      expect(html).not.toContain("연도별 지출");
+
+      const { page, problems } = await open(path, 320);
+      const countStyles = () => page.evaluate(() => document.querySelectorAll("style").length);
+      const styles = await countStyles();
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+      await tab(page, "10월").tap();
+      await expect.poll(() => page.getByText("10월에 쓴 돈").isVisible()).toBe(true);
+      expect(await countStyles()).toBe(styles);
+      expect(problems).toEqual([]);
+      await page.context().close();
+    },
+  );
+
+  test("a tab with an address goes along with it: by touch, with keys, and on the way back", async () => {
+    const { page, problems } = await open("/tabs");
+    await page.evaluate(() => Object.assign(window, { sameDocument: true }));
+    await tab(page, "연도별").tap();
+    await expect.poll(() => viewOf(page)).toBe("year");
+    await expect.poll(() => page.getByText("연도별 지출").isVisible()).toBe(true);
+
+    await tab(page, "연도별").focus();
+    await page.keyboard.press("ArrowRight");
+    await expect.poll(() => viewOf(page)).toBe("category");
+    await expect.poll(() => isChosen(page, "분류별")).toBe("true");
+    expect(await tab(page, "분류별").evaluate((it) => it === document.activeElement)).toBe(true);
+
+    await page.goBack();
+    await expect.poll(() => isChosen(page, "연도별")).toBe("true");
+    expect(viewOf(page)).toBe("year");
+    expect(await page.evaluate(() => "sameDocument" in window)).toBe(true);
+    expect(problems).toEqual([]);
+    await page.context().close();
+  });
+
+  test("Ctrl opens it in another tab of the browser, and this page stays as it is", async () => {
+    const { page } = await open("/tabs");
+    const opened = page.context().waitForEvent("page");
+    await tab(page, "연도별").click({ modifiers: ["ControlOrMeta"] });
+    const other = await opened;
+    await other.waitForLoadState();
+    expect(viewOf(other)).toBe("year");
+    expect(await isChosen(other, "연도별")).toBe("true");
+    expect([viewOf(page), await isChosen(page, "월별")]).toEqual([null, "true"]);
+    await page.context().close();
+  });
+
+  test("what was typed in a tab stays while another one shows", async () => {
+    const { page } = await open("/tabs");
+    await page.getByLabel("가게 이름").fill("새벽김밥");
+    await tab(page, "꼬리표").tap();
+    await expect.poll(() => page.getByLabel("꼬리표 이름").isVisible()).toBe(true);
+    expect(await page.getByLabel("가게 이름").isVisible()).toBe(false);
+    await tab(page, "가게").tap();
+    await expect.poll(() => page.getByLabel("가게 이름").inputValue()).toBe("새벽김밥");
+    await page.context().close();
+  });
+
+  test("the tabs at the bottom open another screen without loading the page again", async () => {
+    const { page, problems } = await open("/tabs");
+    await page.evaluate(() => Object.assign(window, { sameDocument: true }));
+    const main = page.getByRole("navigation", { name: "주요 화면" });
+    expect(await main.locator("[aria-current=page]").allTextContents()).toEqual(["탭"]);
+    await main.getByRole("link", { name: "목록" }).tap();
+    await page.waitForURL("**/list");
+    expect(await page.evaluate(() => "sameDocument" in window)).toBe(true);
+    expect(problems).toEqual([]);
+    await page.context().close();
+  });
+
+  // Chromium pretends that the screen has a home bar. Whether an iPhone says the same is in
+  // docs/manual-checks.md.
+  test("they stay clear of a home bar and a notch, and of the end of the page", async () => {
+    const { page } = await open("/tabs");
+    const plain = await measure(page);
+    expect({ nav: plain.nav, bottom: plain.bottom }).toEqual({ nav: 664, bottom: 648 });
+    expect(plain.end).toBeLessThanOrEqual(plain.top);
+
+    const cdp = await page.context().newCDPSession(page);
+    const insets = { bottom: 34, bottomMax: 34, left: 47, leftMax: 47, right: 47, rightMax: 47 };
+    await cdp.send("Emulation.setSafeAreaInsetsOverride", { insets });
+    await expect.poll(async () => (await measure(page)).bottom).toBe(664 - 34);
+    const inset = await measure(page);
+    expect(inset.nav).toBe(664);
+    expect(inset.lowestLink).toBeLessThan(664 - 34);
+    expect([inset.left, inset.right]).toEqual([47, 390 - 47]);
+    expect(inset.end).toBeLessThanOrEqual(inset.top);
+    await page.context().close();
+  });
+}
