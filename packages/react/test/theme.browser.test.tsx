@@ -121,6 +121,9 @@ describe.each(systems)("on a device that is %s", (system) => {
       // It is above the page now, but takes its colors from where it is written.
       expect(menu.element().matches(":popover-open")).toBe(true);
       expect(getComputedStyle(menu.element()).backgroundColor).toBe(RAISED[theme]);
+      // While it fades in, its text is paler than it is in the end.
+      const movements = menu.element().getAnimations();
+      await Promise.all(movements.map((it) => it.finished));
       await expectAccessible(menu.element());
 
       // The colors that the browser picks by `color-scheme` are those of the part as well.
