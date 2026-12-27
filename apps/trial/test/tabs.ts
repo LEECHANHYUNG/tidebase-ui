@@ -123,11 +123,12 @@ export function checkTabs(mode: "dev" | "start") {
       await expect
         .poll(() => page.getByText("연도별 지출").isVisible(), { timeout: 5000 })
         .toBe(true);
-      expect(await page.evaluate(() => (window as unknown as { seen: string[] }).seen)).toEqual([
-        "월별: 월별 지출",
-        "연도별: 월별 지출",
-        "연도별: 연도별 지출",
-      ]);
+      // The page can have changed right now, before the frame in which `look` writes it down.
+      const seen = await page.evaluate(async () => {
+        for (let frame = 0; frame < 2; frame++) await new Promise(requestAnimationFrame);
+        return (window as unknown as { seen: string[] }).seen;
+      });
+      expect(seen).toEqual(["월별: 월별 지출", "연도별: 월별 지출", "연도별: 연도별 지출"]);
       expect([await isChosen(page, "연도별"), viewOf(page)]).toEqual(["true", "year"]);
       expect(problems).toEqual([]);
       await page.context().close();
