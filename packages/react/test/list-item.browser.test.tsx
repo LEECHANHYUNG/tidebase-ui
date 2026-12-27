@@ -117,6 +117,8 @@ describe("what a screen reader gets", () => {
     await expect
       .element(page.getByRole("link").first())
       .toHaveAccessibleName("새벽김밥 식비 −8,500원");
+    // Browsers do not agree on whether boxes keep words apart, so the text itself has to.
+    expect(page.getByRole("link").first().element().textContent).toBe("새벽김밥 식비 −8,500원");
     await expect
       .element(page.getByRole("link", { name: /12월 월급/ }))
       .toHaveAccessibleName("12월 월급 수입 +2,850,000원");
