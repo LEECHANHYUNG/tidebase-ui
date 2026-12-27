@@ -100,6 +100,93 @@ export function checkTabs(mode: "dev" | "start") {
     await page.context().close();
   });
 
+  test.each(["/tabs/slow", "/tabs/bare"])(
+    "%s: until the server has the next content, the last one and focus stay",
+    async (path) => {
+      const { page, problems } = await open(path);
+      await expect.poll(() => page.getByText("월별 지출").isVisible()).toBe(true);
+      await page.evaluate(() => {
+        const seen: string[] = [];
+        const look = () => {
+          const it = document.activeElement;
+          const focused = it?.role === "tab" ? it.textContent : it?.localName;
+          const text = document.querySelector("[role=tabpanel]:not([hidden])")?.textContent;
+          const now = `${focused}: ${text || document.querySelector("p")?.textContent || "nothing"}`;
+          if (seen.at(-1) !== now) seen.push(now);
+          requestAnimationFrame(look);
+        };
+        Object.assign(window, { seen });
+        document.querySelector<HTMLElement>("[role=tab]")!.focus();
+        look();
+      });
+      await page.keyboard.press("ArrowRight");
+      await expect
+        .poll(() => page.getByText("연도별 지출").isVisible(), { timeout: 5000 })
+        .toBe(true);
+      expect(await page.evaluate(() => (window as unknown as { seen: string[] }).seen)).toEqual([
+        "월별: 월별 지출",
+        "연도별: 월별 지출",
+        "연도별: 연도별 지출",
+      ]);
+      expect([await isChosen(page, "연도별"), viewOf(page)]).toEqual(["true", "year"]);
+      expect(problems).toEqual([]);
+      await page.context().close();
+    },
+  );
+
+  test("going back before the server has answered opens the tab that has focus", async () => {
+    const { page, problems } = await open("/tabs");
+    await page.route(/[?&]_rsc=/, async (route) => {
+      await new Promise((done) => setTimeout(done, 200));
+      await route.continue();
+    });
+    await tab(page, "월별").focus();
+    await page.keyboard.press("ArrowRight");
+    await page.waitForTimeout(120);
+    await page.keyboard.press("ArrowLeft");
+    await page.waitForTimeout(1000);
+    expect(await tab(page, "월별").evaluate((it) => it === document.activeElement)).toBe(true);
+    expect([await isChosen(page, "월별"), viewOf(page)]).toEqual(["true", "month"]);
+    expect(await page.getByText("월별 지출").isVisible()).toBe(true);
+    // It did not get stuck: the same tab can be chosen again.
+    await page.keyboard.press("ArrowRight");
+    await expect.poll(() => viewOf(page)).toBe("year");
+    await expect.poll(() => isChosen(page, "연도별")).toBe("true");
+    expect(problems).toEqual([]);
+    await page.context().close();
+  });
+
+  test("moving focus along the bar at the bottom does not scroll the page", async () => {
+    const { page } = await open("/tabs");
+    await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+    const seen: [string | null | undefined, number][] = [];
+    for (let times = 0; times < 3; times++) {
+      await page.keyboard.press("Shift+Tab");
+      await page.waitForTimeout(100);
+      seen.push(
+        await page.evaluate(() => [document.activeElement?.textContent, window.scrollY] as const),
+      );
+    }
+    expect(seen).toEqual([
+      ["고르기", 0],
+      ["탭", 0],
+      ["목록", 0],
+    ]);
+    await page.context().close();
+  });
+
+  test("on paper the bar at the bottom covers nothing", async () => {
+    const { page } = await open("/tabs");
+    await page.emulateMedia({ media: "print" });
+    const [end, bar] = await page.evaluate(() =>
+      ["main", "nav[aria-label='주요 화면']"].map((it) =>
+        document.querySelector(it)!.getBoundingClientRect(),
+      ),
+    );
+    expect(bar!.top).toBeGreaterThanOrEqual(end!.bottom);
+    await page.context().close();
+  });
+
   test("Ctrl opens it in another tab of the browser, and this page stays as it is", async () => {
     const { page } = await open("/tabs");
     const opened = page.context().waitForEvent("page");
