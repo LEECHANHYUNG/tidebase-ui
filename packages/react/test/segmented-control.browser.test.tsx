@@ -8,6 +8,7 @@ import {
 } from "@tidebase-ui/react";
 import { Plus } from "lucide-react";
 import {
+  Activity,
   type ComponentProps,
   createRef,
   type ReactNode,
@@ -115,6 +116,34 @@ describe("choosing", () => {
     expect([focused(), asked]).toEqual(["Out", ["in", "out"]]);
     await new Promise((done) => setTimeout(done, 400));
     expect([focused(), chosen(), dataOf()]).toEqual(["Out", "Out", [["kind", "out"]]]);
+  });
+
+  test("going back leaves nothing that would count as a change once it is hidden", async () => {
+    const ui = (mode: "visible" | "hidden") => (
+      <form>
+        <Activity mode={mode}>
+          {inField(
+            { value: "out", name: "kind", onValueChange: () => {} },
+            { error: "From the server" },
+          )}
+        </Activity>
+      </form>
+    );
+    render(ui("visible"));
+    await expect.element(radio("Out")).toBeVisible();
+    const onInput = vi.fn();
+    container.addEventListener("input", onInput);
+    (radio("Out").element() as HTMLElement).focus();
+    await userEvent.keyboard("{ArrowRight}{ArrowLeft}");
+    render(ui("hidden"));
+    await expect
+      .poll(() => container.querySelector("[role=radiogroup]")!.checkVisibility())
+      .toBe(false);
+    await settle();
+    expect(onInput).not.toHaveBeenCalled();
+    render(ui("visible"));
+    await expect.element(radio("Out")).toBeVisible();
+    expect([chosen(), errorOf(), dataOf()]).toEqual(["Out", "From the server", [["kind", "out"]]]);
   });
 
   test("a press chooses, and `onValueChange` hears of it once", async () => {

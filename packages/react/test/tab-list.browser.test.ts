@@ -400,6 +400,18 @@ describe.each(["button", "a"] as const)("while someone else keeps the value, wit
     if (tag === "a") expect(location.hash).toBe("#b");
   });
 
+  test("an answer ends the question, also when the value changes again later", async () => {
+    const { selection, tab, asked } = start();
+    await userEvent.keyboard("{ArrowRight}");
+    selection.update({ value: "b" });
+    // Not by the user, such as by going back in the browser.
+    selection.update({ value: "a" });
+    tab("a").click();
+    expect(asked()).toBe("b");
+    tab("b").click();
+    expect(asked()).toBe("bb");
+  });
+
   test("once there is an answer, the chosen tab is not asked for", async () => {
     const { selection, tab, asked } = start();
     await userEvent.keyboard("{ArrowRight}");
