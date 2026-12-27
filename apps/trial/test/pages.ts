@@ -1,4 +1,4 @@
-import { chromium, type Browser, type Page } from "playwright";
+import { type Browser, chromium, type Page } from "playwright";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import { startNext } from "./server";
 
@@ -45,7 +45,10 @@ export function checkPages(mode: "dev" | "start") {
   async function drag(page: Page, x: number, from: number, to: number, holdMs = 0) {
     const cdp = await page.context().newCDPSession(page);
     const send = (type: "touchStart" | "touchMove" | "touchEnd", y?: number) =>
-      cdp.send("Input.dispatchTouchEvent", { type, touchPoints: y === undefined ? [] : [{ x, y }] });
+      cdp.send("Input.dispatchTouchEvent", {
+        type,
+        touchPoints: y === undefined ? [] : [{ x, y }],
+      });
     await send("touchStart", from);
     for (let step = 1; step <= 8; step++) await send("touchMove", from + ((to - from) * step) / 8);
     // Resting the finger before lifting it keeps the page from coasting on.
@@ -78,6 +81,78 @@ export function checkPages(mode: "dev" | "start") {
       await page.context().close();
     },
   );
+
+  test.each(["/button", "/button?theme=dark"])(
+    "%s: a server component can draw a button as a link",
+    async (path) => {
+      const html = await fetch(server.url + path).then((response) => response.text());
+      expect(html).toMatch(/<a [^>]*href="\/edge"/);
+      expect(html).toMatch(
+        /<a [^>]*class="button_root[^>]*href="\/scroll"|<a [^>]*href="\/scroll"[^>]*class="button_root/,
+      );
+      expect(html).not.toMatch(/<[^>]+\sstyle=/);
+      expect(html.includes("data-tide-render")).toBe(mode === "dev");
+
+      const { page, problems } = await open(path);
+      const link = (name: string) => page.getByRole("link", { name, exact: true });
+      for (const name of ["이동 중", "못 가는 곳"]) {
+        expect(await link(name).getAttribute("aria-disabled")).toBe("true");
+        // Playwright will not tap what is marked as disabled, but a finger can.
+        await link(name).tap({ force: true });
+        await link(name).focus();
+        await page.keyboard.press("Enter");
+      }
+      await settle(page);
+      expect(page.url()).toBe(server.url + path);
+
+      await page.evaluate(() => Object.assign(window, { sameDocument: true }));
+      await link("서버가 만든 링크").tap();
+      await page.waitForURL("**/scroll");
+      await page.goBack();
+      await link("화면 끝으로").tap();
+      await page.waitForURL("**/edge");
+      expect(await page.evaluate(() => "sameDocument" in window)).toBe(true);
+      expect(problems).toEqual([]);
+      await page.context().close();
+    },
+  );
+
+  test("a form that is being saved is not sent again", async () => {
+    const { page, problems } = await open("/button");
+    const save = page.getByRole("button", { name: "저장", exact: true });
+    await save.focus();
+    await page.keyboard.press("Enter");
+    await expect.poll(() => save.getAttribute("aria-disabled")).toBe("true");
+    await page.keyboard.press("Enter");
+    await page.keyboard.press("Space");
+    await save.tap({ force: true });
+    expect(await save.evaluate((element) => element === document.activeElement)).toBe(true);
+    // The link that is always pending is announced too, in other words.
+    const announced = () => page.locator("[aria-live=polite] > *").allTextContents();
+    await expect.poll(announced).toContain("처리 중");
+    await page.getByRole("textbox", { name: "가게" }).tap();
+    await page.keyboard.press("Enter");
+
+    const saved = () => page.getByLabel("저장한 횟수").textContent();
+    await expect.poll(saved, { timeout: 5000 }).toBe("1번");
+    await expect.poll(() => save.getAttribute("aria-disabled")).toBe(null);
+    // Long enough for a second one to finish, had it been let through.
+    await page.waitForTimeout(1800);
+    expect(await saved()).toBe("1번");
+    expect(problems).toEqual([]);
+    await page.context().close();
+  });
+
+  test("a tap leaves no hover color behind", async () => {
+    const { page } = await open("/button");
+    const button = page.getByRole("button", { name: "subtle neutral" });
+    const color = () => button.evaluate((element) => getComputedStyle(element).backgroundColor);
+    const before = await color();
+    await button.tap();
+    expect(await button.evaluate((element) => element.matches(":hover"))).toBe(true);
+    await expect.poll(color).toBe(before);
+    await page.context().close();
+  });
 
   test("menus at the edges stay on screen", async () => {
     const { page } = await open("/edge");
@@ -122,47 +197,50 @@ export function checkPages(mode: "dev" | "start") {
     ["scrolled by 36px", 36, false],
     ["dragged by 10px", 10, true],
     ["dragged by 36px", 36, true],
-  ])("a tap hits the button it aims at while the trigger is partly hidden, %s", async (_name, hidden, byFinger) => {
-    const { page } = await open("/edge");
-    const trigger = page.getByRole("button", { name: "오른쪽 끝" });
-    await page.evaluate(() => {
-      const main = document.querySelector("main")!;
-      const rows = document.createElement("div");
-      main.querySelector("[aria-haspopup=menu]")!.parentElement!.after(rows);
-      for (let row = 0; row < 30; row++) {
-        const button = document.createElement("button");
-        button.textContent = `Row ${row}`;
-        button.style.cssText = "display: block; height: 44px";
-        button.onclick = () => (main.dataset.pressed = `${main.dataset.pressed ?? ""}${row};`);
-        rows.append(button);
-      }
-    });
-    await trigger.tap();
-    await expect.poll(() => page.getByRole("menu").count()).toBe(1);
-    const distance = (await box(page, "button", "오른쪽 끝")).y + hidden;
-    // The browser keeps the first 15px of a drag for telling it from a tap.
-    if (byFinger) await drag(page, 340, 600, 600 - distance - 15, 200);
-    else await page.evaluate((y) => window.scrollTo(0, y), distance);
-    await settle(page);
+  ])(
+    "a tap hits the button it aims at while the trigger is partly hidden, %s",
+    async (_name, hidden, byFinger) => {
+      const { page } = await open("/edge");
+      const trigger = page.getByRole("button", { name: "오른쪽 끝" });
+      await page.evaluate(() => {
+        const main = document.querySelector("main")!;
+        const rows = document.createElement("div");
+        main.querySelector("[aria-haspopup=menu]")!.parentElement!.after(rows);
+        for (let row = 0; row < 30; row++) {
+          const button = document.createElement("button");
+          button.textContent = `Row ${row}`;
+          button.style.cssText = "display: block; height: 44px";
+          button.onclick = () => (main.dataset.pressed = `${main.dataset.pressed ?? ""}${row};`);
+          rows.append(button);
+        }
+      });
+      await trigger.tap();
+      await expect.poll(() => page.getByRole("menu").count()).toBe(1);
+      const distance = (await box(page, "button", "오른쪽 끝")).y + hidden;
+      // The browser keeps the first 15px of a drag for telling it from a tap.
+      if (byFinger) await drag(page, 340, 600, 600 - distance - 15, 200);
+      else await page.evaluate((y) => window.scrollTo(0, y), distance);
+      await settle(page);
 
-    const read = () =>
-      page.evaluate(() => ({
-        trigger: document.querySelector("main [aria-haspopup=menu]")!.getBoundingClientRect().top,
-        scroll: window.scrollY,
-        pressed: document.querySelector("main")!.dataset.pressed,
-      }));
-    const before = await read();
-    expect(before.trigger).toBeLessThan(0);
-    expect(before.trigger).toBeGreaterThan(-44);
-    expect(await page.getByRole("menu").count()).toBe(1);
+      const read = () =>
+        page.evaluate(() => ({
+          trigger: document.querySelector("main [aria-haspopup=menu]")!.getBoundingClientRect().top,
+          scroll: window.scrollY,
+          pressed: document.querySelector("main")!.dataset.pressed,
+        }));
+      const before = await read();
+      expect(before.trigger).toBeLessThan(0);
+      expect(before.trigger).toBeGreaterThan(-44);
+      expect(await page.getByRole("menu").count()).toBe(1);
 
-    const row = await box(page, "button", "Row 6");
-    await page.touchscreen.tap(row.x + 20, row.y + 4);
-    await expect.poll(async () => (await read()).pressed).toBe("6;");
-    expect((await read()).scroll).toBe(before.scroll);
-    expect(await page.getByRole("menu").count()).toBe(0);
-    await page.context().close();
-  });
+      const row = await box(page, "button", "Row 6");
+      await page.touchscreen.tap(row.x + 20, row.y + 4);
+      await expect.poll(async () => (await read()).pressed).toBe("6;");
+      expect((await read()).scroll).toBe(before.scroll);
+      expect(await page.getByRole("menu").count()).toBe(0);
+      await page.context().close();
+    },
+  );
 
   test("opening beside a text field leaves the field focused", async () => {
     const { page } = await open("/keyboard");
@@ -185,7 +263,9 @@ export function checkPages(mode: "dev" | "start") {
     const { page } = await open("/keyboard");
     const cdp = await page.context().newCDPSession(page);
     await cdp.send("Emulation.setPageScaleFactor", { pageScaleFactor: 1.6 });
-    await page.evaluate(() => document.querySelector<HTMLElement>("main [aria-haspopup=menu]")?.click());
+    await page.evaluate(() =>
+      document.querySelector<HTMLElement>("main [aria-haspopup=menu]")?.click(),
+    );
     await drag(page, 100, 300, 100);
 
     const { menu, viewport } = await page.evaluate(() => {
@@ -193,7 +273,12 @@ export function checkPages(mode: "dev" | "start") {
       const { offsetLeft, offsetTop, width, height } = window.visualViewport!;
       return {
         menu: { left: rect.left, top: rect.top, right: rect.right, bottom: rect.bottom },
-        viewport: { left: offsetLeft, top: offsetTop, right: offsetLeft + width, bottom: offsetTop + height },
+        viewport: {
+          left: offsetLeft,
+          top: offsetTop,
+          right: offsetLeft + width,
+          bottom: offsetTop + height,
+        },
       };
     });
     expect(viewport.right - viewport.left).toBeLessThan(300);

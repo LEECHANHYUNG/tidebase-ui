@@ -33,8 +33,7 @@ export function createRovingFocus<const ItemRole extends string>(
       ?.focus();
   };
 
-  const itemOf = (event: Event) =>
-    inOrder().find((item) => event.composedPath().includes(item));
+  const itemOf = (event: Event) => inOrder().find((item) => event.composedPath().includes(item));
 
   return {
     itemRole: options.itemRole,

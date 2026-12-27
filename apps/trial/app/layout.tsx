@@ -1,8 +1,9 @@
 import type { Metadata, Viewport } from "next";
 import type { ReactNode } from "react";
 import "./trial.css";
+import "@tidebase-ui/react/styles.css";
 
-export const metadata: Metadata = { title: "메뉴 시험" };
+export const metadata: Metadata = { title: "tidebase 시험" };
 export const viewport: Viewport = { width: "device-width", initialScale: 1 };
 
 // Render on every request, not once at build time.

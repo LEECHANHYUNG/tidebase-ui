@@ -58,31 +58,18 @@ export function computePlacement(input: PlacementInput): {
   };
   const other = input.side === "top" ? "bottom" : "top";
   const side =
-    popup.height <= room[input.side] || room[input.side] >= room[other]
-      ? input.side
-      : other;
+    popup.height <= room[input.side] || room[input.side] >= room[other] ? input.side : other;
 
-  const maxHeight = clamp(
-    room[side],
-    Math.min(MIN_HEIGHT, maxBottom - minTop),
-    maxBottom - minTop,
-  );
+  const maxHeight = clamp(room[side], Math.min(MIN_HEIGHT, maxBottom - minTop), maxBottom - minTop);
   const height = Math.min(popup.height, maxHeight);
-  const top =
-    side === "bottom" ? anchorBottom + offset : anchor.top - offset - height;
-  const left =
-    input.edge === "left"
-      ? anchor.left
-      : anchor.left + anchor.width - popup.width;
+  const top = side === "bottom" ? anchorBottom + offset : anchor.top - offset - height;
+  const left = input.edge === "left" ? anchor.left : anchor.left + anchor.width - popup.width;
 
   return {
     left: clamp(
       left,
       visible.left + padding,
-      Math.max(
-        visible.left + padding,
-        visible.left + visible.width - padding - popup.width,
-      ),
+      Math.max(visible.left + padding, visible.left + visible.width - padding - popup.width),
     ),
     top: clamp(top, minTop, maxBottom - height),
     maxHeight,
@@ -151,12 +138,7 @@ function clippingAncestors(element: HTMLElement): HTMLElement[] {
   return found;
 }
 
-function isVisible(
-  anchor: Rect,
-  clips: HTMLElement[],
-  visible: Rect,
-  origin: Point,
-): boolean {
+function isVisible(anchor: Rect, clips: HTMLElement[], visible: Rect, origin: Point): boolean {
   // An anchor behind the keyboard or outside a zoomed-in view still counts as
   // visible, so opening the keyboard or zooming in never closes the popup.
   const { clientWidth, clientHeight } = document.documentElement;
@@ -168,13 +150,7 @@ function isVisible(
 }
 
 export function createPosition(options: PositionOptions = {}): Position {
-  const {
-    side = "bottom",
-    align = "start",
-    offset = 4,
-    padding = 8,
-    onAnchorHidden,
-  } = options;
+  const { side = "bottom", align = "start", offset = 4, padding = 8, onAnchorHidden } = options;
 
   return {
     start(anchor, popup) {

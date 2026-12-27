@@ -1,8 +1,9 @@
-"use client";
-
 import {
   createContext,
   createElement,
+  type HTMLAttributes,
+  type ReactNode,
+  type Ref,
   use,
   useCallback,
   useId,
@@ -10,9 +11,6 @@ import {
   useRef,
   useState,
   useSyncExternalStore,
-  type HTMLAttributes,
-  type ReactNode,
-  type Ref,
 } from "react";
 import type { Part, PartAttributes } from "./behaviors/index.ts";
 
@@ -41,6 +39,7 @@ export function createReactParts<PartName extends string>(
 ) {
   const Context = createContext<Assembly<PartName> | null>(null);
 
+  // biome-ignore lint/correctness/noComponentHookFactories: called once per component, when its module loads.
   function Root({ children }: { children: ReactNode }) {
     const id = useId();
     const [assembly] = useState(() => assemble(id));
@@ -49,6 +48,7 @@ export function createReactParts<PartName extends string>(
   Root.displayName = name;
 
   function part<Tag extends keyof HTMLElementTagNameMap>(partName: PartName, tag: Tag) {
+    // biome-ignore lint/correctness/noComponentHookFactories: called once per part, when its module loads.
     function PartComponent({ ref, ...props }: PartProps<Tag>) {
       const assembly = use(Context);
       if (!assembly) {

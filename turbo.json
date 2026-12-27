@@ -1,0 +1,59 @@
+{
+  "$schema": "./node_modules/turbo/schema.json",
+  // Files outside a package that change what its tasks produce.
+  "globalDependencies": ["tsconfig.base.json"],
+  "globalEnv": ["NODE_ENV"],
+  // By default every worktree writes to the cache of the main one.
+  "cacheDir": ".turbo/cache",
+  "remoteCache": { "enabled": false },
+  "tasks": {
+    "build": {
+      "dependsOn": ["^build"],
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/tools/build/{src/**,package.json}"],
+      "outputs": ["dist/**"]
+    },
+    "dev": { "dependsOn": ["^build"], "cache": false, "persistent": true },
+    // Tests and their types use the built package, as a product does.
+    "typecheck": { "dependsOn": ["^build", "build"] },
+    "test": {
+      "dependsOn": ["^build", "build"],
+      "env": ["CI", "TEST_BROWSER"],
+      "passThroughEnv": ["PLAYWRIGHT_BROWSERS_PATH"]
+    },
+    "test:firefox": {
+      "dependsOn": ["^build", "build"],
+      "env": ["CI"],
+      "passThroughEnv": ["PLAYWRIGHT_BROWSERS_PATH"]
+    },
+    "test:webkit": {
+      "dependsOn": ["^build", "build"],
+      "env": ["CI"],
+      "passThroughEnv": ["PLAYWRIGHT_BROWSERS_PATH"]
+    },
+    "@tidebase-ui/lint#test": {
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/biome.json", "$TURBO_ROOT$/.gitignore"]
+    },
+    "storybook-app#build": {
+      "dependsOn": ["^build"],
+      "outputs": ["storybook-static/**"],
+      "env": ["STORYBOOK_*"]
+    },
+    // Rebuilds the package while Storybook is open.
+    "storybook-app#dev": {
+      "dependsOn": ["^build"],
+      "cache": false,
+      "persistent": true,
+      "with": ["@tidebase-ui/react#dev"]
+    },
+    "trial#build": {
+      "dependsOn": ["^build"],
+      "outputs": [".next/**", "!.next/cache/**", "!.next/dev/**"]
+    },
+    // The build, the type check and the tests all write to .next, so they take turns.
+    "trial#test": {
+      "dependsOn": ["build", "typecheck"],
+      "env": ["CI"],
+      "passThroughEnv": ["PLAYWRIGHT_BROWSERS_PATH"]
+    }
+  }
+}

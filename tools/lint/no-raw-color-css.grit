@@ -1,0 +1,45 @@
+// The same rule as no-raw-color.grit, for CSS files. A Grit file reads only one language.
+language css
+
+pattern raw_color() {
+  or {
+    CssColor(),
+    r"(?is)(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch|color)\(.*"
+  }
+}
+
+// Words such as "red" and "tan" are only colors where CSS expects one. A variable may hold any
+// value, so a color name in it counts too.
+pattern color_property() {
+  r"(?i)--.*|[a-z-]*(?:color|background|border|outline|shadow|fill|stroke|decoration|column-rule|emphasis|caret|filter)[a-z-]*"
+}
+
+pattern named_color() {
+  r"(?i)(?:aliceblue|antiquewhite|aqua|aquamarine|azure|beige|bisque|black|blanchedalmond|blue|blueviolet|brown|burlywood|cadetblue|chartreuse|chocolate|coral|cornflowerblue|cornsilk|crimson|cyan|darkblue|darkcyan|darkgoldenrod|darkgr[ae]y|darkgreen|darkkhaki|darkmagenta|darkolivegreen|darkorange|darkorchid|darkred|darksalmon|darkseagreen|darkslateblue|darkslategr[ae]y|darkturquoise|darkviolet|deeppink|deepskyblue|dimgr[ae]y|dodgerblue|firebrick|floralwhite|forestgreen|fuchsia|gainsboro|ghostwhite|gold|goldenrod|gr[ae]y|green|greenyellow|honeydew|hotpink|indianred|indigo|ivory|khaki|lavender|lavenderblush|lawngreen|lemonchiffon|lightblue|lightcoral|lightcyan|lightgoldenrodyellow|lightgr[ae]y|lightgreen|lightpink|lightsalmon|lightseagreen|lightskyblue|lightslategr[ae]y|lightsteelblue|lightyellow|lime|limegreen|linen|magenta|maroon|mediumaquamarine|mediumblue|mediumorchid|mediumpurple|mediumseagreen|mediumslateblue|mediumspringgreen|mediumturquoise|mediumvioletred|midnightblue|mintcream|mistyrose|moccasin|navajowhite|navy|oldlace|olive|olivedrab|orange|orangered|orchid|palegoldenrod|palegreen|paleturquoise|palevioletred|papayawhip|peachpuff|peru|pink|plum|powderblue|purple|rebeccapurple|red|rosybrown|royalblue|saddlebrown|salmon|sandybrown|seagreen|seashell|sienna|silver|skyblue|slateblue|slategr[ae]y|snow|springgreen|steelblue|tan|teal|thistle|tomato|turquoise|violet|wheat|white|whitesmoke|yellow|yellowgreen)"
+}
+
+pattern named_color_word() {
+  CssIdentifier() as $named where {
+    $named <: named_color(),
+    // tan() is a function of CSS.
+    $named <: not within CssFunction(name=$named),
+    register_diagnostic(span=$named, message="Use a color token instead of a raw color.", severity="error")
+  }
+}
+
+// The colors in @supports only ask what the browser can do.
+or {
+  or {
+    CssColor(),
+    CssFunction()
+  } as $value where {
+    $value <: raw_color(),
+    $value <: not within CssSupportsFeatureDeclaration(),
+    register_diagnostic(span=$value, message="Use a color token instead of a raw color.", severity="error")
+  },
+  CssGenericProperty(name=$name, value=$value) as $property where {
+    $name <: color_property(),
+    $property <: not within CssSupportsFeatureDeclaration(),
+    $value <: contains named_color_word()
+  }
+}

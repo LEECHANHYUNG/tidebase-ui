@@ -1,36 +1,12 @@
-import { StrictMode, useState, type ReactNode } from "react";
-import { createRoot, hydrateRoot, type Root } from "react-dom/client";
-import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { commands, page, userEvent } from "vitest/browser";
 import { Menu, MenuContent, MenuItem, MenuTrigger } from "@tidebase-ui/react/experimental";
+import { useState } from "react";
+import { beforeEach, describe, expect, test, vi } from "vitest";
+import { commands, page, userEvent } from "vitest/browser";
 import { createReactParts } from "../src/create-react-parts.tsx";
 import { TwoMenus } from "./fixture.tsx";
+import { SHIFT_TAB, TAB } from "./keys.ts";
+import { container, hydrate, render } from "./render.tsx";
 import { watchRunning } from "./running.ts";
-
-declare module "vitest/browser" {
-  interface BrowserCommands {
-    renderOnServer: () => Promise<string>;
-  }
-}
-
-let container: HTMLElement;
-let root: Root | undefined;
-
-beforeEach(() => {
-  container = document.body.appendChild(document.createElement("div"));
-});
-
-afterEach(() => {
-  root?.unmount();
-  root = undefined;
-  container.remove();
-  vi.restoreAllMocks();
-});
-
-function render(ui: ReactNode) {
-  root = createRoot(container);
-  root.render(<StrictMode>{ui}</StrictMode>);
-}
 
 const trigger = (name: string) => page.getByRole("button", { name });
 const menu = (name: string) => page.getByRole("menu", { name });
@@ -86,12 +62,12 @@ describe("keyboard", () => {
   });
 
   test("Tab closes and leaves the menu in both directions", async () => {
-    await userEvent.keyboard("{Enter}{Tab}");
+    await userEvent.keyboard(`{Enter}${TAB}`);
     await expect.element(menu("Edit")).not.toBeInTheDocument();
     await expect.element(trigger("Sort")).toHaveFocus();
 
     (trigger("Edit").element() as HTMLElement).focus();
-    await userEvent.keyboard("{Enter}{Shift>}{Tab}{/Shift}");
+    await userEvent.keyboard(`{Enter}${SHIFT_TAB}`);
     await expect.element(menu("Edit")).not.toBeInTheDocument();
     await expect.element(page.getByRole("link", { name: "Before" })).toHaveFocus();
   });
@@ -321,23 +297,8 @@ test("parts read their attributes again whenever the behavior notifies", async (
 });
 
 describe("server rendering", () => {
-  function watchReact() {
-    const problems: unknown[] = [];
-    vi.spyOn(console, "error").mockImplementation((...args) => void problems.push(args));
-    vi.spyOn(console, "warn").mockImplementation((...args) => void problems.push(args));
-    return problems;
-  }
-
-  async function hydrate(html: string) {
-    const problems = watchReact();
-    container.innerHTML = html;
-    root = hydrateRoot(
-      container,
-      <StrictMode>
-        <TwoMenus />
-      </StrictMode>,
-      { onRecoverableError: (error) => problems.push(error) },
-    );
+  async function hydrateAndOpen(html: string) {
+    const problems = hydrate(html, <TwoMenus />);
     await vi.waitFor(async () => {
       await trigger("Edit").click();
       expect(document.querySelector("[aria-expanded=true]")).not.toBeNull();
@@ -346,21 +307,21 @@ describe("server rendering", () => {
   }
 
   test("hydrates without a warning, keeps the server's ids, and then works", async () => {
-    const html = await commands.renderOnServer();
+    const html = await commands.renderOnServer("menus");
     expect(html).not.toContain("style=");
     expect(html).not.toContain("<style");
     const serverIds = [...html.matchAll(/ id="([^"]+)"/g)].map((match) => match[1]);
     expect(serverIds).toHaveLength(4);
 
     const styles = document.querySelectorAll("style").length;
-    expect(await hydrate(html)).toEqual([]);
+    expect(await hydrateAndOpen(html)).toEqual([]);
     await expect.element(item("Edit one")).toHaveFocus();
     expect([...container.querySelectorAll("[id]")].map((element) => element.id)).toEqual(serverIds);
     expect(document.querySelectorAll("style").length).toBe(styles);
   });
 
   test("the check above does notice a mismatch", async () => {
-    const html = await commands.renderOnServer();
-    expect(await hydrate(html.replace("Edit one", "Edit uno"))).not.toEqual([]);
+    const html = await commands.renderOnServer("menus");
+    expect(await hydrateAndOpen(html.replace("Edit one", "Edit uno"))).not.toEqual([]);
   });
 });

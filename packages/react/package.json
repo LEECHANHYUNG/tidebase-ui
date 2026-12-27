@@ -5,25 +5,52 @@
   "license": "MIT",
   "type": "module",
   "exports": {
-    "./experimental": "./src/experimental.ts",
-    "./experimental/behaviors": "./src/behaviors/index.ts"
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./experimental": {
+      "types": "./dist/experimental.d.ts",
+      "default": "./dist/experimental.js"
+    },
+    "./experimental/behaviors": {
+      "types": "./dist/behaviors/index.d.ts",
+      "default": "./dist/behaviors/index.js"
+    },
+    "./styles.css": "./dist/styles.css"
   },
+  "files": [
+    "dist"
+  ],
+  "sideEffects": [
+    "**/*.css"
+  ],
   "scripts": {
+    "build": "tsdown",
+    "dev": "tsdown --watch",
     "typecheck": "tsc -p .",
-    "test": "vitest run"
+    "test": "vitest run",
+    "test:firefox": "TEST_BROWSER=firefox vitest run",
+    "test:webkit": "TEST_BROWSER=webkit vitest run"
   },
   "peerDependencies": {
     "react": "^19.0.0",
     "react-dom": "^19.0.0"
   },
   "devDependencies": {
-    "@types/react": "^19.3.4",
-    "@types/react-dom": "^19.3.0",
-    "@vitest/browser-playwright": "^5.1.2",
-    "playwright": "^1.66.1",
-    "react": "^19.0.0",
-    "react-dom": "^19.0.0",
-    "typescript": "^7.1.2",
-    "vitest": "^5.1.2"
+    "@tidebase-ui/build": "workspace:*",
+    "@tidebase-ui/tokens": "workspace:*",
+    "@types/react": "catalog:",
+    "@types/react-dom": "catalog:",
+    "@vanilla-extract/css": "catalog:",
+    "@vitest/browser-playwright": "catalog:",
+    "axe-core": "^4.14.1",
+    "playwright": "catalog:",
+    "react": "catalog:",
+    "react-dom": "catalog:",
+    "tsdown": "catalog:",
+    "typescript": "catalog:",
+    "vite": "catalog:",
+    "vitest": "catalog:"
   }
 }

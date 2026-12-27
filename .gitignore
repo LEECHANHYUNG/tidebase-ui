@@ -5,3 +5,7 @@ next-env.d.ts
 .vitest-attachments/
 __screenshots__/
 .DS_Store
+.tmp/
+dist/
+.turbo/
+storybook-static/

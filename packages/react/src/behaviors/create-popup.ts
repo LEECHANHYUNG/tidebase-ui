@@ -245,7 +245,9 @@ export function createPopup(options: PopupOptions): Popup {
     let pointerType = "";
     trigger = element;
 
-    element.addEventListener("pointerdown", (event) => (pointerType = event.pointerType), { signal });
+    element.addEventListener("pointerdown", (event) => (pointerType = event.pointerType), {
+      signal,
+    });
     // Keeps focus in a text field next to the trigger, and its keyboard open.
     element.addEventListener("mousedown", (event) => event.preventDefault(), { signal });
     element.addEventListener(

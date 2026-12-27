@@ -7,20 +7,20 @@
     "build": "next build",
     "start": "next start",
     "typecheck": "next typegen && tsc -p .",
-    "test": "next build && vitest run"
+    "test": "vitest run"
   },
   "dependencies": {
     "@tidebase-ui/react": "workspace:*",
     "next": "^16.5.3",
-    "react": "^19.3.1",
-    "react-dom": "^19.3.1"
+    "react": "catalog:",
+    "react-dom": "catalog:"
   },
   "devDependencies": {
-    "@types/node": "^26.6.12",
-    "@types/react": "^19.3.4",
-    "@types/react-dom": "^19.3.0",
-    "playwright": "^1.66.1",
-    "typescript": "^7.1.2",
-    "vitest": "^5.1.2"
+    "@types/node": "catalog:",
+    "@types/react": "catalog:",
+    "@types/react-dom": "catalog:",
+    "playwright": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
   }
 }

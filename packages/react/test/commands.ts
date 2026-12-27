@@ -1,0 +1,16 @@
+import type { fixtures } from "./fixture.tsx";
+
+export interface MediaSettings {
+  forcedColors?: "active" | "none";
+  reducedMotion?: "reduce" | "no-preference";
+}
+
+/** What the tests can ask of the browser from outside the page. See vitest.config.ts. */
+declare module "vitest/browser" {
+  interface BrowserCommands {
+    renderOnServer: (name: keyof typeof fixtures) => Promise<string>;
+    emulateMedia: (settings: MediaSettings) => Promise<void>;
+    holdMouse: (selector: string, press: boolean) => Promise<void>;
+    releaseMouse: () => Promise<void>;
+  }
+}
