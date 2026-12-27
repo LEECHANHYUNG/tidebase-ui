@@ -204,6 +204,11 @@ describe("typing", () => {
     await box("Dollars").click();
     await userEvent.keyboard("99999999999999.999");
     expect(look("Dollars")).toBe("9,999,999,999,999.99|");
+    // Not as many digits as in won: with one more, a number would lose some of the cents.
+    await userEvent.clear(box("Dollars"));
+    await box("Dollars").click();
+    await userEvent.keyboard("12345678901234.56");
+    expect(look("Dollars")).toBe("1,234,567,890,123.56|");
   });
 
   test("letters, signs and digits are gone even for the product: `onChange` has the final text", async () => {
@@ -770,6 +775,23 @@ describe("keyboards that put characters together", () => {
       expect(sent()).toBe("12");
     });
 
+    test("a key right after a character, before the text is put right", async () => {
+      render(inForm({ defaultValue: 1200 }));
+      await put("1,2|00");
+      await Promise.all([compose("ㅎ"), commit("ㅎ"), commit("5")]);
+      await expect.poll(() => look()).toBe("12,5|00");
+      expect(sent()).toBe("12500");
+    });
+
+    test("an amount that the product does not take goes away, even without a new comma", async () => {
+      render(inForm({ value: 12, onValueChange: () => {} }));
+      await put("12|");
+      await compose("3");
+      expect(sent()).toBe("123");
+      await commit("3");
+      await expect.poll(() => [tag().value, sent()]).toEqual(["12", "12"]);
+    });
+
     test("a product that holds the amount does not break it", async () => {
       function Held() {
         const [value, setValue] = useState<number | null>(null);
@@ -1039,6 +1061,27 @@ describe("a form", () => {
     form().reset();
     await settle();
     expect([tag().value, sent()]).toEqual(["12,003", "12003"]);
+  });
+
+  test("a reset of another form changes nothing, also in the middle of a character", async () => {
+    render(
+      <>
+        <form id="other" />
+        <form id="own">
+          <Amount name="amount" defaultValue={1200} />
+        </form>
+      </>,
+    );
+    const own = () => new FormData(document.getElementById("own") as HTMLFormElement).get("amount");
+    await put("1,200|");
+    await userEvent.keyboard("3");
+    composeMadeUp("12,003ㅎ");
+    (document.getElementById("other") as HTMLFormElement).reset();
+    await settle();
+    expect(own()).toBe("12003");
+    tag().dispatchEvent(new CompositionEvent("compositionend", { bubbles: true }));
+    await settle();
+    expect([look(), own()]).toEqual(["12,003|", "12003"]);
   });
 
   test("whoever reads the form at an odd moment gets what shows", async () => {
@@ -1600,6 +1643,29 @@ describe("what is wrong", () => {
     await expect.poll(errorOf).toContain("50000");
     await userEvent.keyboard("{Backspace}{Enter}");
     expect(onSubmit).toHaveBeenCalledTimes(1);
+  });
+
+  test("`min` and `max` themselves are fine, and the next amount is not", async () => {
+    // With its own words: those of the browser are empty for an amount that is fine.
+    const errorMessages = { rangeUnderflow: "Too little.", rangeOverflow: "Too much." };
+    render(checked({ min: 1000, max: 5000, defaultValue: 1000, errorMessages }));
+    for (const [text, isFine] of [
+      ["1000", true],
+      ["999", false],
+      ["5000", true],
+      ["5001", false],
+    ] as const) {
+      onSubmit.mockClear();
+      await box().click();
+      await userEvent.clear(box());
+      await userEvent.keyboard(`${text}{Enter}`);
+      await settle();
+      expect([text, onSubmit.mock.calls.length, errorOf() === ""]).toEqual([
+        text,
+        isFine ? 1 : 0,
+        isFine,
+      ]);
+    }
   });
 
   test("the product replaces every message, and its own check comes last", async () => {
