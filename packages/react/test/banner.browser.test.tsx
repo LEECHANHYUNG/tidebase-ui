@@ -139,6 +139,23 @@ describe("whether it is news", () => {
     await expectSilence();
   });
 
+  // The browser does not tell it from a page of the app. The article says what to do about it.
+  test.each([
+    [undefined, 1],
+    [false, 0],
+  ])("after a text in the HTML, the first screen is news with announce=%s", async (it, count) => {
+    container.innerHTML = "<p>Loading</p>";
+    render(
+      <Banner tone="danger" announce={it}>
+        Over budget
+      </Banner>,
+    );
+    await expect.element(close()).toBeVisible();
+    await wait(50);
+    expect(container.textContent).not.toContain("Loading");
+    expect(alerts()).toHaveLength(count);
+  });
+
   test("what the server sent is no news", async () => {
     const html = await commands.renderOnServer("banners");
     expect(html).not.toContain('role="alert"');
@@ -519,6 +536,146 @@ describe("closing", () => {
     await expect.element(page.getByText("Next")).toBeVisible();
     await wait(50);
     expect(focused()).toBe(document.body);
+  });
+
+  describe("after a press that the product did not follow", () => {
+    const Shell = ({ children }: { children: ReactNode }) => (
+      <>
+        <nav>Menu</nav>
+        <div>{children}</div>
+      </>
+    );
+    const Same = ({ children }: { children: ReactNode }) => <main>{children}</main>;
+    const One = () => (
+      <>
+        <h1>One</h1>
+        <Banner open>Saved</Banner>
+      </>
+    );
+    const Two = () => <h1>Two</h1>;
+
+    test.each([
+      [
+        "with a <main> of its own",
+        <main key="one">
+          <Banner open>Saved</Banner>
+        </main>,
+        <main key="two">Two</main>,
+      ],
+      [
+        "in the same <main>",
+        <Same key="same">
+          <One />
+        </Same>,
+        <Same key="same">
+          <Two />
+        </Same>,
+      ],
+      [
+        "right in the <body>",
+        createPortal(
+          <main key="one">
+            <Banner open>Saved</Banner>
+          </main>,
+          document.body,
+        ),
+        createPortal(<main key="two">Two</main>, document.body),
+      ],
+    ])("focus is left to the next page, %s", async (_name, one, two) => {
+      render(<Shell>{one}</Shell>);
+      await expect.element(close()).toBeVisible();
+      await closeByKey();
+      await wait(50);
+      expect(focused()).toBe(close().element());
+      render(<Shell>{two}</Shell>);
+      await expect.element(page.getByText("Two")).toBeVisible();
+      await wait(50);
+      expect(focused()).toBe(document.body);
+    });
+  });
+
+  test("a press counts once: not anymore when the banner has opened again", async () => {
+    const ui = (open: boolean | undefined) => (
+      <>
+        <nav>Menu</nav>
+        <div>
+          {open !== undefined && (
+            <main>
+              <Banner open={open}>Saved</Banner>
+              <p data-testid="after">After</p>
+            </main>
+          )}
+        </div>
+      </>
+    );
+    render(ui(true));
+    await expect.element(close()).toBeVisible();
+    await closeByKey();
+    render(ui(false));
+    await expect.poll(place).toBe("after");
+    render(ui(true));
+    await expect.element(close()).toBeVisible();
+    (close().element() as HTMLElement).focus();
+    render(ui(undefined));
+    await expect.poll(() => container.textContent).toBe("Menu");
+    await wait(50);
+    expect(focused()).toBe(document.body);
+  });
+
+  test("the product can take away what is around the banner too, now or later", async () => {
+    let isSaved = () => {};
+    function List({ isLate }: { isLate: boolean }) {
+      const [names, setNames] = useState(["one", "two"]);
+      const remove = (name: string) => {
+        const now = () => setNames((all) => all.filter((it) => it !== name));
+        if (isLate) isSaved = now;
+        else now();
+      };
+      return (
+        <ul>
+          {names.map((name) => (
+            <li key={name} data-testid={name}>
+              <Banner open onOpenChange={() => remove(name)}>
+                {name}
+              </Banner>
+            </li>
+          ))}
+        </ul>
+      );
+    }
+    for (const isLate of [false, true]) {
+      render(<List key={String(isLate)} isLate={isLate} />);
+      await expect.element(close(1)).toBeVisible();
+      await closeByKey();
+      if (isLate) {
+        await wait(50);
+        expect(focused()).toBe(close().element());
+        isSaved();
+      }
+      await expect.poll(place).toBe("two");
+    }
+  });
+
+  test("something that takes its place right after the press does not take focus away", async () => {
+    function Page() {
+      const [isOpen, setOpen] = useState(true);
+      return (
+        <main>
+          {isOpen ? (
+            <Banner open onOpenChange={setOpen}>
+              Saved
+            </Banner>
+          ) : (
+            <p>Closed</p>
+          )}
+          <p data-testid="after">After</p>
+        </main>
+      );
+    }
+    render(<Page />);
+    await expect.element(close()).toBeVisible();
+    await closeByKey();
+    await expect.poll(place).toBe("after");
   });
 
   test("an <Activity> that hides it does not move focus", async () => {

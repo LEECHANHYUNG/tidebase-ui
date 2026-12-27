@@ -4,6 +4,12 @@ const CONTROL =
 /** What screen readers skip, and what they only listen to. Nobody would know where they are. */
 const NO_PLACE = '[aria-hidden="true"], [aria-live], [role="alert"], [role="log"], [role="status"]';
 
+interface Place {
+  /** Whether something new came where `leaving` was, or where all that went with it was. */
+  isTaken: () => boolean;
+  focus: () => void;
+}
+
 /**
  * Finds out where focus can go when `leaving`, which has it, goes away. Call it while that is
  * still on the page, and what it returns once it is gone.
@@ -13,20 +19,29 @@ const NO_PLACE = '[aria-hidden="true"], [aria-live], [role="alert"], [role="log"
  * Enter for a moment too long would press the button, and the keyboard of a phone would cover
  * the page. From there Tab goes on.
  */
-export function rememberPlace(leaving: Element): () => void {
+export function rememberPlace(leaving: Element): Place {
   const places: Element[] = [];
   const around: Element[] = [];
+  // Also <body> and shadow roots, where focus cannot go.
+  const parents: ParentNode[] = [];
   for (let at: Element | null = leaving; at && at !== document.body; at = parentOf(at)) {
     if (at !== leaving) {
       places.push(at);
       around.push(at);
     }
+    if (at.parentNode) parents.push(at.parentNode);
     for (let it = at.nextElementSibling; it; it = it.nextElementSibling) places.push(it);
     for (let it = at.previousElementSibling; it; it = it.previousElementSibling) places.push(it);
   }
-  return () => {
-    // Where all is empty, at least something that is still there.
-    for (const it of [...places.filter(hasContent), ...around]) if (focusPlace(it)) return;
+  return {
+    isTaken: () => {
+      const rest = parents.find((it) => it.isConnected);
+      return !!rest && [...rest.children].some((it) => !places.includes(it));
+    },
+    focus: () => {
+      // Where all is empty, at least something that is still there.
+      for (const it of [...places.filter(hasContent), ...around]) if (focusPlace(it)) return;
+    },
   };
 }
 

@@ -51,7 +51,8 @@ export interface BannerProps extends HTMLAttributes<HTMLDivElement> {
    * Whether screen readers are told of it when it appears. They are never told of one that is
    * in the HTML of the server, or on the page from its first moment. In the browser nobody can
    * tell a new message from one that belongs to a page or a tab that has just been opened: say
-   * `false` for the latter.
+   * `false` for the latter. Say it also for one on the first screen of an app without a server
+   * whose HTML shows something before that, such as "Loading": that looks like a page too.
    * @default true
    */
   announce?: boolean | undefined;
@@ -78,7 +79,8 @@ const isPageEmpty = () =>
 
 /** Has to outlive the tag of the banner, to know why that goes away. */
 interface Life {
-  isPressed: boolean;
+  /** The last press of the button that closes it, as long as that has not closed it. */
+  press: "now" | "earlier" | undefined;
   isMounted: boolean;
 }
 
@@ -103,7 +105,7 @@ export function Banner({
   // Whatever was closed is news once it opens again.
   if (!isOpen && !isNews) setNews(true);
 
-  const life = useRef<Life>({ isPressed: false, isMounted: false });
+  const life = useRef<Life>({ press: undefined, isMounted: false });
   useLayoutEffect(() => {
     const { current } = life;
     current.isMounted = true;
@@ -120,7 +122,11 @@ export function Banner({
       setNews={setNews}
       life={life}
       onClose={() => {
-        life.current.isPressed = true;
+        life.current.press = "now";
+        // By then React has drawn what the product does right away.
+        setTimeout(() => {
+          if (life.current.press) life.current.press = "earlier";
+        });
         setOwnOpen(false);
         onOpenChange?.(false, { reason: "close-button" });
       }}
@@ -160,16 +166,23 @@ function OpenBanner({
   useLayoutEffect(() => {
     const banner = node.current as HTMLElement;
     const { current } = life;
+    // One that opens again has not been pressed yet.
+    current.press = undefined;
     return () => {
       const root = banner.getRootNode() as Document | ShadowRoot;
       if (!banner.contains(root.activeElement)) return;
-      const goThere = rememberPlace(banner);
+      const place = rememberPlace(banner);
       // Once React is done, also with what the product does in an effect of its own.
       queueMicrotask(() => {
-        // An <Activity> only hid it, or it went away with the page.
-        if (banner.isConnected || !(current.isPressed || current.isMounted)) return;
+        // An <Activity> only hid it.
+        if (banner.isConnected) return;
+        if (!current.isMounted) {
+          // It went away with the page. A product that has saved the press takes it away late
+          // too, but then nothing new comes instead of it.
+          if (!current.press || (current.press === "earlier" && place.isTaken())) return;
+        }
         const { activeElement } = document;
-        if (!activeElement || activeElement === document.body) goThere();
+        if (!activeElement || activeElement === document.body) place.focus();
       });
     };
   }, [life]);
