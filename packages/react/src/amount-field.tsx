@@ -5,6 +5,7 @@ import {
   type Ref,
   useId,
   useImperativeHandle,
+  useInsertionEffect,
   useLayoutEffect,
   useReducer,
   useRef,
@@ -194,6 +195,10 @@ export function AmountField({
     if (isOther && !isHeld) tell();
     else known.current = own.amount;
   });
+  // This kind of effect also runs while an `<Activity>` hides the field.
+  useInsertionEffect(() => {
+    if (isHeld) editor.current?.showWhileAway(text);
+  }, [isHeld, text]);
 
   const given = isHeld ? value : defaultValue;
   const isWrong = given != null && !isShowable(given, decimals);

@@ -68,6 +68,14 @@ export class AmountInput {
     return this.#isOpen;
   }
 
+  /**
+   * Shows an amount of the product while an `<Activity>` hides the field. Nobody sees it, but the
+   * browser goes on checking whether there is any text.
+   */
+  showWhileAway(text: string): void {
+    if (this.#life?.aborted) this.#node.value = text;
+  }
+
   /** Can run again after what it returns, for the same field. */
   start(): () => void {
     const node = this.#node;

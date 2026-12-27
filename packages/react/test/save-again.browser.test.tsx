@@ -12,6 +12,7 @@ import { flushSync } from "react-dom";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import "@tidebase-ui/react/styles.css";
+import { pressSave } from "./press.ts";
 import { container, render } from "./render.tsx";
 
 // Someone saves, the form is empty again, and they enter the same once more. The product holds
@@ -70,7 +71,10 @@ const asText = (letter: string, letters: string) => ({
   ways: {
     // Like a paste. Not a real one: files run side by side, and there is only one clipboard. That
     // is in amount-field.browser.test.tsx.
-    "at once": () => userEvent.fill(box(), letters),
+    "at once": async () => {
+      selectAll();
+      document.execCommand("insertText", false, letters);
+    },
     "one letter": async () => {
       selectAll();
       await userEvent.keyboard(letter);
@@ -202,7 +206,7 @@ const kinds: Record<string, Kind<any>> = {
 };
 
 const sends = {
-  "the button": () => page.getByRole("button", { name: "Save" }).click(),
+  "the button": pressSave,
   Enter: async () => {
     tag().focus();
     await userEvent.keyboard("{Enter}");
@@ -314,7 +318,7 @@ describe.each(Object.keys(kinds))("%s", (name) => {
       heard.mockClear();
       await kind.ways[how]!();
       await expect.poll(kind.shown).toBe(full);
-      expect(heard).toHaveBeenLastCalledWith(value);
+      await expect.poll(() => heard.mock.lastCall).toEqual([value]);
       heard.mockClear();
       await sends[send]();
       await expect.poll(() => sent.mock.calls.length).toBe(times);
@@ -374,6 +378,44 @@ describe.each(Object.keys(kinds))("%s", (name) => {
     }
   });
 
+  test("saved and reset, then filled by the product while the step is hidden: that is sent", async () => {
+    function Steps({ mode, value }: { mode: "visible" | "hidden"; value?: unknown }) {
+      const [own, setOwn] = useState(kind.none);
+      return (
+        <form
+          onSubmit={(event) => {
+            event.preventDefault();
+            const form = inForm(new FormData(event.currentTarget));
+            sent({ form, shown: kind.shown(), known: kind.sent(value ?? own) });
+            event.currentTarget.reset();
+            setOwn(kind.none);
+          }}
+        >
+          <Activity mode={mode}>
+            <kind.View value={value ?? own} onValue={setOwn} isChecked />
+          </Activity>
+          <button>Save</button>
+        </form>
+      );
+    }
+    render(<Steps mode="visible" />);
+    await isReady();
+    await kind.ways[first]!();
+    await sends["the button"]();
+    await settle();
+    render(<Steps mode="hidden" />);
+    await expect.element(box()).not.toBeVisible();
+    render(<Steps mode="hidden" value={kind.full} />);
+    await expect.poll(() => inForm()).toBe(kind.sent(kind.full));
+    await sends["the button"]();
+    await settle();
+    const full = kind.sent(kind.full);
+    expect(sent.mock.calls.flat()).toEqual(Array(2).fill({ form: full, shown: full, known: full }));
+    render(<Steps mode="visible" value={kind.full} />);
+    await isReady();
+    expect([kind.shown(), inForm()]).toEqual([full, full]);
+  });
+
   test("the form is reset while the step is hidden: the product hears of the same again", async () => {
     function Steps({ mode }: { mode: "visible" | "hidden" }) {
       const [value, setValue] = useState(kind.none);
@@ -409,8 +451,7 @@ describe.each(Object.keys(kinds))("%s", (name) => {
 // keeps the event from React. What shows is then sent once, and the value of the product returns.
 describe.each(Object.keys(kinds))("%s, and the product does not hear of the user", (name) => {
   const kind = kinds[name]!;
-  // Not at once: Firefox does that as if a character was put together, and the field for amounts
-  // tells of the end of that by itself.
+  // Not at once: the field for amounts can then tell of it by itself, without React.
   const way = Object.keys(kind.ways).at(-1) as string;
   const none = kind.sent(kind.none);
   const full = kind.sent(kind.full);
