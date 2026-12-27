@@ -9,6 +9,7 @@ import {
 } from "react";
 import { isComposing } from "./composition.ts";
 import { useFieldControl } from "./field-control.ts";
+import { type Keeper, useKept } from "./use-kept.ts";
 import type { ErrorMessages } from "./validation.ts";
 
 type Tag = HTMLInputElement | HTMLTextAreaElement;
@@ -61,11 +62,17 @@ export function useTextControl<Element extends Tag, Given extends Props<Element>
     ref,
     ...props
   }: Given & Props<Element>,
+  /** For a component that holds the value of the product itself, and passes none on. */
+  ownKeeper?: Keeper,
 ) {
   const node = useRef<Element>(null);
   // The list keeps a `ref` that stays the same from running again every time this draws.
   useImperativeHandle(ref, () => node.current as Element, []);
   const { value } = props as { value?: unknown };
+  const [shown, keeper] = useKept<unknown>(
+    value ?? undefined,
+    () => (node.current as Element).value,
+  );
   // biome-ignore lint/correctness/useExhaustiveDependencies: only about the moment React arrives.
   useEffect(() => {
     // The user can type before React arrives. React leaves that in the field but tells nobody,
@@ -82,11 +89,13 @@ export function useTextControl<Element extends Tag, Given extends Props<Element>
     input: node,
     validate: validate && (() => validate((node.current as Element).value)),
     errorMessages,
+    keeper: ownKeeper ?? keeper,
     own: props,
   });
 
   return {
     ...props,
+    ...(value != null && { value: shown as string }),
     ...link,
     ref: node,
     "data-disabled": props.disabled ? "" : undefined,
@@ -97,8 +106,10 @@ export function useTextControl<Element extends Tag, Given extends Props<Element>
     onChange:
       onChange || onValueChange
         ? (event: ChangeEvent<Element, Element>) => {
+            // A product that sends the form in `onChange` can bring the old value back.
+            const { value } = event.currentTarget;
             onChange?.(event);
-            onValueChange?.(event.currentTarget.value);
+            onValueChange?.(value);
           }
         : undefined,
     // On the way down, so that no `onKeyDown` hears of it, here or further up.

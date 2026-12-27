@@ -145,6 +145,8 @@ jobs:
           browser: chromium
       # The small Chromium from above never brings a page back from memory. One test needs that.
       - run: pnpm --filter trial exec playwright install --no-shell chromium
+      # The field for amounts must show the same in every browser, whatever its language.
+      - run: pnpm --filter trial exec playwright install --with-deps firefox webkit
       - run: pnpm test:trial
 
   docs:

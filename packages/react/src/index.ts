@@ -1,5 +1,9 @@
+export type { AmountFieldProps } from "./amount-field.tsx";
+export { AmountField } from "./amount-field.tsx";
 export type { ButtonProps } from "./button.tsx";
 export { Button } from "./button.tsx";
+export type { CheckboxGroupProps, CheckboxProps } from "./checkbox.tsx";
+export { Checkbox, CheckboxGroup } from "./checkbox.tsx";
 export type { FieldProps } from "./field.tsx";
 export { Field } from "./field.tsx";
 export type { FilterChipsItemProps, FilterChipsProps } from "./filter-chips.tsx";
@@ -13,6 +17,8 @@ export type { Messages, MessagesProviderProps } from "./messages.tsx";
 export { MessagesProvider } from "./messages.tsx";
 export type { SegmentedControlItemProps, SegmentedControlProps } from "./segmented-control.tsx";
 export { SegmentedControl, SegmentedControlItem } from "./segmented-control.tsx";
+export type { SwitchProps } from "./switch.tsx";
+export { Switch } from "./switch.tsx";
 export type { TextFieldProps } from "./text-field.tsx";
 export { TextField } from "./text-field.tsx";
 export type { TextareaProps } from "./textarea.tsx";

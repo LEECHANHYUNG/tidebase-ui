@@ -95,6 +95,10 @@
   .form-trial .row {
     flex-wrap: wrap;
   }
+  /* What a card leaves on a screen that is 320px wide. */
+  .small-screen {
+    width: 248px;
+  }
   [data-theme="dark"] {
     padding: 16px;
     background: Canvas;

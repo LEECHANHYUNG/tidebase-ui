@@ -1,10 +1,19 @@
 import type { ComponentType } from "react";
+import AmountFieldBasic from "./amount-field/basic";
+import AmountFieldCurrency from "./amount-field/currency";
+import AmountFieldLimits from "./amount-field/limits";
+import AmountFieldStates from "./amount-field/states";
+import AmountFieldValue from "./amount-field/value";
 import BehaviorsColorPicker from "./behaviors/color-picker";
 import ButtonDisabled from "./button/disabled";
 import ButtonLink from "./button/link";
 import ButtonLooks from "./button/looks";
 import ButtonPending from "./button/pending";
 import ButtonSave from "./button/save";
+import CheckboxAll from "./checkbox/all";
+import CheckboxBasic from "./checkbox/basic";
+import CheckboxGroup from "./checkbox/group";
+import CheckboxStates from "./checkbox/states";
 import FieldBasic from "./field/basic";
 import FieldServerError from "./field/server-error";
 import FieldValidate from "./field/validate";
@@ -18,6 +27,9 @@ import SegmentedControlBasic from "./segmented-control/basic";
 import SegmentedControlChips from "./segmented-control/chips";
 import SegmentedControlStates from "./segmented-control/states";
 import SegmentedControlValue from "./segmented-control/value";
+import SwitchBasic from "./switch/basic";
+import SwitchStates from "./switch/states";
+import SwitchValue from "./switch/value";
 import TextFieldIcon from "./text-field/icon";
 import TextFieldStates from "./text-field/states";
 import TextFieldTypes from "./text-field/types";
@@ -44,6 +56,18 @@ export const examples = {
   "text-field/value": TextFieldValue,
   "text-field/states": TextFieldStates,
   "textarea/basic": TextareaBasic,
+  "amount-field/basic": AmountFieldBasic,
+  "amount-field/currency": AmountFieldCurrency,
+  "amount-field/limits": AmountFieldLimits,
+  "amount-field/value": AmountFieldValue,
+  "amount-field/states": AmountFieldStates,
+  "checkbox/basic": CheckboxBasic,
+  "checkbox/group": CheckboxGroup,
+  "checkbox/all": CheckboxAll,
+  "checkbox/states": CheckboxStates,
+  "switch/basic": SwitchBasic,
+  "switch/value": SwitchValue,
+  "switch/states": SwitchStates,
   "segmented-control/basic": SegmentedControlBasic,
   "segmented-control/chips": SegmentedControlChips,
   "segmented-control/value": SegmentedControlValue,

@@ -27,8 +27,11 @@ export interface Control {
    * check that.
    */
   readonly input: FormTag;
-  /** Takes focus when there is an error. For most controls the same tag as `input`. */
-  readonly target: HTMLElement;
+  /**
+   * Takes focus when there is an error. For most controls the same tag as `input`. An
+   * `<Activity>` that hides the control takes it away.
+   */
+  readonly target: HTMLElement | null;
   /** Can it show a message? Without a `Field` the browser shows its own, in a bubble. */
   readonly hasPlace: boolean;
   readonly errorMessages: ErrorMessages | undefined;
@@ -38,6 +41,14 @@ export interface Control {
   error: string | undefined;
   /** Tells React about `error`. */
   draw(): void;
+  /**
+   * Call it right before React draws, and what the user did stays on the page until `letGo`,
+   * unless the product has another value by now. Returns whether there is anything to keep.
+   */
+  keep(): boolean;
+  letGo(): void;
+  /** Runs `onDraw` when React draws the next time, and changes nothing. */
+  probe(onDraw: () => void): void;
   /** Has screen readers say `error`, until `draw` or the next time. */
   say(): void;
   /** The value is another one now, so what a server said about the old one is over. */
@@ -50,6 +61,9 @@ export interface Control {
 
 /** Every control on the page, in no order. */
 const controls = new Set<Control>();
+
+/** Hears of every control that goes away while `checkAll` draws, right before it does. */
+let onLeave: ((control: Control) => void) | undefined;
 
 /**
  * Checks a control when its form is sent, shows what is wrong, and checks it again while an
@@ -70,6 +84,7 @@ export function watch(control: Control): () => void {
   view.addEventListener("input", onInput, true);
   view.addEventListener("reset", onReset, true);
   return () => {
+    onLeave?.(control);
     controls.delete(control);
     if (controls.size > 0) return;
     view.removeEventListener("submit", onSubmit, true);
@@ -79,9 +94,21 @@ export function watch(control: Control): () => void {
   };
 }
 
-/** Checks a control again if it shows an error. The error can only change or go away. */
+/**
+ * Checks a control again if it shows an error. The error can only change or go away. It
+ * stays when the function of the product throws: that is a bug, but nothing is being sent
+ * now, so it must neither take the page down nor keep other fields from being checked.
+ */
 export function recheck(control: Control): void {
-  if (control.error !== undefined) show(control, findError(control));
+  if (control.error === undefined) return;
+  let error: string | undefined;
+  try {
+    error = findError(control);
+  } catch (bug) {
+    reportError(bug);
+    return;
+  }
+  show(control, error);
 }
 
 function findError(control: Control): string | undefined {
@@ -108,21 +135,96 @@ const controlsOf = (form: HTMLFormElement | null) =>
         .sort((one, other) => (isBefore(one.target, other.target) ? -1 : 1))
     : [];
 
-const isBefore = (one: Element, other: Element) =>
+const isBefore = (one: Element | null, other: Element | null) =>
+  one !== null &&
+  other !== null &&
   (one.compareDocumentPosition(other) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
 
 /**
  * Shows what is wrong with all of them, and returns the first one with an error. It is on
  * the page before focus gets there, or else screen readers would read the field without it.
+ *
+ * The product can set a value and send the form in the same function. So what it has set is
+ * drawn first, and that is what is checked and sent. It can also send the form before it takes
+ * what the user did. That has to survive the drawing, and `keep` sees to it.
+ *
+ * `find` runs again after the drawing, because fields can come and go with it. One that an
+ * `<Activity>` has just hidden is still sent, with the value from before. It counts as well.
  */
-function checkAll(all: Control[]): Control | undefined {
-  // The product can set a value and send the form in the same moment. What it has set is drawn
-  // before the form is sent, so it has to be there before the check, or nobody checks it.
-  flushSync(() => {});
-  flushSync(() => {
-    for (const control of all) show(control, findError(control));
-  });
-  return all.find(({ error }) => error !== undefined);
+function checkAll(find: () => Control[]): Control | undefined {
+  const kept: Control[] = [];
+  try {
+    const { canDraw, hidden } = drawNow(find(), kept);
+    // Those that show come first: focus can only go to one of them.
+    const errors = new Map(find().map((it) => [it, findError(it)]));
+    for (const [control, check] of hidden) errors.set(control, check());
+    const draw = () => {
+      for (const [control, error] of errors) show(control, error);
+    };
+    const first = [...errors].find(([, error]) => error !== undefined)?.[0];
+    if (first && canDraw) flushSync(draw);
+    else draw();
+    return first;
+  } finally {
+    // The browser reads the form right after this, and the product can take the value until
+    // its function is over. This runs after both, and before anyone sees the page.
+    if (kept.length > 0) {
+      queueMicrotask(() =>
+        flushSync(() => {
+          for (const control of kept) control.letGo();
+        }),
+      );
+    }
+  }
+}
+
+/**
+ * Draws what the product has set so far. In an effect React cannot do that: it warns, and draws
+ * later. `canDraw` says whether it could, so that nobody asks again and it warns once.
+ *
+ * `hidden` are the controls that are no longer there for React, but still for the form. React
+ * empties their refs, so each was checked right before that.
+ */
+function drawNow(all: Control[], kept: Control[]) {
+  let hasDrawn = false;
+  const [some] = all;
+  const left = new Map<Control, { input: FormTag; check: () => string | undefined }>();
+  onLeave = (control) => {
+    if (all.includes(control))
+      left.set(control, { input: control.input, check: checkNow(control) });
+  };
+  try {
+    flushSync(() => {
+      kept.push(...all.filter((it) => it.keep()));
+      some?.probe(() => {
+        hasDrawn = true;
+      });
+    });
+  } finally {
+    onLeave = undefined;
+  }
+  return {
+    // One that is gone was not drawn, but only drawing can take it away.
+    canDraw: hasDrawn || !some || !controls.has(some),
+    hidden: [...left]
+      .filter(([, { input }]) => input.isConnected)
+      .map(([control, { check }]) => [control, check] as const),
+  };
+}
+
+/**
+ * Checks at once, and says later what came of it. While React draws, a bug in a function of the
+ * product would take the page down.
+ */
+function checkNow(control: Control): () => string | undefined {
+  try {
+    const error = findError(control);
+    return () => error;
+  } catch (bug) {
+    return () => {
+      throw bug;
+    };
+  }
 }
 
 /**
@@ -135,6 +237,7 @@ function checkAll(all: Control[]): Control | undefined {
  */
 function goTo(control: Control): void {
   const { target } = control;
+  if (!target) return;
   if (target.ownerDocument.activeElement === target) control.say();
   else target.focus();
   target.scrollIntoView({ block: "nearest" });
@@ -147,7 +250,7 @@ function goTo(control: Control): void {
 function onSubmit(event: Event): void {
   const { target: form, submitter } = event as SubmitEvent;
   if ((form as Element).localName !== "form") return;
-  const all = controlsOf(form as HTMLFormElement);
+  const find = () => controlsOf(form as HTMLFormElement);
   const isUnchecked =
     (form as HTMLFormElement).noValidate ||
     (submitter as HTMLButtonElement | null)?.formNoValidate === true;
@@ -157,14 +260,14 @@ function onSubmit(event: Event): void {
   };
   let first: Control | undefined;
   try {
-    first = isUnchecked ? undefined : checkAll(all);
+    first = isUnchecked ? undefined : checkAll(find);
   } catch (error) {
     // A bug in a function of the product. Nobody knows whether the values are fine.
     stop();
     throw error;
   }
   if (!first) {
-    for (const control of all) control.sent();
+    for (const control of find()) control.sent();
     return;
   }
   stop();
@@ -180,18 +283,17 @@ function onSubmit(event: Event): void {
 function onInvalid(event: Event): void {
   const input = event.target as FormTag;
   const own = [...controls].find((it) => it.input === input && it.hasPlace);
-  const all = controlsOf(input.form);
+  const find = () => controlsOf(input.form);
   if (input === firstInvalid(input.form)) {
-    const first = checkAll(all);
+    const first = checkAll(find);
     // The browser goes to a field of the product in front of ours by itself. A hidden tag of
     // ours can be in front of its own target, and then nobody else would go anywhere.
     if (first && (own || !isBefore(input, first.target))) goTo(first);
   } else if (own && own.error === undefined) {
     // Not part of sending a form: the product called `reportValidity()` on this one tag.
-    checkAll([own]);
-    goTo(own);
+    if (checkAll(() => (controls.has(own) ? [own] : []))) goTo(own);
   }
-  if (own || all.some(({ error, target }) => error !== undefined && isBefore(target, input))) {
+  if (own || find().some(({ error, target }) => error !== undefined && isBefore(target, input))) {
     event.preventDefault();
   }
 }
