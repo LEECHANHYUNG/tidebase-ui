@@ -568,6 +568,26 @@ describe.skipIf(server.browser === "webkit")("high contrast mode", () => {
       expect(invisible()).not.toContain(ring.outlineColor);
     });
 
+    test("the focus ring shows on a banner and a card that focus comes to", async () => {
+      render(
+        <>
+          <Banner>First</Banner>
+          <Banner {...named("banner")}>Second</Banner>
+          <Card {...named("card")}>Card</Card>
+        </>,
+      );
+      await expect.element(page.getByTestId("card")).toBeVisible();
+      container.querySelector("button")!.focus();
+      for (const name of ["banner", "card"]) {
+        await userEvent.keyboard("{Enter}");
+        await expect.poll(() => document.activeElement).toBe(find(name));
+        const ring = getComputedStyle(find(name));
+        expect([ring.outlineStyle, ring.outlineWidth]).toEqual(["solid", "3px"]);
+        expect(invisible()).not.toContain(ring.outlineColor);
+        await userEvent.keyboard(TAB);
+      }
+    });
+
     test("the place that something will take shows", async () => {
       render(
         <SkeletonGroup>
