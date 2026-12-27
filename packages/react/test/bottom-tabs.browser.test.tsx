@@ -1,6 +1,6 @@
 import { BottomTabs, BottomTabsItem, Card, ListItem, ListItemGroup } from "@tidebase-ui/react";
 import { Plus } from "lucide-react";
-import { createRef, type ReactNode } from "react";
+import { Activity, createRef, type ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { commands, page, userEvent } from "vitest/browser";
 import "@tidebase-ui/react/styles.css";
@@ -166,6 +166,22 @@ describe("at the bottom of the screen", () => {
     }
   });
 
+  test("Tab along the bar does not scroll the page, in either direction and wherever it is", async () => {
+    render(<Screen rows={40} />);
+    await expect.element(link("row 1")).toBeVisible();
+    for (const top of [0, 500]) {
+      window.scrollTo(0, top);
+      (link("추가").element() as HTMLElement).focus({ preventScroll: true });
+      const seen: unknown[] = [];
+      for (const key of [SHIFT_TAB, SHIFT_TAB, TAB, TAB]) {
+        await userEvent.keyboard(key);
+        await settle();
+        seen.push([document.activeElement?.textContent, window.scrollY]);
+      }
+      expect(seen).toEqual(["내역", "요약", "내역", "추가"].map((name) => [name, top]));
+    }
+  });
+
   test("a press beside the bar goes to what is behind", async () => {
     render(<Screen rows={40} />);
     await expect.element(link("row 1")).toBeVisible();
@@ -203,6 +219,63 @@ describe("at the bottom of the screen", () => {
       .find((it) => it.closest("li > a[href='#x']"));
     (behind!.closest("a") as HTMLElement).focus({ preventScroll: true });
     expect(nav().contains(document.elementFromPoint(...middle))).toBe(true);
+  });
+
+  test.each<[string, (isHidden: boolean) => ReactNode]>([
+    ["by CSS", (it) => <MainTabs className={it ? "gone" : ""} />],
+    [
+      "by CSS around it",
+      (it) => (
+        <div className={it ? "gone" : ""}>
+          <MainTabs />
+        </div>
+      ),
+    ],
+    [
+      "by `hidden` around it",
+      (it) => (
+        <div hidden={it}>
+          <MainTabs />
+        </div>
+      ),
+    ],
+    [
+      "by <Activity>",
+      (it) => (
+        <Activity mode={it ? "hidden" : "visible"}>
+          <MainTabs />
+        </Activity>
+      ),
+    ],
+    [
+      "by <Activity> further around it",
+      (it) => (
+        <Activity mode={it ? "hidden" : "visible"}>
+          <div>
+            <MainTabs />
+          </div>
+        </Activity>
+      ),
+    ],
+  ])("nothing is left for it in the scrolling while it is hidden %s", async (_name, ui) => {
+    const space = () => getComputedStyle(document.documentElement).scrollPaddingBottom;
+    const draw = (isHidden: boolean) =>
+      render(
+        <>
+          <style>{".gone { display: none }"}</style>
+          {ui(isHidden)}
+        </>,
+      );
+    // Hidden from the beginning, and then again after it was there.
+    draw(true);
+    await expect.poll(() => container.querySelector("nav")).not.toBe(null);
+    await expect.poll(space).toBe("auto");
+    draw(false);
+    await expect.poll(space).not.toBe("auto");
+    draw(true);
+    await expect.poll(space).toBe("auto");
+    draw(false);
+    await expect.poll(space).not.toBe("auto");
   });
 
   test("nothing is left for it in the scrolling while it is hidden", async () => {

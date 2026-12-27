@@ -38,12 +38,23 @@ export const root = style({
     // The `display` above would win over the browser's own rule for `hidden`.
     "&[hidden]": { display: "none" },
   },
+  // On paper it would be on every page, over what is written there.
+  "@media": { print: { position: "static" } },
 });
 
+/** As high as `root` is with names on one line. */
+const room = `calc(${page} + ${2 * inset}px + max(${vars.size.bottomTab}, ${vars.size.icon.medium} + ${caption.size} * ${caption.lineHeight} + ${2 * itemSpace}px) + ${clear("bottom")})`;
+
+/** Set by the script when something else hides it, such as a media query. */
+export const HIDDEN = "data-hidden";
+/** An `<Activity>` hides with `style`, and no script of ours runs in there. */
+const hidden = ["[hidden]", '[style*="display: none"]']
+  .flatMap((it) => [it, `${it} *`])
+  .concat(`[${HIDDEN}]`)
+  .join(", ");
+
 // Or else the browser would scroll to something that gets focus, and leave it behind the bar.
-globalStyle(`:root:has(${root}:not([hidden]))`, {
-  scrollPaddingBlockEnd: `calc(${page} + ${2 * inset}px + max(${vars.size.bottomTab}, ${vars.size.icon.medium} + ${caption.size} * ${caption.lineHeight} + ${2 * itemSpace}px) + ${clear("bottom")})`,
-});
+globalStyle(`:root:has(${root}:not(${hidden}))`, { scrollPaddingBlockEnd: room });
 
 export const bar = style({
   display: "grid",
@@ -104,6 +115,9 @@ export const link = style([
     WebkitUserSelect: "none",
     WebkitTapHighlightColor: "transparent",
     touchAction: "manipulation",
+    // The bar lies in the room that is kept free for it above. Without this the browser would
+    // scroll the page to get the link out of there, again with each one that gets focus.
+    scrollMarginBlock: `${room} calc(-1 * ${room})`,
     transition: `background-color ${vars.duration.press}`,
     selectors: {
       // Or else the one beside it covers a part of the focus ring.
