@@ -1,15 +1,12 @@
 ---
 title: 금액 입력창
+component: AmountField
 description: 금액을 치는 동안 쉼표를 붙이는 입력창. 값은 글이 아니라 숫자다.
 ---
 
-```tsx
-import { AmountField } from "@tidebase-ui/react";
-```
+<Example name="amount-field/basic" withImports />
 
 이름표가 있는 [입력 틀](/field) 안에 넣는다. 치는 동안 천 단위 쉼표가 붙고, 휴대폰에서는 숫자 키패드가 뜬다. 폼에는 쉼표 없는 숫자(`18500`)로 들어간다.
-
-<Example name="amount-field/basic" />
 
 늘리고 줄이는 버튼은 없다. `↑`·`↓`와 마우스 휠로도 값이 바뀌지 않는다. 음수는 받지 않는다.
 
@@ -21,7 +18,7 @@ import { AmountField } from "@tidebase-ui/react";
 
 기호 대신 다른 말을 보여 주려면 `currencyLabel`을 적는다. 네 글자까지 자리가 있다. 스크린리더는 `currencyLabel`을 읽고, 없으면 원화는 "원", 다른 통화는 `USD` 같은 코드를 읽는다. `$`만으로는 어느 나라의 달러인지 알 수 없어서다.
 
-원화의 "원"은 [한국어 문구 묶음](/#5-한국어-문구-묶음을-넣는다)에서 온다. 묶음을 넣지 않으면 `₩`이다.
+원화의 "원"은 [한국어 문구 묶음](/install#5-한국어-문구-묶음을-넣는다)에서 온다. 묶음을 넣지 않으면 `₩`이다.
 
 ## 값
 

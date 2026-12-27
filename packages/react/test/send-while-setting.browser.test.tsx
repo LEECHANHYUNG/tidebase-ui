@@ -10,10 +10,12 @@ import {
   TextField,
 } from "@tidebase-ui/react";
 import { Activity, type ReactNode, useEffect, useLayoutEffect, useState } from "react";
+import { createRoot } from "react-dom/client";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import { page, server, userEvent } from "vitest/browser";
 import "@tidebase-ui/react/styles.css";
 import { send as sendToBrowser, UNDO } from "./amount.ts";
+import { pressSave } from "./press.ts";
 import { container, render, watchProblems } from "./render.tsx";
 
 // The product holds the value. In one function it sets values, sends the form and changes other
@@ -25,6 +27,7 @@ interface ControlProps<Value> {
   value: Value;
   onValue(value: Value): void;
   validate?: ((value: Value) => string | undefined) | undefined;
+  form?: string | undefined;
 }
 interface Kind<Value> {
   View(props: ControlProps<Value>): ReactNode;
@@ -96,17 +99,17 @@ const kinds: Record<string, Kind<any>> = {
   },
   Checkbox: {
     ...asCheck,
-    View: ({ value, onValue, validate }: ControlProps<boolean>) => (
+    View: ({ value, onValue, ...props }: ControlProps<boolean>) => (
       <Field label="It">
-        <Checkbox name="it" checked={value} onCheckedChange={onValue} validate={validate} />
+        <Checkbox name="it" checked={value} onCheckedChange={onValue} {...props} />
       </Field>
     ),
   },
   Switch: {
     ...asCheck,
-    View: ({ value, onValue, validate }: ControlProps<boolean>) => (
+    View: ({ value, onValue, ...props }: ControlProps<boolean>) => (
       <Field label="It">
-        <Switch name="it" checked={value} onCheckedChange={onValue} validate={validate} />
+        <Switch name="it" checked={value} onCheckedChange={onValue} {...props} />
       </Field>
     ),
   },
@@ -790,4 +793,451 @@ test.each([
     expect(problems.length).toBeLessThanOrEqual(1);
   }
   expect(sent.mock.calls.flat()).toEqual(["a"]);
+});
+
+// Sending a form draws the whole page. So what the user did has to survive that in every form, not
+// only in the one that is sent. A field in another form is neither checked nor sent by it.
+describe("the product sends another form of the page", () => {
+  const others = {
+    "a field of ours": (
+      <Field label="Other">
+        <TextField name="other" />
+      </Field>
+    ),
+    "a field of ours with an error": (
+      <Field label="Other">
+        <TextField name="other" validate={() => "Wrong."} />
+      </Field>
+    ),
+    "only tags of the product": <input aria-label="Other" name="other" />,
+    // Without its bubble. In Firefox that stays for the next test, and takes a press there.
+    "a tag of the product that the browser refuses": (
+      <input aria-label="Other" required onInvalid={(event) => event.preventDefault()} />
+    ),
+  };
+  type Where = "in its form" | "outside, with the id of its form" | "in no form";
+
+  /** What the product can do, in the function that hears of the user and from outside. */
+  let product: Steps<unknown> & {
+    value: unknown;
+    sendOther(): void;
+    setMode(mode: "visible" | "hidden" | "gone"): void;
+  };
+  const otherSent = vi.fn<(it: string) => void>();
+  const checked = vi.fn();
+  const crashed = vi.fn();
+  beforeEach(() => {
+    for (const it of [otherSent, checked, crashed]) it.mockClear();
+    window.addEventListener("error", crashed);
+    return () => {
+      window.removeEventListener("error", crashed);
+      stopRoot();
+    };
+  });
+
+  let stopRoot = () => {};
+  /** Draws in a root of React of its own, `where` seen from what `render` has drawn. */
+  async function renderRoot(where: "before" | "after", ui: ReactNode) {
+    // The first time React draws, it empties the container.
+    await settle();
+    const place = document.createElement("div");
+    if (where === "before") container.prepend(place);
+    else container.append(place);
+    const root = createRoot(place);
+    root.render(ui);
+    stopRoot = () => root.unmount();
+    return root;
+  }
+
+  interface ThisProps {
+    kind: Kind<unknown>;
+    start: unknown;
+    forbidden?: unknown;
+    onValue?(value: unknown): void;
+    onReset?(event: { preventDefault(): void }): void;
+    where?: Where;
+  }
+  function This({ kind, start, forbidden, onValue, onReset, where = "in its form" }: ThisProps) {
+    const [value, take] = useState(start);
+    const [isSaving, setSaving] = useState(false);
+    const [mode, setMode] = useState<"visible" | "hidden" | "gone">("visible");
+    product = {
+      value,
+      take,
+      setMode,
+      save: () => setSaving(true),
+      send: () => formTag().requestSubmit(),
+      sendOther: () => container.querySelector<HTMLFormElement>("[data-other]")!.requestSubmit(),
+    };
+    const field = mode !== "gone" && (
+      <Activity mode={mode}>
+        <div data-it>
+          <kind.View
+            value={value}
+            onValue={(it) => [heard(it), onValue?.(it)]}
+            validate={(it) => {
+              checked(it);
+              return forbidden !== undefined && String(it) === String(forbidden)
+                ? "Taken."
+                : undefined;
+            }}
+            form={where === "outside, with the id of its form" ? "this" : undefined}
+          />
+        </div>
+      </Activity>
+    );
+    return (
+      <>
+        <form
+          id="this"
+          data-saving={isSaving}
+          onReset={onReset}
+          onSubmit={(event) => [event.preventDefault(), sent(now())]}
+        >
+          {where === "in its form" && field}
+        </form>
+        {where !== "in its form" && field}
+      </>
+    );
+  }
+  const Other = ({ has = "a field of ours" }: { has?: keyof typeof others }) => (
+    <form data-other onSubmit={(event) => [event.preventDefault(), otherSent(now())]}>
+      {others[has]}
+      <button>Save</button>
+    </form>
+  );
+  const Page = ({ has, ...props }: ThisProps & { has?: keyof typeof others }) => (
+    <>
+      <This {...props} />
+      <Other {...(has && { has })} />
+    </>
+  );
+
+  const own = () => container.querySelector("[data-it] [id$=-error]")?.textContent ?? "";
+  /** What everyone has in the end. */
+  const state = (kind: Kind<unknown>) => ({
+    shown: kind.shown(),
+    form: now(),
+    known: kind.sent(product.value),
+    error: own(),
+  });
+  const all = (value: string, error = "") => ({ shown: value, form: value, known: value, error });
+  const isReady = async (kind: Kind<unknown>, value: unknown) => {
+    await expect.poll(kind.shown).toBe(kind.sent(value));
+    await settle();
+  };
+
+  describe.each(Object.keys(kinds))("%s, and then its own", (name) => {
+    const kind = kinds[name]!;
+    const { start, next } = kind;
+    const orders: Record<string, (value: unknown) => void> = {
+      "sends the other one, sends, takes": (value) => {
+        product.sendOther();
+        product.send();
+        product.take(value);
+      },
+      "saves, sends the other one, sends, takes": (value) => {
+        product.save();
+        product.sendOther();
+        product.send();
+        product.take(value);
+      },
+    };
+    const right = kind.sent(next);
+
+    describe.each(Object.entries(orders))("%s", (_order, onValue) => {
+      test("a right one is sent", async () => {
+        render(<Page kind={kind} start={start} onValue={onValue} />);
+        await isReady(kind, start);
+        await kind.act();
+        await settle();
+        expect(sent.mock.calls).toEqual([[right]]);
+        expect(otherSent.mock.calls).toEqual([[right]]);
+        expect(state(kind)).toEqual(all(right));
+        expect(heard.mock.calls).toEqual([[next]]);
+      });
+
+      test("a wrong one is not", async () => {
+        render(<Page kind={kind} start={start} forbidden={next} onValue={onValue} />);
+        await isReady(kind, start);
+        await kind.act();
+        await settle();
+        expect(sent).not.toHaveBeenCalled();
+        expect(otherSent).toHaveBeenCalledTimes(1);
+        expect(state(kind)).toEqual(all(right, "Taken."));
+        expect(heard.mock.calls).toEqual([[next]]);
+      });
+    });
+
+    // The longer order goes wrong for every kind, so it alone is enough here.
+    const [, onValue] = Object.values(orders) as [never, (value: unknown) => void];
+    test("the field is outside, with the id of its form", async () => {
+      const where = "outside, with the id of its form";
+      render(<Page kind={kind} start={start} where={where} onValue={onValue} />);
+      await isReady(kind, start);
+      await kind.act();
+      await settle();
+      expect(sent.mock.calls).toEqual([[right]]);
+      expect(state(kind)).toEqual(all(right));
+    });
+
+    test("each form has a root of React of its own", async () => {
+      render(<This kind={kind} start={start} onValue={onValue} />);
+      await renderRoot("after", <Other />);
+      await isReady(kind, start);
+      await kind.act();
+      await settle();
+      expect(sent.mock.calls).toEqual([[right]]);
+      expect(otherSent.mock.calls).toEqual([[right]]);
+      expect(state(kind)).toEqual(all(right));
+    });
+  });
+
+  // A `Textarea` is read like a `TextField`, and a `Switch` like a `Checkbox`.
+  describe.each(["TextField", "AmountField", "Checkbox", "CheckboxGroup"])("%s", (name) => {
+    const kind = kinds[name]!;
+    const { start, next, other = start } = kind;
+    const old = kind.sent(start);
+    const right = kind.sent(next);
+    /** Changes it at once, so that nothing is let go before the test goes on. */
+    const change = (text: string) => {
+      const tag = box("It").element() as HTMLInputElement;
+      if (name.startsWith("Checkbox")) return tag.click();
+      tag.focus();
+      tag.select();
+      document.execCommand("insertText", false, text);
+    };
+    const [first, second, more] = {
+      TextField: ["ab", "abc", "abc"],
+      AmountField: ["1234", "12345", 12345],
+      Checkbox: ["", "", start],
+      CheckboxGroup: ["", "", start],
+    }[name] as [string, string, unknown];
+
+    /** What was kept is over: the field follows the product, and its form sends that. */
+    const isFree = async () => {
+      for (const value of [next, start]) {
+        product.take(value);
+        await settle();
+        sent.mockClear();
+        product.send();
+        expect(sent.mock.calls).toEqual([[kind.sent(value)]]);
+        await settle();
+        expect(state(kind)).toEqual(all(kind.sent(value)));
+      }
+      expect(crashed).not.toHaveBeenCalled();
+    };
+
+    const answers: Record<string, [answer: (value: unknown) => void, result: unknown]> = {
+      "takes it": [(value) => product.take(value), next],
+      "never takes it": [() => {}, start],
+      "takes another value": [() => product.take(other), other],
+    };
+    test.each(Object.entries(answers))(
+      "only the other form is sent, and the product %s",
+      async (_answer, [answer, result]) => {
+        const onValue = (value: unknown) => {
+          product.save();
+          product.sendOther();
+          answer(value);
+        };
+        render(<Page kind={kind} start={start} onValue={onValue} />);
+        await isReady(kind, start);
+        await kind.act();
+        await settle();
+        expect(state(kind)).toEqual(all(kind.sent(result)));
+        expect(heard.mock.calls).toEqual([[next]]);
+        expect(otherSent.mock.calls).toEqual([[right]]);
+        expect(sent).not.toHaveBeenCalled();
+        await isFree();
+      },
+    );
+
+    test("the user goes on before it is let go, and the product takes that", async () => {
+      const onValue = (value: unknown) => {
+        product.sendOther();
+        if (heard.mock.calls.length === 2) product.take(value);
+      };
+      render(<Page kind={kind} start={start} onValue={onValue} />);
+      await isReady(kind, start);
+      change(first);
+      change(second);
+      await settle();
+      expect(heard.mock.calls).toEqual([[next], [more]]);
+      expect(state(kind)).toEqual(all(kind.sent(more)));
+      await isFree();
+    });
+
+    test.each([
+      "a field of ours with an error",
+      "only tags of the product",
+      "a tag of the product that the browser refuses",
+    ] as const)("the other form has %s", async (has) => {
+      let isTaken = false;
+      const onValue = (value: unknown) => {
+        product.save();
+        product.sendOther();
+        if (isTaken) product.take(value);
+      };
+      render(<Page has={has} kind={kind} start={start} onValue={onValue} />);
+      await isReady(kind, start);
+      await kind.act();
+      await settle();
+      expect(state(kind)).toEqual(all(old));
+      isTaken = true;
+      await kind.act();
+      await settle();
+      expect(state(kind)).toEqual(all(right));
+      expect(otherSent).toHaveBeenCalledTimes(has === "only tags of the product" ? 2 : 0);
+      await isFree();
+    });
+
+    test("the field is in no form", async () => {
+      const onValue = () => product.sendOther();
+      render(<Page kind={kind} start={start} where="in no form" onValue={onValue} />);
+      await isReady(kind, start);
+      await kind.act();
+      await settle();
+      expect([kind.shown(), kind.sent(product.value)]).toEqual([old, old]);
+      product.take(next);
+      await settle();
+      expect([kind.shown(), kind.sent(product.value)]).toEqual([right, right]);
+      expect(heard).toHaveBeenCalledTimes(1);
+    });
+
+    test.each(["never", "in the end"])(
+      "the form of the field is reset, then sent, and the product takes it %s",
+      async (when) => {
+        let afterReset = "";
+        const onValue = (value: unknown) => {
+          product.save();
+          product.sendOther();
+          formTag().reset();
+          afterReset = now();
+          product.send();
+          if (when !== "never") product.take(value);
+        };
+        render(<Page kind={kind} start={start} onValue={onValue} />);
+        await isReady(kind, start);
+        await kind.act();
+        await settle();
+        // What the user did is gone with the reset, as in a tag of the product.
+        expect(afterReset).toBe(old);
+        expect(sent.mock.calls).toEqual([[old]]);
+        expect(state(kind)).toEqual(all(when === "never" ? old : right));
+        await isFree();
+      },
+    );
+
+    test("the product stops the reset of its form, then sends it: what the user did is still there", async () => {
+      const onValue = (value: unknown) => {
+        product.sendOther();
+        formTag().reset();
+        product.send();
+        product.take(value);
+      };
+      const onReset = (event: { preventDefault(): void }) => event.preventDefault();
+      render(<Page kind={kind} start={start} onValue={onValue} onReset={onReset} />);
+      await isReady(kind, start);
+      await kind.act();
+      await settle();
+      expect(sent.mock.calls).toEqual([[right]]);
+      expect(state(kind)).toEqual(all(right));
+    });
+
+    test.each(["hidden", "gone"] as const)("the field is %s right after", async (mode) => {
+      const onValue = () => {
+        product.sendOther();
+        product.setMode(mode);
+      };
+      render(<Page kind={kind} start={start} onValue={onValue} />);
+      await isReady(kind, start);
+      await kind.act();
+      await settle();
+      expect(now()).toBe(mode === "gone" ? "" : old);
+      product.setMode("visible");
+      await isReady(kind, start);
+      expect(state(kind)).toEqual(all(old));
+      await isFree();
+    });
+
+    test("the user presses its button", async () => {
+      render(<Page kind={kind} start={start} onValue={(value) => product.take(value)} />);
+      await isReady(kind, start);
+      await kind.act();
+      await settle();
+      await pressSave();
+      await settle();
+      expect(otherSent.mock.calls).toEqual([[right]]);
+      expect(state(kind)).toEqual(all(right));
+      expect(heard).toHaveBeenCalledTimes(1);
+      await isFree();
+      // A script of the page can keep the product from hearing of the user. Its value returns.
+      for (const type of ["input", "change", "click"]) {
+        const field = container.querySelector("[data-it]")!;
+        field.addEventListener(type, (event) => event.stopPropagation());
+      }
+      await kind.act();
+      await expect.poll(kind.shown).toBe(right);
+      await pressSave();
+      await settle();
+      expect(state(kind)).toEqual(all(old));
+      expect(heard).toHaveBeenCalledTimes(1);
+    });
+
+    test.each(["this", "other"])("the root of React of the %s form goes away", async (which) => {
+      let stop = () => {};
+      const onValue = () => {
+        product.sendOther();
+        stop();
+      };
+      render(which === "this" ? <Other /> : <This kind={kind} start={start} onValue={onValue} />);
+      const root =
+        which === "this"
+          ? await renderRoot("before", <This kind={kind} start={start} onValue={onValue} />)
+          : await renderRoot("after", <Other />);
+      stop = () => root.unmount();
+      await isReady(kind, start);
+      await kind.act();
+      await settle();
+      expect(otherSent.mock.calls).toEqual([[right]]);
+      expect(crashed).not.toHaveBeenCalled();
+      if (which === "this") return;
+      expect(state(kind)).toEqual(all(old));
+      await isFree();
+    });
+
+    test.each([
+      ["takes the right value: the error goes", true],
+      ["never takes it: the error stays", false],
+    ])("the field shows an error, and the product %s", async (_name, takes) => {
+      const onValue = (value: unknown) => {
+        product.sendOther();
+        if (takes) product.take(value);
+      };
+      render(<Page kind={kind} start={start} forbidden={start} onValue={onValue} />);
+      await isReady(kind, start);
+      product.send();
+      await expect.poll(own).toBe("Taken.");
+      await kind.act();
+      await settle();
+      expect(otherSent).toHaveBeenCalledTimes(1);
+      expect(sent).not.toHaveBeenCalled();
+      expect(state(kind)).toEqual(takes ? all(right) : all(old, "Taken."));
+    });
+
+    test("the field is not checked, and gets no error", async () => {
+      const onValue = (value: unknown) => {
+        product.sendOther();
+        product.take(value);
+      };
+      render(<Page kind={kind} start={start} forbidden={next} onValue={onValue} />);
+      await isReady(kind, start);
+      await kind.act();
+      await settle();
+      expect(checked).not.toHaveBeenCalled();
+      expect(state(kind)).toEqual(all(right));
+      expect(heard).toHaveBeenCalledTimes(1);
+    });
+  });
 });

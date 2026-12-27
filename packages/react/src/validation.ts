@@ -62,8 +62,14 @@ export interface Control {
 /** Every control on the page, in no order. */
 const controls = new Set<Control>();
 
-/** A reset whose errors are not taken back yet, and what was checked since then. */
-let lastReset: { event: Event; checked: Set<Control> } | undefined;
+/**
+ * What these show is only kept because another form is sent. The product may never take it, so
+ * no error comes or goes with it.
+ */
+const borrowed = new Set<Control>();
+
+/** Every reset whose errors are not taken back yet, and what was checked since then. */
+const resets = new Map<Event, Set<Control>>();
 
 /** Hears of every control that goes away while `checkAll` draws, right before it does. */
 let onLeave: ((control: Control) => void) | undefined;
@@ -86,6 +92,7 @@ export function watch(control: Control): () => void {
   view.addEventListener("invalid", onInvalid, true);
   view.addEventListener("input", onInput, true);
   view.addEventListener("reset", onReset, true);
+  view.addEventListener("reset", onResetEnd);
   return () => {
     onLeave?.(control);
     controls.delete(control);
@@ -94,6 +101,7 @@ export function watch(control: Control): () => void {
     view.removeEventListener("invalid", onInvalid, true);
     view.removeEventListener("input", onInput, true);
     view.removeEventListener("reset", onReset, true);
+    view.removeEventListener("reset", onResetEnd);
   };
 }
 
@@ -103,7 +111,7 @@ export function watch(control: Control): () => void {
  * now, so it must neither take the page down nor keep other fields from being checked.
  */
 export function recheck(control: Control): void {
-  if (control.error === undefined) return;
+  if (control.error === undefined || borrowed.has(control)) return;
   let error: string | undefined;
   try {
     error = findError(control);
@@ -161,9 +169,10 @@ function checkAll(find: () => Control[]): Control | undefined {
     // Those that show come first: focus can only go to one of them.
     const errors = new Map(find().map((it) => [it, findError(it)]));
     for (const [control, check] of hidden) errors.set(control, check());
-    // While the event is still on its way, the values from before are there.
-    if (lastReset?.event.eventPhase === Event.NONE) {
-      for (const control of errors.keys()) lastReset.checked.add(control);
+    for (const [event, checked] of resets) {
+      // While the event is still on its way, the values from before are there.
+      if (event.eventPhase !== Event.NONE) continue;
+      for (const control of errors.keys()) checked.add(control);
     }
     const draw = () => {
       for (const [control, error] of errors) show(control, error);
@@ -178,14 +187,21 @@ function checkAll(find: () => Control[]): Control | undefined {
     // is too early. If the user has pressed the button, they run after every single listener, and
     // this one is the first. No event can tell either, as the product can stop each of them.
     if (kept.length > 0) {
-      setTimeout(() =>
-        flushSync(() => {
-          for (const control of kept) control.letGo();
-        }),
-      );
+      setTimeout(() => {
+        const waiting = kept.filter((it) => borrowed.delete(it));
+        letGo(kept);
+        // If the product has taken it, letting go has drawn nothing.
+        for (const control of waiting) if (controls.has(control)) recheck(control);
+      });
     }
   }
 }
+
+/** The page shows the values of the product again. */
+const letGo = (kept: Control[]) =>
+  flushSync(() => {
+    for (const control of kept) control.letGo();
+  });
 
 /**
  * Draws what the product has set so far. In an effect React cannot do that: it warns, and draws
@@ -204,7 +220,12 @@ function drawNow(all: Control[], kept: Control[]) {
   };
   try {
     flushSync(() => {
-      kept.push(...all.filter((it) => it.keep()));
+      // This draws the other forms of the page as well, and they are not to lose anything.
+      for (const control of controls) {
+        if (!control.keep()) continue;
+        kept.push(control);
+        if (!all.includes(control)) borrowed.add(control);
+      }
       some?.probe(() => {
         hasDrawn = true;
       });
@@ -336,11 +357,22 @@ function onReset(event: Event): void {
   // The product can send the form right after this. An error of that is about the value that
   // is back, and without it nobody would know why the form was not sent.
   const checked = new Set<Control>();
-  lastReset = { event, checked };
+  resets.set(event, checked);
   setTimeout(() => {
-    if (lastReset?.event === event) lastReset = undefined;
+    resets.delete(event);
     if (event.defaultPrevented) return;
     for (const control of all) if (!checked.has(control)) show(control, undefined);
     for (const control of old) control.changed();
   });
+}
+
+/**
+ * The same event on its way back up, when it is known whether the product has stopped it. The
+ * values change right after this, to what React has drawn. That must not be what is only kept
+ * because another form was sent, or this form would send it after all.
+ */
+function onResetEnd(event: Event): void {
+  if (event.defaultPrevented) return;
+  const waiting = controlsOf(event.target as HTMLFormElement).filter((it) => borrowed.delete(it));
+  if (waiting.length > 0) letGo(waiting);
 }
