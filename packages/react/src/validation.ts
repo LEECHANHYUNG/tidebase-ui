@@ -87,16 +87,13 @@ export function watch(control: Control): () => void {
   };
 }
 
-/** Is `checkAll` at work right now? */
-let isChecking = false;
-
 /**
  * Checks a control again if it shows an error. The error can only change or go away. It
  * stays when the function of the product throws: that is a bug, but nothing is being sent
  * now, so it must neither take the page down nor keep other fields from being checked.
  */
 export function recheck(control: Control): void {
-  if (control.error === undefined || isChecking) return;
+  if (control.error === undefined) return;
   let error: string | undefined;
   try {
     error = findError(control);
@@ -146,7 +143,6 @@ const isBefore = (one: Element, other: Element) =>
  */
 function checkAll(find: () => Control[]): Control | undefined {
   const kept: Control[] = [];
-  isChecking = true;
   try {
     const canDraw = drawNow(find(), kept);
     const all = find();
@@ -159,7 +155,6 @@ function checkAll(find: () => Control[]): Control | undefined {
     else draw();
     return first;
   } finally {
-    isChecking = false;
     // The browser reads the form right after this, and the product can take the value until
     // its function is over. This runs after both, and before anyone sees the page.
     if (kept.length > 0) {

@@ -69,10 +69,9 @@ export function useTextControl<Element extends Tag, Given extends Props<Element>
   // The list keeps a `ref` that stays the same from running again every time this draws.
   useImperativeHandle(ref, () => node.current as Element, []);
   const { value } = props as { value?: unknown };
-  const [shown, keeper] = useKept(
+  const [shown, keeper] = useKept<unknown>(
     value ?? undefined,
     () => (node.current as Element).value,
-    isSameText,
   );
   // biome-ignore lint/correctness/useExhaustiveDependencies: only about the moment React arrives.
   useEffect(() => {
@@ -125,6 +124,3 @@ export function useTextControl<Element extends Tag, Given extends Props<Element>
     },
   };
 }
-
-/** The product can also hold a number, for example. */
-const isSameText = (one: unknown, other: unknown) => String(one) === String(other);
