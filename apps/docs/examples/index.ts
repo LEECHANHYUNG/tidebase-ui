@@ -7,11 +7,14 @@ import AmountFieldValue from "./amount-field/value";
 import BadgeIcon from "./badge/icon";
 import BadgeTones from "./badge/tones";
 import BehaviorsColorPicker from "./behaviors/color-picker";
+import ButtonBasic from "./button/basic";
 import ButtonDisabled from "./button/disabled";
 import ButtonLink from "./button/link";
-import ButtonLooks from "./button/looks";
 import ButtonPending from "./button/pending";
 import ButtonSave from "./button/save";
+import ButtonSize from "./button/size";
+import ButtonTone from "./button/tone";
+import ButtonVariant from "./button/variant";
 import CardBasic from "./card/basic";
 import CardTitle from "./card/title";
 import CheckboxAll from "./checkbox/all";
@@ -23,20 +26,24 @@ import FieldServerError from "./field/server-error";
 import FieldValidate from "./field/validate";
 import FilterChipsBasic from "./filter-chips/basic";
 import FilterChipsValue from "./filter-chips/value";
+import IconButtonBasic from "./icon-button/basic";
 import IconButtonIcon from "./icon-button/icon";
 import IconButtonLink from "./icon-button/link";
-import IconButtonLooks from "./icon-button/looks";
 import IconButtonOwnIcon from "./icon-button/own-icon";
+import IconButtonStates from "./icon-button/states";
+import IconButtonTone from "./icon-button/tone";
+import IconButtonVariant from "./icon-button/variant";
 import ListItemButton from "./list-item/button";
 import ListItemCategories from "./list-item/categories";
 import ListItemLinks from "./list-item/links";
 import SegmentedControlBasic from "./segmented-control/basic";
-import SegmentedControlChips from "./segmented-control/chips";
 import SegmentedControlStates from "./segmented-control/states";
 import SegmentedControlValue from "./segmented-control/value";
+import SegmentedControlVariant from "./segmented-control/variant";
 import SwitchBasic from "./switch/basic";
 import SwitchStates from "./switch/states";
 import SwitchValue from "./switch/value";
+import TextFieldBasic from "./text-field/basic";
 import TextFieldIcon from "./text-field/icon";
 import TextFieldStates from "./text-field/states";
 import TextFieldTypes from "./text-field/types";
@@ -46,18 +53,25 @@ import { ThemePicker } from "./theme/picker";
 
 /** Every example in the articles, by the path of its file. /checks/examples shows them all. */
 export const examples = {
-  "button/looks": ButtonLooks,
+  "button/basic": ButtonBasic,
+  "button/variant": ButtonVariant,
+  "button/tone": ButtonTone,
+  "button/size": ButtonSize,
   "button/pending": ButtonPending,
   "button/save": ButtonSave,
   "button/disabled": ButtonDisabled,
   "button/link": ButtonLink,
-  "icon-button/looks": IconButtonLooks,
+  "icon-button/basic": IconButtonBasic,
+  "icon-button/variant": IconButtonVariant,
+  "icon-button/tone": IconButtonTone,
+  "icon-button/states": IconButtonStates,
   "icon-button/link": IconButtonLink,
   "icon-button/own-icon": IconButtonOwnIcon,
   "icon-button/icon": IconButtonIcon,
   "field/basic": FieldBasic,
   "field/validate": FieldValidate,
   "field/server-error": FieldServerError,
+  "text-field/basic": TextFieldBasic,
   "text-field/types": TextFieldTypes,
   "text-field/icon": TextFieldIcon,
   "text-field/value": TextFieldValue,
@@ -76,8 +90,8 @@ export const examples = {
   "switch/value": SwitchValue,
   "switch/states": SwitchStates,
   "segmented-control/basic": SegmentedControlBasic,
-  "segmented-control/chips": SegmentedControlChips,
   "segmented-control/value": SegmentedControlValue,
+  "segmented-control/variant": SegmentedControlVariant,
   "segmented-control/states": SegmentedControlStates,
   "filter-chips/basic": FilterChipsBasic,
   "filter-chips/value": FilterChipsValue,

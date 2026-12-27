@@ -90,7 +90,7 @@ useBrowser();
 let install: Code[];
 let theme: Code[];
 beforeAll(async () => {
-  install = await readCode("");
+  install = await readCode("/install");
   theme = await readCode("/theme");
 });
 

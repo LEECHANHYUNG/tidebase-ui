@@ -679,6 +679,34 @@ describe("a reset", () => {
     },
   );
 
+  test.each(["one", "two"])(
+    "forms are reset together, and form %s is sent right after: its error stays, the other goes",
+    async (which) => {
+      const sent = vi.fn();
+      const ids = ["one", "two"];
+      render(
+        ids.map((id) => (
+          <form key={id} id={id} onSubmit={(event) => [event.preventDefault(), sent(id)]}>
+            <Field label={id}>
+              <TextField validate={() => "Taken."} />
+            </Field>
+          </form>
+        )),
+      );
+      const tag = (id: string) => container.querySelector<HTMLFormElement>(`#${id}`)!;
+      const errors = () => ids.map((id) => tag(id).querySelector("[id$=-error]")?.textContent);
+      await expect.element(page.getByRole("textbox", { name: "two" })).toBeVisible();
+      await settle();
+      for (const id of ids) tag(id).requestSubmit();
+      await expect.poll(errors).toEqual(["Taken.", "Taken."]);
+      for (const id of ids) tag(id).reset();
+      tag(which).requestSubmit();
+      await settle();
+      expect(errors()).toEqual(ids.map((id) => (id === which ? "Taken." : undefined)));
+      expect(sent).not.toHaveBeenCalled();
+    },
+  );
+
   test("sent while the values are not back yet, an error about the old value goes away", async () => {
     render(
       form(
