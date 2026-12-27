@@ -16,6 +16,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { createRoot } from "react-dom/client";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { commands, page, userEvent } from "vitest/browser";
 import "@tidebase-ui/react/styles.css";
@@ -615,6 +616,25 @@ describe("in a form", () => {
     await settle();
     expect(chosen()).toBe("In");
     expect(dataOf()).toEqual([["kind", "in"]]);
+  });
+
+  test("a reset inside of a shadow root, which the event does not leave", async () => {
+    const shadow = container.attachShadow({ mode: "open" });
+    const root = createRoot(shadow.appendChild(document.createElement("div")));
+    try {
+      root.render(<form>{inField({ name: "kind" })}</form>);
+      const shown = () => shadow.querySelector('[aria-checked="true"]')?.textContent;
+      await expect.poll(shown).toBe("Out");
+      const form = shadow.querySelector("form")!;
+      await userEvent.click(shadow.querySelectorAll("[role=radio]")[1]!);
+      await expect.poll(shown).toBe("In");
+      expect(new FormData(form).get("kind")).toBe("in");
+      form.reset();
+      await expect.poll(shown).toBe("Out");
+      expect(new FormData(form).get("kind")).toBe("out");
+    } finally {
+      root.unmount();
+    }
   });
 
   test("a reset of another form changes nothing", async () => {

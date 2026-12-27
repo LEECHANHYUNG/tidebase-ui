@@ -286,18 +286,20 @@ test("a step that starts hidden sends its first value", async () => {
 
 test.each(["visible", "hidden"] as const)("nothing listens once it is gone, %s", async (mode) => {
   const listening = new Set<unknown>();
-  const add = window.addEventListener.bind(window);
-  const remove = window.removeEventListener.bind(window);
-  vi.spyOn(window, "addEventListener").mockImplementation((...args: Parameters<typeof add>) => {
-    if (args[0] === "reset") listening.add(args[1]);
-    add(...args);
-  });
-  vi.spyOn(window, "removeEventListener").mockImplementation(
-    (...args: Parameters<typeof remove>) => {
-      if (args[0] === "reset") listening.delete(args[1]);
-      remove(...args);
-    },
-  );
+  for (const place of [window, document] as EventTarget[]) {
+    const add = place.addEventListener.bind(place);
+    const remove = place.removeEventListener.bind(place);
+    vi.spyOn(place, "addEventListener").mockImplementation((...args: Parameters<typeof add>) => {
+      if (args[0] === "reset") listening.add(args[1]);
+      add(...args);
+    });
+    vi.spyOn(place, "removeEventListener").mockImplementation(
+      (...args: Parameters<typeof remove>) => {
+        if (args[0] === "reset") listening.delete(args[1]);
+        remove(...args);
+      },
+    );
+  }
   const step = (mode: "visible" | "hidden") => (
     <form>
       <Activity mode={mode}>

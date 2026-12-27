@@ -76,8 +76,8 @@
 - **상태:** 돌려받은 속성을 펼친 그 태그에 `data-required`와 `data-disabled`를 붙인다. `Field`가 이것을 보고 "필수"를 보여 주고 이름표의 색을 바꾼다. 안쪽의 항목에 붙인 것은 보지 않으니, 비활성인 항목이나 날짜는 이름표를 흐리게 하지 않는다. `<fieldset disabled>`는 저절로 알아차린다. 묶음은 `role`이 `group`이나 `radiogroup`일 때만 그렇다.
 - **`input` 이벤트 없이 값이 바뀌면** 서버의 오류가 저절로 사라지지 않고, 이 값에 기대는 다른 칸도 다시 검사되지 않는다. 사용자가 바꾼 값이 `input`에 그려진 뒤 `input` 이벤트를 직접 낸다. 폼이 초기화될 때는 내지 않는다. 그때 내면 서버의 답이 사라진다. 묶음 안의 태그가 이미 `input` 이벤트를 내면 `FieldContext`의 `changed()`만 부른다. 본보기는 `CheckboxGroup`이다.
 - **제품의 함수를 부르기 전에** 새 값을 숨긴 태그에 넣는다. React는 그 뒤에 그리므로, 넣지 않으면 `onValueChange` 안에서 읽거나 보낸 폼에 앞의 값이 들어간다. 제품이 받아들이지 않거나 함수가 예외를 던지면 화면의 값으로 되돌린다. `validate`에는 조각의 값이 아니라 숨긴 태그의 값을 넘긴다. 그래야 실제로 보낼 값을 검사한다.
-- **초기화:** 조각이 값을 기억하면 브라우저가 되돌리지 못한다. `reset`을 듣고 `defaultValue`로 되돌린다. `value`로 직접 다루는 값은 그대로 둔다.
-- **`<Activity mode="hidden">`으로 숨긴 동안에도** 값은 폼으로 간다. 그동안 React의 effect는 돌지 않고, `ref`는 비고, 조각의 변화도 듣지 못한다. 초기화를 듣는 일과 마지막에 그린 값을 기억하는 일은 `useInsertionEffect`에 둔다. 이것만 숨긴 동안에도 돌고, 컴포넌트가 사라질 때 정리된다. `value`로 다루는 값은 조각이 아니라 prop에서 읽는다. 같은 폼에 둔 `TextField`와 견준다. 본보기는 `activity.browser.test.tsx`다.
+- **초기화:** 조각이 값을 기억하면 브라우저가 되돌리지 못한다. `watch-reset.ts`의 `watchReset`으로 초기화를 듣고 `defaultValue`로 되돌린다. `window`에서 직접 들으면 Shadow DOM 안의 초기화를 놓친다. `value`로 직접 다루는 값은 그대로 둔다.
+- **`<Activity mode="hidden">`으로 숨긴 동안에도** 값은 폼으로 간다. 그동안 React의 effect는 돌지 않고, `ref`는 비고, 조각의 변화도 듣지 못한다. 마지막에 그린 값을 기억하는 일은 `useInsertionEffect`에 둔다. 이것만 숨긴 동안에도 돌고, 컴포넌트가 사라질 때 정리된다. 초기화는 태그가 화면에 있어야 들을 수 있으니 `useLayoutEffect`에서 듣기 시작하고, 끝내는 일은 `useInsertionEffect`의 정리에 둔다. `value`로 다루는 값은 조각이 아니라 prop에서 읽는다. 같은 폼에 둔 `TextField`와 견준다. 본보기는 `activity.browser.test.tsx`다.
 - **숨긴 태그의 종류:** 고른 값은 항목 하나만 든 `<select>`에 담는다. `type="text"`로 하면 글 칸이 둘인 폼이 되어, 저장 버튼이 없는 폼을 글 입력창의 `Enter`로 보낼 수 없다. 포커스가 갔을 때 목록이 열리지 않게 `Tab`이 아닌 키를 막는다. 브라우저가 옛 값을 되살리지 않게 `autoComplete="off"`를 적는다.
 - **읽기 전용:** 체크박스와 `<select>`에는 읽기 전용이 없어 브라우저가 검사한다. 읽기 전용일 때는 `required`를 빼고, `validate`에서 아무것도 돌려주지 않는다. 고칠 수 없는 값이 폼을 막으면 안 된다.
 - **글자 크기:** 글을 치는 칸은 `max(16px, …)`로 적는다. 더 작으면 iPhone의 Safari가 화면을 키운다.
