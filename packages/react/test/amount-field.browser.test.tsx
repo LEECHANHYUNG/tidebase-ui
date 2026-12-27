@@ -13,6 +13,7 @@ import {
   type ReactNode,
   startTransition,
   useActionState,
+  useEffect,
   useLayoutEffect,
   useState,
 } from "react";
@@ -38,6 +39,25 @@ const inForm = (props: Props = {}) => (
 const form = () => container.querySelector("form") as HTMLFormElement;
 /** What the form would send right now. */
 const sent = () => new FormData(form()).get("amount");
+/** The effect of a parent runs after all of those of its children. */
+function Watched({ onEffect, children }: { onEffect: () => void; children: ReactNode }) {
+  useEffect(onEffect, [onEffect]);
+  return children;
+}
+/**
+ * Renders for the first time, and waits until the effects run for good. While developing, React
+ * stops them once and starts them again, on a busy computer much later. That puts right whatever
+ * is not a finished amount yet, such as `12.` or half a character.
+ */
+async function renderFully(ui: ReactNode): Promise<void> {
+  let runs = 0;
+  await new Promise<void>((done) => {
+    const onEffect = () => {
+      if (++runs === 2) done();
+    };
+    render(<Watched onEffect={onEffect}>{ui}</Watched>);
+  });
+}
 /** Longer than anything here waits before it does something. */
 const settle = () => new Promise((done) => setTimeout(done, 100));
 /** Changes the text like the browser, around React. */
@@ -131,7 +151,7 @@ describe("typing", () => {
     ["-1.5", "1.5|", 1.5],
   ])("dollars: the keys %s make %s", async (keys, result, amount) => {
     const onValueChange = vi.fn();
-    render(inForm({ currency: "USD", onValueChange }));
+    await renderFully(inForm({ currency: "USD", onValueChange }));
     await box().click();
     await userEvent.keyboard(keys);
     await settle();
@@ -343,7 +363,7 @@ describe("a change that the field only hears of", () => {
     plain.remove();
     const expected = `${digits(value.slice(0, selectionStart as number))}|${digits(value.slice(selectionStart as number))}`;
 
-    render(inForm({ defaultValue: Number(digits(sign).replace("|", "")) }));
+    await renderFully(inForm({ defaultValue: Number(digits(sign).replace("|", "")) }));
     await put(sign);
     await userEvent.keyboard(wordKey(key));
     await settle();
@@ -437,9 +457,7 @@ describe("a change that the field only hears of", () => {
     }
 
     test(`the product draws right after it, and ${holder} holds the amount`, async () => {
-      render(<Product />);
-      // While developing, React stops the effects once and starts them again.
-      await settle();
+      await renderFully(<Product />);
       await put("12,345,8|67");
       inBetween(() => flushSync(touch));
       change("deleteWordBackward", "12,345,|67", { cancelable: true });
@@ -459,9 +477,7 @@ describe("a change that the field only hears of", () => {
     });
 
     test(`the field goes away right after it, and ${holder} held the amount`, async () => {
-      render(<Product />);
-      // While developing, React stops the effects once and starts them again.
-      await settle();
+      await renderFully(<Product />);
       await put("12,345,8|67");
       inBetween(() => flushSync(remove));
       change("deleteWordBackward", "12,345,|67", { cancelable: true });
@@ -471,9 +487,7 @@ describe("a change that the field only hears of", () => {
     });
 
     test(`the product draws while a character is put together, and ${holder} holds the amount`, async () => {
-      render(<Product />);
-      // While developing, React stops the effects once and starts them again.
-      await settle();
+      await renderFully(<Product />);
       await put("12,345,867|");
       tag().dispatchEvent(new CompositionEvent("compositionstart", { bubbles: true }));
       for (const text of ["１", "１２"]) {
@@ -551,7 +565,7 @@ describe("undo and redo", () => {
       const [value, setValue] = useState<number | null>(null);
       return inForm({ value, onValueChange: setValue });
     }
-    render(<Held />);
+    await renderFully(<Held />);
     await box().click();
     await userEvent.keyboard("12345");
     await pressUntil("", UNDO);
@@ -784,7 +798,7 @@ describe("keyboards that put characters together", () => {
     });
 
     test("an amount that the product does not take goes away, even without a new comma", async () => {
-      render(inForm({ value: 12, onValueChange: () => {} }));
+      await renderFully(inForm({ value: 12, onValueChange: () => {} }));
       await put("12|");
       await compose("3");
       expect(sent()).toBe("123");
@@ -797,7 +811,7 @@ describe("keyboards that put characters together", () => {
         const [value, setValue] = useState<number | null>(null);
         return inForm({ value, onValueChange: setValue });
       }
-      render(<Held />);
+      await renderFully(<Held />);
       await box().click();
       for (const text of ["1", "12", "1234"]) await compose(text);
       await commit("1234");
@@ -1129,12 +1143,11 @@ describe("a form", () => {
   });
 
   test("a reset that the product stops leaves a character that is not complete", async () => {
-    render(
+    await renderFully(
       <form onReset={(event) => event.preventDefault()}>
         <Amount name="amount" defaultValue={1200} />
       </form>,
     );
-    await settle();
     await put("1,200|");
     composeMadeUp("1,200３ㅎ");
     form().reset();
