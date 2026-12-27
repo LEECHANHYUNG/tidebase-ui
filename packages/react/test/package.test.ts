@@ -60,6 +60,19 @@ test("warnings for development are left out", async () => {
   ]) {
     expect(field.js).not.toContain(warning);
   }
+  const list = await bundle(
+    'import { Badge, ListItem } from "@tidebase-ui/react"; console.log(Badge, ListItem);',
+  );
+  expect(list.js).toContain("data-income");
+  expect(list.js).not.toContain("console.error");
+  for (const [name, warning] of [
+    ["badge", "it has no text"],
+    ["list-item", "cannot show the amount"],
+    ["list-item", "nobody can tell"],
+  ] as const) {
+    expect(readFileSync(join(cwd, `dist/${name}.js`), "utf8")).toContain(warning);
+    expect(list.js).not.toContain(warning);
+  }
 });
 
 /** What a behavior says when a connection is missing. */

@@ -1,19 +1,24 @@
 import {
+  Badge,
   Button,
+  CardTitle,
   Field,
   FilterChips,
   FilterChipsItem,
   Icon,
   IconButton,
   koMessages,
+  ListItem,
+  ListItemGroup,
   MessagesProvider,
   SegmentedControl,
   SegmentedControlItem,
   Textarea,
   TextField,
+  Card as TideCard,
 } from "@tidebase-ui/react";
 import { Menu, MenuContent, MenuItem, MenuTrigger } from "@tidebase-ui/react/experimental";
-import { Plus } from "lucide-react";
+import { Bus, Download, LayoutGrid, Plus, ShoppingBasket, Soup, Ticket } from "lucide-react";
 import { type ReactNode, useState } from "react";
 
 export function TwoMenus({ onAction = () => {} }: { onAction?: (action: string) => void }) {
@@ -268,6 +273,116 @@ export function Choices() {
   );
 }
 
+/** Every tone of the badge, with an icon and without. */
+export const Badges = () =>
+  tones.flatMap((tone) => [
+    <Badge key={tone} tone={tone}>
+      {tone}
+    </Badge>,
+    <Badge key={`${tone} icon`} tone={tone} startIcon={<Plus />}>
+      {`${tone} icon`}
+    </Badge>,
+  ]);
+
+/** The days of docs/design/list-light.png. */
+const days = [
+  {
+    day: "12월 26일 토요일",
+    sum: "지출 40,500원",
+    entries: [
+      { shop: "새벽김밥", kind: "식비", amount: 8500, icon: <Soup /> },
+      { shop: "모퉁이책방", kind: "여가", amount: 32000, icon: <Ticket /> },
+    ],
+  },
+  {
+    day: "12월 25일 금요일",
+    sum: "지출 38,800원",
+    entries: [
+      { shop: "달밤국수", kind: "식비", amount: 24000, icon: <Soup /> },
+      { shop: "심야 택시", kind: "교통", amount: 14800, icon: <Bus /> },
+    ],
+  },
+  {
+    day: "12월 24일 목요일",
+    sum: "지출 79,700원",
+    entries: [
+      { shop: "12월 월급", kind: "수입", amount: 2850000, icon: <Download /> },
+      { shop: "온동네마트", kind: "생활", amount: 67300, icon: <ShoppingBasket /> },
+      { shop: "한걸음약국", kind: "기타", amount: 12400, icon: <LayoutGrid /> },
+    ],
+  },
+];
+
+/** The list of the design: a card for each day, and every row is a link. */
+export const History = () => (
+  <MessagesProvider messages={koMessages}>
+    <div style={{ display: "grid", gap: 14 }}>
+      {days.map(({ day, sum, entries }) => (
+        <TideCard key={day}>
+          <CardTitle size="small" end={sum}>
+            {day}
+          </CardTitle>
+          <ListItemGroup aria-label={day}>
+            {entries.map(({ shop, kind, amount, icon }) => (
+              <ListItem
+                key={shop}
+                startIcon={icon}
+                description={kind}
+                amount={amount}
+                amountSign={kind === "수입" ? "plus" : "minus"}
+                render={<a href={`#${shop}`} />}
+              >
+                {shop}
+              </ListItem>
+            ))}
+          </ListItemGroup>
+        </TideCard>
+      ))}
+    </div>
+  </MessagesProvider>
+);
+
+/** Every kind of row, on a card. */
+export const Rows = () => (
+  <TideCard>
+    <CardTitle render={<h3>Rows</h3>} end="1,184,300" />
+    <ListItemGroup>
+      <ListItem>only a title</ListItem>
+      {([1, 2, 3, 4, 5] as const).map((category) => (
+        <ListItem
+          key={category}
+          startIcon={<Plus />}
+          category={category}
+          amount={1000 * category}
+          amountSign="none"
+        >
+          {`category ${category}`}
+        </ListItem>
+      ))}
+      <ListItem
+        startIcon={<Plus />}
+        category={1}
+        description="paid"
+        amount={8500}
+        amountSign="minus"
+        onClick={() => {}}
+      >
+        button
+      </ListItem>
+      <ListItem
+        startIcon={<Plus />}
+        description="earned"
+        amount={12.5}
+        amountSign="plus"
+        currency="USD"
+        render={<a href="#link" />}
+      >
+        link
+      </ListItem>
+    </ListItemGroup>
+  </TideCard>
+);
+
 /** Dates that the product holds. The browser writes the first one in a shorter way. */
 export function Dates({ onValue = () => {} }: { onValue?: (name: string, value: string) => void }) {
   const [values, setValues] = useState<Record<string, string>>({
@@ -307,4 +422,7 @@ export const fixtures = {
   filledFields: <FilledFields />,
   choices: <Choices />,
   dates: <Dates />,
+  badges: <Badges />,
+  history: <History />,
+  rows: <Rows />,
 };

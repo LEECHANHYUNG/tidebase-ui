@@ -1,9 +1,13 @@
 import {
+  Badge,
   Button,
+  Card,
   Field,
   FilterChips,
   FilterChipsItem,
   IconButton,
+  ListItem,
+  ListItemGroup,
   SegmentedControl,
   SegmentedControlItem,
   Textarea,
@@ -235,6 +239,63 @@ describe.skipIf(server.browser === "webkit")("high contrast mode", () => {
           outlineStyle: "solid",
           outlineWidth: "3px",
         });
+        expect([read("Canvas"), "rgba(0, 0, 0, 0)"]).not.toContain(outlineColor);
+      }
+    });
+  });
+
+  describe("a card, a badge and a list", () => {
+    const ui = (
+      <Card {...named("card")}>
+        <Badge tone="danger" startIcon={<Plus />} {...named("badge")}>
+          Over
+        </Badge>
+        <ListItemGroup>
+          <ListItem startIcon={<Plus />} category={1} onClick={() => {}} {...named("button")}>
+            Lunch
+          </ListItem>
+          <ListItem startIcon={<Plus />} render={link} {...named("link")}>
+            Bus
+          </ListItem>
+        </ListItemGroup>
+      </Card>
+    );
+
+    test("the edges, the text and the icons show", async () => {
+      render(ui);
+      await expect.element(page.getByTestId("link")).toBeVisible();
+      const invisible = [read("Canvas"), "rgba(0, 0, 0, 0)"];
+      const card = getComputedStyle(find("card"));
+      expect([card.outlineStyle, card.outlineWidth]).toEqual(["solid", "1px"]);
+      expect(invisible).not.toContain(card.outlineColor);
+      const badge = getComputedStyle(find("badge"));
+      expect([badge.borderStyle, badge.borderWidth]).toEqual(["solid", "1px"]);
+      expect(invisible).not.toContain(badge.borderColor);
+      for (const name of ["badge", "button", "link"]) {
+        const icon = getComputedStyle(find(name).querySelector("svg")!);
+        const { backgroundColor } = getComputedStyle(
+          find(name).querySelector("svg")!.parentElement!,
+        );
+        expect([...invisible, backgroundColor]).not.toContain(icon.stroke);
+      }
+    });
+
+    test("the focus ring shows on every row", async () => {
+      render(
+        <>
+          <a href="#before" {...named("before")}>
+            Before
+          </a>
+          {ui}
+        </>,
+      );
+      await expect.element(page.getByTestId("link")).toBeVisible();
+      (find("before") as HTMLElement).focus();
+      for (const name of ["button", "link"]) {
+        await userEvent.keyboard(TAB);
+        expect(document.activeElement).toBe(find(name));
+        const { outlineStyle, outlineWidth, outlineColor } = getComputedStyle(find(name));
+        expect([outlineStyle, outlineWidth]).toEqual(["solid", "3px"]);
         expect([read("Canvas"), "rgba(0, 0, 0, 0)"]).not.toContain(outlineColor);
       }
     });
