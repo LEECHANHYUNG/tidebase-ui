@@ -21,7 +21,7 @@ import { Plus } from "lucide-react";
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
 import { commands, page, server, userEvent } from "vitest/browser";
 import "@tidebase-ui/react/styles.css";
-import { OwnIcon } from "./fixture.tsx";
+import { OwnIcon, WholeMenu } from "./fixture.tsx";
 import { TAB } from "./keys.ts";
 import { container, render } from "./render.tsx";
 
@@ -454,6 +454,58 @@ describe.skipIf(server.browser === "webkit")("high contrast mode", () => {
           outlineWidth: "3px",
         });
         expect([read("Canvas"), "rgba(0, 0, 0, 0)"]).not.toContain(outlineColor);
+      }
+    });
+  });
+
+  describe("a menu", () => {
+    const item = (name: string) =>
+      [...container.querySelectorAll<HTMLElement>('[role^="menuitem"]')].find((it) =>
+        it.textContent?.startsWith(name),
+      ) as HTMLElement;
+    const styleOf = (element: Element) => getComputedStyle(element);
+
+    beforeEach(async () => {
+      render(<WholeMenu defaultOpen />);
+      await expect.element(page.getByRole("menu", { name: "Entry" })).toBeVisible();
+    });
+
+    test("the edge, the items and what is out of use show", () => {
+      const { borderStyle, borderColor } = styleOf(page.getByRole("menu").element());
+      expect([borderStyle, borderColor]).toEqual(["solid", read("CanvasText")]);
+      expect(styleOf(item("Delete")).color).toBe(read("GrayText"));
+      expect(styleOf(item("Show weekends")).color).toBe(read("CanvasText"));
+      expect(styleOf(page.getByRole("separator").element()).borderTopStyle).toBe("solid");
+    });
+
+    test("the mark of what is on shows, also on the item with focus", async () => {
+      const mark = item("Show weekends").querySelector("svg") as SVGElement;
+      const line = mark.querySelector("path") as SVGPathElement;
+      expect(styleOf(mark).visibility).toBe("visible");
+      expect(styleOf(line).stroke).toBe(styleOf(item("Show weekends")).color);
+      expect(styleOf(item("Show holidays").querySelector("svg") as Element).visibility).toBe(
+        "hidden",
+      );
+      item("Show weekends").focus();
+      expect(styleOf(line).stroke).toBe(read("HighlightText"));
+      const { backgroundColor, forcedColorAdjust } = styleOf(item("Show weekends"));
+      // Otherwise the browser puts the color of the page right behind the text, which nobody
+      // can read then. No style tells that it does.
+      expect([backgroundColor, forcedColorAdjust]).toEqual([read("Highlight"), "none"]);
+    });
+
+    test("focus shows on every kind of item, also on one that is out of use", async () => {
+      await userEvent.keyboard("{Home}");
+      for (const name of ["Copy", "History", "Move to", "Delete", "Show weekends"]) {
+        expect(document.activeElement).toBe(item(name));
+        const { outlineStyle, outlineWidth, outlineColor } = styleOf(item(name));
+        expect({ name, outlineStyle, outlineWidth, outlineColor }).toEqual({
+          name,
+          outlineStyle: "solid",
+          outlineWidth: "3px",
+          outlineColor: read("CanvasText"),
+        });
+        await userEvent.keyboard("{ArrowDown}");
       }
     });
   });

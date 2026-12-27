@@ -14,7 +14,20 @@ const tables = all(/<PropTable component="(\w+)"/g);
 const shown = all(/<Example name="([^"]+)"/g);
 
 /** Trials of ticket 2. Ticket 17 writes the article about the menu and empties this list. */
-const WITHOUT_ARTICLE = ["Menu", "MenuContent", "MenuItem", "MenuTrigger"];
+const WITHOUT_ARTICLE = [
+  "Menu",
+  "MenuCheckboxItem",
+  "MenuContent",
+  "MenuEmpty",
+  "MenuGroup",
+  "MenuItem",
+  "MenuRadioGroup",
+  "MenuRadioItem",
+  "MenuSeparator",
+  "MenuSub",
+  "MenuSubTrigger",
+  "MenuTrigger",
+];
 
 const components = Object.keys({ ...stable, ...experimental }).filter((name) =>
   /^[A-Z]/.test(name),

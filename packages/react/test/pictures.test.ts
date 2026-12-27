@@ -23,8 +23,21 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-/** The menu has no look of its own yet: ticket 17 takes it out. */
-const WITHOUT_PICTURE = ["Menu", "MenuContent", "MenuItem", "MenuTrigger"];
+/** Ticket 17 adds the pictures of the menu and empties this list. */
+const WITHOUT_PICTURE = [
+  "Menu",
+  "MenuCheckboxItem",
+  "MenuContent",
+  "MenuEmpty",
+  "MenuGroup",
+  "MenuItem",
+  "MenuRadioGroup",
+  "MenuRadioItem",
+  "MenuSeparator",
+  "MenuSub",
+  "MenuSubTrigger",
+  "MenuTrigger",
+];
 
 /** The components of `names` that no code draws. Being named in a comment is not enough. */
 function findMissing(names: string[], code: string): string[] {

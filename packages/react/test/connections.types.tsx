@@ -3,11 +3,24 @@
  * runs this file: an unused @ts-expect-error is itself an error.
  */
 
-import { Menu, MenuContent, MenuItem, MenuTrigger } from "@tidebase-ui/react/experimental";
+import {
+  Menu,
+  MenuCheckboxItem,
+  MenuContent,
+  MenuEmpty,
+  MenuGroup,
+  MenuItem,
+  MenuRadioGroup,
+  MenuRadioItem,
+  MenuSub,
+  MenuSubTrigger,
+  MenuTrigger,
+} from "@tidebase-ui/react/experimental";
 import {
   createPopup,
   createRovingFocus,
   createSelection,
+  createTypeahead,
   type Part,
 } from "@tidebase-ui/react/experimental/behaviors";
 import { createReactParts } from "@tidebase-ui/react/experimental/behaviors/react";
@@ -32,6 +45,25 @@ createPopup({ role: "menu", ids, items });
 
 // @ts-expect-error There are no items, so no arrow keys and no first focus.
 createPopup({ role: "menu", ids, name });
+
+const popup = createPopup({ role: "menu", ids, name, items, open: true, controlled: true });
+const sub = createPopup({ role: "menu", ids, name, items, parent: popup });
+createPopup({ role: "menu", ids, name, items, parent: sub });
+
+// @ts-expect-error A submenu belongs to a menu, not to its options.
+createPopup({ role: "menu", ids, name, items, parent: { role: "menu" } });
+
+// @ts-expect-error Only the user can press outside.
+popup.open("outside-press");
+
+// @ts-expect-error An item is one of these, or a plain one.
+popup.parts.item.attributes({ type: "switch" });
+
+const find = { items: () => [""], textOf: (it: string) => it, current: () => "" };
+createTypeahead({ ...find, onMatch: () => {} });
+
+// @ts-expect-error Nothing happens with what it finds.
+createTypeahead(find);
 
 // @ts-expect-error The items have no role.
 createRovingFocus({});
@@ -156,3 +188,64 @@ export const moved = <MenuTrigger id="mine">Open</MenuTrigger>;
 
 // @ts-expect-error The role belongs to the behavior.
 export const otherRole = <MenuContent role="dialog">Item</MenuContent>;
+
+const action = <MenuItem onSelect={() => {}}>Item</MenuItem>;
+const link = <a href="#item">Item</a>;
+
+/** Any way to keep it, and every kind of item. */
+export const whole = (
+  <Menu open onOpenChange={(open: boolean) => open}>
+    <MenuTrigger render={<button />}>Open</MenuTrigger>
+    <MenuContent aria-label="Items" className="mine">
+      <MenuItem render={link} />
+      <MenuCheckboxItem checked>On</MenuCheckboxItem>
+      <MenuRadioGroup label="Order" value="a">
+        <MenuRadioItem value="a">A</MenuRadioItem>
+      </MenuRadioGroup>
+      <MenuSub>
+        <MenuSubTrigger>More</MenuSubTrigger>
+        <MenuContent />
+      </MenuSub>
+    </MenuContent>
+  </Menu>
+);
+
+export const both = (
+  // @ts-expect-error Either the product keeps it, or the menu.
+  <Menu open defaultOpen>
+    {action}
+  </Menu>
+);
+
+export const bothOn = (
+  // @ts-expect-error The same for what is on.
+  <MenuCheckboxItem checked defaultChecked>
+    On
+  </MenuCheckboxItem>
+);
+
+export const bothChosen = (
+  // @ts-expect-error The same for what is chosen.
+  <MenuRadioGroup value="a" defaultValue="a">
+    {action}
+  </MenuRadioGroup>
+);
+
+// @ts-expect-error Nothing tells it from the others.
+export const nameless = <MenuRadioItem>A</MenuRadioItem>;
+
+// @ts-expect-error Without a title a line between the items is enough.
+export const untitled = <MenuGroup>{action}</MenuGroup>;
+
+// @ts-expect-error An empty menu has to say so.
+export const silent = <MenuEmpty />;
+
+// @ts-expect-error A submenu needs something to open it with, and a name.
+export const closed = <MenuSubTrigger />;
+
+export const lies = (
+  // @ts-expect-error It is on or off, and the behavior says which.
+  <MenuItem aria-checked onSelect={() => {}}>
+    Item
+  </MenuItem>
+);
