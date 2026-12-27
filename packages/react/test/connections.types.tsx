@@ -22,8 +22,10 @@ import {
   createSelection,
   createTypeahead,
   type Part,
+  type PopupOptions,
 } from "@tidebase-ui/react/experimental/behaviors";
 import { createReactParts } from "@tidebase-ui/react/experimental/behaviors/react";
+import { createRef } from "react";
 
 const ids = { trigger: "t", content: "c" };
 const name = { from: "trigger" } as const;
@@ -58,6 +60,24 @@ popup.open("outside-press");
 
 // @ts-expect-error An item is one of these, or a plain one.
 popup.parts.item.attributes({ type: "switch" });
+
+/** A function of a product that hands on whatever it gets. */
+export const openAtOnce = (options: PopupOptions) => createPopup(options).open();
+
+const anchor = createRef<HTMLAnchorElement>();
+const div = createRef<HTMLDivElement>();
+export const refs = (
+  <>
+    <MenuItem ref={anchor} render={<a href="/settings">Settings</a>} />
+    <MenuItem ref={div} onSelect={() => {}}>
+      Copy
+    </MenuItem>
+    {/* @ts-expect-error Without `render` it is a <div>. */}
+    <MenuItem ref={anchor} onSelect={() => {}}>
+      Copy
+    </MenuItem>
+  </>
+);
 
 const find = { items: () => [""], textOf: (it: string) => it, current: () => "" };
 createTypeahead({ ...find, onMatch: () => {} });

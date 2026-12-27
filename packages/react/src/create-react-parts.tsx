@@ -211,19 +211,21 @@ export function createReactParts<Behavior extends Assembly, Options = void>(
   return { Root, part, useBehavior } as ReactParts<Behavior, Options>;
 }
 
-/** A ref that says when it receives another tag than before. */
+/** A ref that says when it receives a tag, or another one, after someone has looked for it. */
 function watchNode(onChange: () => void): RefObject<HTMLElement | null> {
   let current: HTMLElement | null = null;
   let last: HTMLElement | null = null;
+  let wasRead = false;
   return {
     get current() {
+      wasRead = true;
       return current;
     },
     set current(node) {
       current = node;
       if (!node || node === last) return;
-      if (last) onChange();
       last = node;
+      if (wasRead) onChange();
     },
   };
 }

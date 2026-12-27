@@ -1,8 +1,8 @@
-import { createCheck } from "./create-check.ts";
+import { createCheck, PATIENCE } from "./create-check.ts";
 import { createPosition, type PositionOptions } from "./create-position.ts";
 import type { RovingAttribute, RovingFocus } from "./create-roving-focus.ts";
 import type { Typeahead } from "./create-typeahead.ts";
-import { hasFocus, hasName, isOff, isRightToLeft, isTextField } from "./elements.ts";
+import { focusedIn, hasFocus, hasName, isOff, isRightToLeft, isTextField } from "./elements.ts";
 import { addLayer, isWithin } from "./layers.ts";
 import type { Optional, Part, PartAttributes } from "./part.ts";
 import { HOVER_DELAY, isMouseMove, isOnTheWay, type Point, REST_DELAY } from "./pointing.ts";
@@ -153,6 +153,8 @@ interface Family {
   children: Set<Family>;
   isShown(): boolean;
   close(reason: CloseReason): void;
+  /** Runs right before an item is taken away, so that focus does not go with it. */
+  keepFocus(item: HTMLElement): void;
   /** Shows it if it is open and everything is there by now. */
   sync(): void;
   /** Takes it off the screen for as long as the menu around it is gone. */
@@ -162,6 +164,12 @@ interface Family {
   isTrigger(element: HTMLElement): boolean;
   /** Is the mouse on its way here, across what lies in between? */
   isApproached(point: Point): boolean;
+}
+
+/** Does the mouse only cross this item, on its way into a submenu that another one has opened? */
+function isPassingOver(menu: Family, item: HTMLElement, at: Point): boolean {
+  const open = [...menu.children].find((it) => it.isShown());
+  return open !== undefined && !open.isTrigger(item) && open.isApproached(at);
 }
 
 const families = new WeakMap<object, Family>();
@@ -178,6 +186,9 @@ const contentOf = (event: Event) => event.composedPath().find((it) => contents.h
 const MAY_SCROLL = new Set<CloseReason>(["trigger", "select", "escape", "tab", "arrow-key"]);
 
 const isShownNow = (content: HTMLElement) => content.matches(":popover-open");
+/** How long a chosen item waits for the product to close the menu, in ms, before focus returns. */
+const ANSWER_DELAY = 500;
+
 /** The browser drops focus to the body when it removes or hides what has it. */
 const isFocusLost = () => !document.activeElement || document.activeElement === document.body;
 
@@ -217,9 +228,13 @@ function ignoreUntilReleased(key: string) {
  */
 export function createPopup(options: MenuPopupOptions): Popup<MenuParts>;
 export function createPopup(options: SubmenuPopupOptions): Popup<SubmenuParts>;
+export function createPopup(options: PopupOptions): Popup<MenuParts> | Popup<SubmenuParts>;
 export function createPopup(options: PopupOptions): Popup<MenuParts> | Popup<SubmenuParts> {
   const { role, ids, name, items, typeahead } = options;
   const parent = options.parent && families.get(options.parent);
+  if (options.parent && !parent) {
+    throw new Error("createPopup: `parent` has to be what createPopup() returned, not a copy.");
+  }
   const settings: PopupSettings & { open: boolean } = {
     open: options.open ?? false,
     controlled: options.controlled,
@@ -248,11 +263,14 @@ export function createPopup(options: PopupOptions): Popup<MenuParts> | Popup<Sub
   let isAsking = false;
   /** Waits for the end of the click that chose an item. */
   let afterClick: { run: () => void; timer: ReturnType<typeof setTimeout> } | undefined;
+  /** The item that was chosen, while focus is on the trigger and the product has not closed it. */
+  let chosen: { item: HTMLElement; timer: ReturnType<typeof setTimeout> } | undefined;
   /** Where the mouse was last seen on the trigger. */
   let pointed: Point | undefined;
   /** Was the content ever there since it opened? And did it close without? */
   let hadContent = false;
   let lacksContent = false;
+  let contentSince = 0;
 
   const position = createPosition({
     ...(parent && { side: "inline-end" }),
@@ -270,7 +288,10 @@ export function createPopup(options: PopupOptions): Popup<MenuParts> | Popup<Sub
         "its trigger has no name for screen readers. Give it a text, or an `aria-label` if there is only an icon in it.",
       );
     }
-    if (content && !trigger) {
+    // What a product draws in its place can come a little later.
+    const wait = content && !trigger ? contentSince + PATIENCE - Date.now() : 0;
+    if (wait > 0) check.later(wait);
+    else if (content && !trigger) {
       problems.push("its `trigger` part is not on the page, so nothing opens it.");
     }
     if (lacksContent) {
@@ -340,19 +361,22 @@ export function createPopup(options: PopupOptions): Popup<MenuParts> | Popup<Sub
     for (const child of children) child.close(reason);
     hideReason = reason;
     if (settings.controlled) {
+      if (reason === "focus-out") {
+        // Opening another menu can have moved it, and the product may be about to close this one.
+        return queueMicrotask(() => {
+          if (settings.open && shown) ask(false, { reason });
+        });
+      }
       if (reason !== "select") return ask(false, { reason });
       // What the item does can already count on focus being back.
-      const focused = shown && hasFocus(shown) ? document.activeElement : undefined;
-      if (focused) trigger?.focus();
+      const focused = shown && hasFocus(shown) ? focusedIn(shown) : undefined;
+      if (focused) {
+        clearTimeout(chosen?.timer);
+        chosen = { item: focused, timer: setTimeout(returnToChosen, ANSWER_DELAY) };
+        trigger?.focus();
+      }
       return runAfterClick(() => {
-        if (!settings.open) return;
-        ask(false, { reason });
-        // Still open if the product did not take it.
-        setTimeout(() => {
-          if (focused && shown && document.activeElement === trigger) {
-            focusItems(shown.contains(focused) ? (focused as HTMLElement) : "first");
-          }
-        });
+        if (settings.open) ask(false, { reason });
       });
     }
     settings.open = false;
@@ -363,12 +387,27 @@ export function createPopup(options: PopupOptions): Popup<MenuParts> | Popup<Sub
     else tell(false, { reason });
   }
 
-  function update(changes: PopupSettings) {
+  /** The product did not close it, so focus goes on where it was. True if it did. */
+  function returnToChosen(): boolean {
+    if (!chosen) return false;
+    const { item, timer } = chosen;
+    clearTimeout(timer);
+    chosen = undefined;
+    if (!shown || !trigger || !hasFocus(trigger)) return false;
+    focusItems(shown.contains(item) ? item : "first");
+    return true;
+  }
+
+  function update({ open = settings.open, ...changes }: PopupSettings) {
     const wasOpen = settings.open;
     Object.assign(settings, changes);
-    told = settings.open;
-    if (settings.open) sync();
-    else if (wasOpen) finish();
+    // Only for a new value: what the popup did by itself can still wait to be told.
+    if (open !== wasOpen) told = open;
+    settings.open = open;
+    if (open) return sync();
+    if (!wasOpen) return;
+    for (const child of children) child.close(hideReason);
+    finish();
   }
 
   /** It is not open any more, so it leaves the screen. */
@@ -377,7 +416,9 @@ export function createPopup(options: PopupOptions): Popup<MenuParts> | Popup<Sub
     lacksContent = !hadContent && trigger !== undefined;
     hadContent = false;
     check.later();
-    if (shown) hide(hideReason);
+    const reason = hideReason;
+    hideReason = "program";
+    if (shown) hide(reason);
     else notify();
   }
 
@@ -434,6 +475,8 @@ export function createPopup(options: PopupOptions): Popup<MenuParts> | Popup<Sub
     if (!shown) return;
     const [closing, returnsFocus] = [shown, reason !== "focus-out" && ownsFocus()];
     shown = undefined;
+    clearTimeout(chosen?.timer);
+    chosen = undefined;
     stopWatching?.();
     hadFocus = false;
     isLeaving = true;
@@ -472,6 +515,17 @@ export function createPopup(options: PopupOptions): Popup<MenuParts> | Popup<Sub
     if (shown && !hasFocus(shown)) shown.focus();
   }
 
+  function keepFocus(item: HTMLElement) {
+    if (!hasFocus(item)) return;
+    const index = items.elements().indexOf(item);
+    queueMicrotask(() => {
+      // Its options have changed, or the menu has gone as well.
+      if (!shown || !hadFocus || !isFocusLost()) return;
+      const left = items.elements();
+      (left[index] ?? left.at(-1) ?? shown).focus();
+    });
+  }
+
   /** Focus that is already elsewhere, such as in a text field, stays there. */
   function ownsFocus(): boolean {
     const active = document.activeElement;
@@ -495,9 +549,13 @@ export function createPopup(options: PopupOptions): Popup<MenuParts> | Popup<Sub
     trigger,
     content,
     dismiss: (reason: CloseReason) => (reason === "tab" ? family.root : family).close(reason),
-    enter: (to: "first" | "last") => items.focus(to),
+    enter(to: "first" | "last") {
+      if (!returnToChosen()) items.focus(to);
+    },
     noteFocus() {
       hadFocus = hasFocus(content);
+      // It has arrived. If the menu is still open, the next one to close it is someone else.
+      if (hideReason === "focus-out") hideReason = "program";
     },
   });
 
@@ -523,6 +581,7 @@ export function createPopup(options: PopupOptions): Popup<MenuParts> | Popup<Sub
     const { signal } = listening;
     let pointerType = "";
     let hovering: ReturnType<typeof setTimeout> | undefined;
+    let wasPassing = false;
     trigger = element;
 
     element.addEventListener("pointerdown", (event) => (pointerType = event.pointerType), {
@@ -546,7 +605,15 @@ export function createPopup(options: PopupOptions): Popup<MenuParts> | Popup<Sub
       },
       { signal },
     );
-    element.addEventListener("keydown", (event) => handleTriggerKey(event, element), { signal });
+    element.addEventListener(
+      "keydown",
+      (event) => {
+        // Left over from a press that ended elsewhere.
+        pointerType = "";
+        handleTriggerKey(event, element);
+      },
+      { signal },
+    );
     // Firefox clicks a button on the release of Space, even if the press was
     // handled or happened on a menu item.
     element.addEventListener(
@@ -567,10 +634,17 @@ export function createPopup(options: PopupOptions): Popup<MenuParts> | Popup<Sub
           if (!isMouseMove(event)) return;
           pointed = { x: event.clientX, y: event.clientY };
           if (settings.open || isOff(element)) return;
-          hovering ??= setTimeout(() => {
-            hovering = undefined;
-            if (parent.isShown() && !isOff(element)) open("hover", { focus: "keep" });
-          }, HOVER_DELAY);
+          const isPassing = isPassingOver(parent, element, pointed);
+          // On its way to another submenu it has to stop here first.
+          if (isPassing || wasPassing) stopHovering();
+          wasPassing = isPassing;
+          hovering ??= setTimeout(
+            () => {
+              hovering = undefined;
+              if (parent.isShown() && !isOff(element)) open("hover", { focus: "keep" });
+            },
+            isPassing ? REST_DELAY : HOVER_DELAY,
+          );
         },
         { signal },
       );
@@ -629,6 +703,7 @@ export function createPopup(options: PopupOptions): Popup<MenuParts> | Popup<Sub
     let pressed = "";
     let resting: ReturnType<typeof setTimeout> | undefined;
     content = element;
+    contentSince = Date.now();
     contents.add(element);
 
     /** Listens to what happens in here, but not in a submenu inside of it. */
@@ -674,14 +749,18 @@ export function createPopup(options: PopupOptions): Popup<MenuParts> | Popup<Sub
       };
       on(type, stopIfOff, true);
     }
-    // Runs before the item's own click handlers in React, so an action that moves
-    // focus is not undone by focus returning to the trigger.
-    on("click", (_event, item) => {
-      const choice = item && choices.get(item);
-      if (!choice) return;
-      const { type, closeOnSelect = !type || pressed === "Enter" } = choice;
-      if (closeOnSelect) family.root.close("select");
-    });
+    // Runs before the item's own click handlers, so an action that moves focus is not
+    // undone by focus returning to the trigger.
+    on(
+      "click",
+      (_event, item) => {
+        const choice = item && choices.get(item);
+        if (!choice || isOff(item)) return;
+        const { type, closeOnSelect = !type || pressed === "Enter" } = choice;
+        if (closeOnSelect) family.root.close("select");
+      },
+      true,
+    );
     const stopResting = () => clearTimeout(resting);
     // It has arrived in a submenu, whose content can lie inside of this one.
     element.addEventListener("pointermove", (it) => isMouseMove(it) && stopResting(), { signal });
@@ -693,12 +772,8 @@ export function createPopup(options: PopupOptions): Popup<MenuParts> | Popup<Sub
           return;
         item.focus({ preventScroll: true });
       };
-      const child = [...children].find((it) => it.isShown());
-      const isPassing =
-        child &&
-        !child.isTrigger(item) &&
-        child.isApproached({ x: event.clientX, y: event.clientY });
-      if (isPassing) resting = setTimeout(point, REST_DELAY);
+      const at = { x: event.clientX, y: event.clientY };
+      if (isPassingOver(family, item, at)) resting = setTimeout(point, REST_DELAY);
       else point();
     });
     element.addEventListener("focusout", leaveWith, { signal });
@@ -740,6 +815,7 @@ export function createPopup(options: PopupOptions): Popup<MenuParts> | Popup<Sub
         if (document.activeElement === shown || (hadFocus && isFocusLost())) items.focus("first");
       });
       return () => {
+        family.keepFocus(element);
         choices.delete(element);
         unmount();
       };
@@ -784,6 +860,7 @@ export function createPopup(options: PopupOptions): Popup<MenuParts> | Popup<Sub
       const unmountItem = around.items.item.mount(element, item);
       const unmountTrigger = mountTrigger(element);
       return () => {
+        around.keepFocus(element);
         unmountTrigger();
         unmountItem();
         around.children.delete(family);
@@ -818,6 +895,7 @@ export function createPopup(options: PopupOptions): Popup<MenuParts> | Popup<Sub
     },
     isShown: () => shown !== undefined,
     close,
+    keepFocus,
     sync,
     interrupt,
     leave,

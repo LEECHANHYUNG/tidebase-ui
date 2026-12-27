@@ -110,6 +110,35 @@ describe("what the product says about the size and the space around it", () => {
   });
 });
 
+describe("a menu that is scrolled", () => {
+  afterEach(() => page.viewport(390, 664));
+
+  test("stays where it is when the screen, or its class, changes", async () => {
+    const ui = (className: string) => (
+      <Menu>
+        <MenuTrigger>Edit</MenuTrigger>
+        <MenuContent className={className}>
+          <MenuItem style={{ height: 1900 }} onSelect={() => {}}>
+            Item
+          </MenuItem>
+        </MenuContent>
+      </Menu>
+    );
+    await open(ui("one"));
+    const element = menu().element();
+    element.scrollTop = 900;
+    await frames();
+    await page.viewport(390, 604);
+    await frames();
+    expect(element.scrollTop).toBe(900);
+    expect(box(menu()).bottom).toBeLessThanOrEqual(604 - 7.5);
+    render(ui("two"));
+    await expect.element(menu()).toHaveClass("two");
+    await frames();
+    expect(element.scrollTop).toBe(900);
+  });
+});
+
 describe("CSS zoom", () => {
   test.each([0.5, 1.1, 1.25, 2])(
     "%d: it lies next to the trigger and does not move",

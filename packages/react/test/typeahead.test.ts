@@ -20,8 +20,12 @@ describe("finding Korean by its letters", () => {
     { typed: "ㄲㅗㅊ", finds: "꽃값", what: "a double letter" },
     { typed: "ㅇㅢ", finds: "의료", what: "a vowel of two others" },
     { typed: "ㅇㅡㅣ", finds: "의료", what: "the same with two keys" },
+    { typed: "ㄷㅏㄹㄱ", finds: "닭갈비", what: "another two letters below" },
+    { typed: "ㄷㅏㄺ", finds: "닭갈비", what: "the same two as one letter" },
+    { typed: "ㅇㅚ", finds: "외식", what: "another vowel of two others" },
+    { typed: "ㅇㅗㅣ", finds: "외식", what: "the same with two keys" },
   ])("$typed finds $finds: $what", ({ typed, finds }) => {
-    const items = ["교통", "식비", "광고", "넋두리", "꽃값", "의료"];
+    const items = ["교통", "식비", "광고", "넋두리", "꽃값", "의료", "닭갈비", "외식"];
     expect(find(items, typed)).toBe(finds);
   });
 

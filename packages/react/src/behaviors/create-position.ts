@@ -329,12 +329,15 @@ function limitSize(popup: HTMLElement) {
     const isSame = now === seen && LIMITS.every((name) => read(name) === written[name]);
     if (isSame) return;
     seen = now;
+    const before = { ...asked };
     for (const name of LIMITS) {
       // React writes there as well, whenever the product changes it.
       if (read(name) !== written[name]) inline[name] = read(name);
       write(name, inline[name]);
     }
     for (const name of LIMITS) wanted[name] = css.getPropertyValue(name);
+    // Back before anything is measured: at its full height it would scroll to the top.
+    for (const name of LIMITS) write(name, before[name] ?? inline[name]);
   }
 
   return {

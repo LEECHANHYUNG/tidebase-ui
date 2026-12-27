@@ -19,8 +19,11 @@ export function isTextField(target: EventTarget | null): boolean {
 }
 
 /** Is focus on the element or in it? Also inside of a shadow root. */
-export const hasFocus = (element: HTMLElement) =>
-  element.contains((element.getRootNode() as Document | ShadowRoot).activeElement);
+export const hasFocus = (element: HTMLElement) => element.contains(focusedIn(element));
+
+/** What has focus in the document, or in the shadow root, that the element is in. */
+export const focusedIn = (element: HTMLElement) =>
+  (element.getRootNode() as Document | ShadowRoot).activeElement as HTMLElement | null;
 
 /** The parent in what is drawn: out of a shadow root to its host, and into a slot. */
 export function drawnParent(element: Element): Element | null {

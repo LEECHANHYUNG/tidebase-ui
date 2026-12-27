@@ -19,7 +19,7 @@ const PRESS_SLOP = 10;
 const layers: Layer[] = [];
 let listening: AbortController | undefined;
 
-/** Only the one on top reacts to the user, so that each key and press closes one of them. */
+/** Only the one on top reacts to a key, so that each one closes one of them. */
 const topLayer = () => layers.findLast(({ content }) => content.isConnected);
 
 /** Returns a function that takes it away again. */
@@ -45,10 +45,24 @@ export function isWithin(layer: Pick<Layer, "trigger" | "content">, node: Node):
 }
 
 /** A press on the trigger, or on a <label> of it, toggles. That is not a press outside. */
-function isInside({ trigger, content }: Layer, event: Event): boolean {
+function isInside(layer: Layer, event: Event): boolean {
+  const { trigger, content } = layer;
   const labels = (trigger as Partial<HTMLButtonElement>).labels ?? [];
   const path = event.composedPath();
-  return [content, trigger, ...labels].some((it) => path.includes(it));
+  return (
+    [content, trigger, ...labels].some((it) => path.includes(it)) ||
+    // Neither is one on something that was opened from there.
+    layers.some((it) => it !== layer && content.contains(it.trigger) && isInside(it, event))
+  );
+}
+
+/** All that a press is outside of, the one on top first. */
+const outsideOf = (event: Event) =>
+  layers.filter((it) => it.content.isConnected && !isInside(it, event)).reverse();
+
+function dismissAll(pressed: Layer[]) {
+  // One of them may have taken others with it.
+  for (const it of pressed) if (layers.includes(it)) it.dismiss("outside-press");
 }
 
 /**
@@ -59,7 +73,7 @@ function isInside({ trigger, content }: Layer, event: Event): boolean {
 function listen(): AbortController {
   const controller = new AbortController();
   const always = { capture: true, signal: controller.signal };
-  let press: { id: number; x: number; y: number; layer: Layer } | undefined;
+  let press: { id: number; x: number; y: number; outside: Layer[] } | undefined;
 
   document.addEventListener(
     "focusin",
@@ -73,12 +87,10 @@ function listen(): AbortController {
     "pointerdown",
     (event) => {
       press = undefined;
-      const layer = topLayer();
-      if (!layer || isInside(layer, event)) return;
-      if (event.pointerType === "mouse") {
-        layer.dismiss("outside-press");
-      } else if (event.isPrimary) {
-        press = { id: event.pointerId, x: event.clientX, y: event.clientY, layer };
+      const outside = outsideOf(event);
+      if (event.pointerType === "mouse") dismissAll(outside);
+      else if (event.isPrimary) {
+        press = { id: event.pointerId, x: event.clientX, y: event.clientY, outside };
       }
     },
     always,
@@ -89,10 +101,10 @@ function listen(): AbortController {
     "pointerup",
     (event) => {
       if (press?.id !== event.pointerId) return;
-      const { x, y, layer } = press;
+      const { x, y, outside } = press;
       press = undefined;
       const moved = Math.hypot(event.clientX - x, event.clientY - y);
-      if (moved <= PRESS_SLOP && layers.includes(layer)) layer.dismiss("outside-press");
+      if (moved <= PRESS_SLOP) dismissAll(outside);
     },
     always,
   );

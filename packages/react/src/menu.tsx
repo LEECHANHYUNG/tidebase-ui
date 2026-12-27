@@ -9,6 +9,8 @@ import {
   type RefObject,
   use,
   useId,
+  useLayoutEffect,
+  useRef,
   useState,
 } from "react";
 import {
@@ -236,10 +238,10 @@ interface ItemProps extends Omit<PropsOf<typeof Item>, "children" | "onSelect" |
   searchText?: string | undefined;
 }
 
-type Own<Props extends ItemProps> = Omit<Props, keyof ItemProps>;
+type Own<Props> = Omit<Props, keyof ItemProps>;
 
 /** Splits off what is not for the tag. */
-function toItem<Props extends ItemProps>({ searchText, className, ...props }: Props) {
+function toItem<Props extends Omit<ItemProps, "ref">>({ searchText, className, ...props }: Props) {
   return {
     ...(props as unknown as Own<Props> & Omit<ItemProps, "searchText" | "className">),
     "data-search-text": searchText,
@@ -247,7 +249,7 @@ function toItem<Props extends ItemProps>({ searchText, className, ...props }: Pr
   };
 }
 
-export type MenuItemProps = ItemProps & {
+export type MenuItemProps = Omit<ItemProps, "ref"> & {
   /**
    * Does the menu close once the item is chosen?
    * @default true
@@ -257,6 +259,8 @@ export type MenuItemProps = ItemProps & {
     | {
         /** What the item says. */
         children: ReactNode;
+        /** Receives the `<div>`. */
+        ref?: Ref<HTMLDivElement> | undefined;
         /**
          * Runs when the item is chosen, once focus is back on the trigger, or still in the
          * text field if the menu was opened by touch while one had focus.
@@ -266,6 +270,8 @@ export type MenuItemProps = ItemProps & {
       }
     | {
         children?: ReactNode;
+        /** Receives the link. */
+        ref?: Ref<HTMLAnchorElement> | undefined;
         onSelect?: (() => void) | undefined;
         /**
          * A link that the item becomes, such as `<Link href="/settings">Settings</Link>`. It has
@@ -441,8 +447,14 @@ export function MenuRadioGroup({
 }: MenuRadioGroupProps) {
   const [kept, keep] = useState(defaultValue);
   const current = value ?? kept;
+  /** What the product has heard last. Its answer can take a while. */
+  const told = useRef(current);
+  useLayoutEffect(() => {
+    told.current = current;
+  }, [current]);
   const choose = (next: string) => {
-    if (next === current) return;
+    if (next === current && next === told.current) return;
+    told.current = next;
     keep(next);
     onValueChange?.(next);
   };

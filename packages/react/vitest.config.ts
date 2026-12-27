@@ -59,6 +59,23 @@ export const releaseMouse: BrowserCommand<[]> = async ({ page, frame }) => {
   );
 };
 
+/** Moves in a straight line, at the speed of a hand. */
+export const glideMouse: BrowserCommand<
+  [from: [number, number], to: [number, number], duration: number]
+> = async ({ page, iframe }, from, to, duration) => {
+  const { x: left, y: top } = (await iframe.owner().boundingBox()) ?? { x: 0, y: 0 };
+  const steps = Math.ceil(duration / 20);
+  const start = Date.now();
+  for (let step = 0; step <= steps; step++) {
+    const [x, y] = [0, 1].map((axis) => {
+      const [first = 0, last = 0] = [from[axis], to[axis]];
+      return first + ((last - first) * step) / steps;
+    }) as [number, number];
+    await page.mouse.move(left + x, top + y);
+    await new Promise((done) => setTimeout(done, start + (step + 1) * 20 - Date.now()));
+  }
+};
+
 /** What the pages of the tests load. Without the list Vite finds it late, and reloads them. */
 export const optimizeDeps = {
   include: [
@@ -99,7 +116,7 @@ export default defineConfig({
             screenshotFailures: false,
             provider: playwright(),
             instances: [{ browser, viewport: { width: 390, height: 664 } }],
-            commands: { renderOnServer, emulateMedia, holdMouse, releaseMouse },
+            commands: { renderOnServer, emulateMedia, holdMouse, releaseMouse, glideMouse },
           },
         },
       },

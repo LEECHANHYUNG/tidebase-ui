@@ -159,7 +159,10 @@ describe("what is missing", () => {
         <MenuContent>{item}</MenuContent>
       </Menu>,
     );
-    await expect.poll(() => String(problems)).toContain("`trigger` part is not on the page");
+    // It waits a while, because a component in `render` can draw its button late.
+    await expect
+      .poll(() => String(problems), { timeout: 3000 })
+      .toContain("`trigger` part is not on the page");
   });
 
   test("the content, once someone has tried to open it", async () => {

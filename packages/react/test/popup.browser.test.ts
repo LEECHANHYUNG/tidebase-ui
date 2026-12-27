@@ -188,12 +188,33 @@ describe("a popup that someone else opens and closes", () => {
     await settle();
     expect(changes.slice(1)).toEqual(["close: escape", "close: program", "close: select"]);
     expect([popup.isOpen(), isShown(content)]).toEqual([true, true]);
-    // The menu is still there, so focus is too.
-    expect(focused()).toBe("Pear");
+    // The menu is still there, so focus comes back.
+    await expect.poll(focused).toBe("Pear");
 
     popup.update({ open: false });
     expect([popup.isOpen(), isShown(content), focused()]).toEqual([false, false, "fruit"]);
     expect(changes).toHaveLength(4);
+  });
+
+  test("while a chosen item waits for an answer, an arrow key leads back to it", async () => {
+    const { popup, trigger, items } = build("fruit", ["Apple", "Pear"], {
+      controlled: true,
+      open: true,
+    });
+    items[1]?.element.focus();
+    items[1]?.element.click();
+    expect(document.activeElement).toBe(trigger.element);
+    await userEvent.keyboard("{ArrowDown}");
+    expect(focused()).toBe("Pear");
+    await userEvent.keyboard("{ArrowUp}");
+    expect(focused()).toBe("Apple");
+    // Closing in the meantime leaves nothing behind that would move it later.
+    items[0]?.element.click();
+    popup.update({ open: false });
+    popup.update({ open: true });
+    items[1]?.element.focus();
+    await settle(550);
+    expect(focused()).toBe("Pear");
   });
 
   test("shows again when only the browser has hidden it", async () => {
@@ -205,6 +226,99 @@ describe("a popup that someone else opens and closes", () => {
     await expect.poll(() => isShown(content)).toBe(true);
     expect(popup.isOpen()).toBe(true);
     expect(changes).toEqual([]);
+  });
+
+  test("update() with `open: undefined` leaves it as it is", () => {
+    const { popup, content } = build("fruit", ["Apple"], { open: true });
+    popup.update({ open: undefined } as never);
+    expect([popup.isOpen(), isShown(content)]).toEqual([true, true]);
+  });
+
+  test("in a shadow root it also gets focus back, if nothing changes", async () => {
+    const root = document.body
+      .appendChild(document.createElement("div"))
+      .attachShadow({ mode: "open" });
+    const { connections } = connect("fruit");
+    const popup = createPopup({ ...connections, controlled: true, open: true });
+    popups.push(popup);
+    const place = root.appendChild(document.createElement("div"));
+    const trigger = attach("button", popup.parts.trigger, place, popup);
+    trigger.element.textContent = "fruit";
+    const content = attach("div", popup.parts.content, place, popup);
+    const item = attach("div", popup.parts.item, content.element, popup);
+    item.element.textContent = "Apple";
+    item.element.focus();
+    item.element.click();
+    expect(root.activeElement).toBe(trigger.element);
+    await expect.poll(() => root.activeElement).toBe(item.element);
+  });
+});
+
+test("an item with a listener of its own can open a dialog", async () => {
+  const { popup, changes, trigger, items } = build("fruit", ["Apple"]);
+  const dialog = document.body.appendChild(document.createElement("dialog"));
+  dialog.append(document.createElement("button"));
+  items[0]?.element.addEventListener("click", () => dialog.showModal());
+  popup.open();
+  items[0]?.element.click();
+  await settle();
+  expect(changes).toEqual(["open: program", "close: select"]);
+  dialog.close();
+  expect(document.activeElement).toBe(trigger.element);
+});
+
+test("a copy of a popup is no parent", () => {
+  const { popup } = build("menu", ["One"]);
+  const { connections } = connect("more");
+  expect(() => createPopup({ ...connections, parent: { ...popup } })).toThrow("`parent`");
+});
+
+describe("a press outside", () => {
+  const press = (target: Element, pointerType: string) => {
+    for (const type of ["pointerdown", "pointerup"]) {
+      target.dispatchEvent(
+        new PointerEvent(type, { bubbles: true, composed: true, isPrimary: true, pointerType }),
+      );
+    }
+  };
+
+  test.each(["mouse", "touch"])("%s: closes every menu that it is outside of", (pointerType) => {
+    const [one, two] = [build("one", ["A"]), build("two", ["B"])];
+    const isOpen = () => [one.popup.isOpen(), two.popup.isOpen()];
+    const openBoth = () => {
+      for (const { popup } of [one, two]) popup.open("program", { focus: "keep" });
+      expect(isOpen()).toEqual([true, true]);
+    };
+    openBoth();
+    press(document.body, pointerType);
+    expect(isOpen()).toEqual([false, false]);
+    openBoth();
+    press(one.content.element, pointerType);
+    expect(isOpen()).toEqual([true, false]);
+    two.popup.open("program", { focus: "keep" });
+    press(two.content.element, pointerType);
+    expect(isOpen()).toEqual([false, true]);
+  });
+
+  test("a finger that opens a second menu does not leave the first one there", async () => {
+    const field = document.body.appendChild(document.createElement("input"));
+    const [one, two] = [build("one", ["A"]), build("two", ["B"])];
+    const sub = buildSub("more", ["C"], one);
+    field.focus();
+    const tap = (element: HTMLElement) => {
+      press(element, "touch");
+      element.click();
+    };
+    tap(one.trigger.element);
+    tap(sub.trigger.element);
+    expect([one.popup.isOpen(), sub.popup.isOpen()]).toEqual([true, true]);
+    tap(two.trigger.element);
+    expect([one.popup.isOpen(), sub.popup.isOpen(), two.popup.isOpen()]).toEqual([
+      false,
+      false,
+      true,
+    ]);
+    expect(document.activeElement).toBe(field);
   });
 });
 
@@ -381,7 +495,7 @@ describe("a submenu", () => {
       expect(document.activeElement).toBe(field);
     });
 
-    test("a press in it is not outside of the menu, and one outside closes one at a time", () => {
+    test("a press in it is not outside of the menu, and one outside closes all of them", () => {
       const { menu, sub, isOpen } = buildBoth(inside);
       const press = (target: Element) =>
         target.dispatchEvent(
@@ -395,9 +509,9 @@ describe("a submenu", () => {
       expect(isOpen()).toEqual([true, false]);
       sub.popup.open();
       press(document.body);
-      expect(isOpen()).toEqual([true, false]);
-      press(document.body);
       expect(isOpen()).toEqual([false, false]);
+      expect(sub.changes.at(-1)).toBe("close: outside-press");
+      expect(menu.changes.at(-1)).toBe("close: outside-press");
     });
 
     test("typing finds items in the menu that has focus only", async () => {
@@ -420,6 +534,17 @@ describe("a submenu", () => {
     expect(isOpen()).toEqual([false, false]);
     expect([isShown(menu.content), isShown(sub.content), running()]).toEqual([false, false, 0]);
     expect(document.activeElement).toBe(menu.trigger.element);
+  });
+
+  test("Enter goes in, also after a press that did not end on its item", async () => {
+    const { menu, sub } = buildBoth();
+    menu.popup.open();
+    sub.trigger.element.dispatchEvent(
+      new PointerEvent("pointerdown", { bubbles: true, pointerType: "mouse" }),
+    );
+    sub.trigger.element.focus();
+    await userEvent.keyboard("{Enter}");
+    expect(focused()).toBe("Three");
   });
 
   test("a disabled one does not open", async () => {
