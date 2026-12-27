@@ -216,7 +216,7 @@ html:has(#nd-home-layout) {
 
 /* What a product draws its cards on. */
 .board {
-  padding: 1rem;
+  padding: var(--tide-space-page);
   border-radius: var(--tide-radius-sheet);
   background: var(--tide-color-bg-page);
   color: var(--tide-color-text-neutral);
@@ -234,15 +234,19 @@ html:has(#nd-home-layout) {
   }
 }
 
+/* With large text in the browser the sum would be wider than a phone, and in two lines it could be
+   read as another amount. So it grows only as far as `11,069,300원` fits. 42px is its usual size,
+   and it never gets smaller than that. */
 .board .total {
-  font-size: var(--tide-font-amount-total-size);
+  font-size: min(var(--tide-font-amount-total-size), max(42px, 15.8cqi));
   font-weight: var(--tide-font-amount-total-weight);
   line-height: var(--tide-font-amount-total-line-height);
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
 .board .won {
-  font-size: var(--tide-font-title-size);
+  font-size: min(var(--tide-font-title-size), 0.6em);
 }
 
 .board .budget {

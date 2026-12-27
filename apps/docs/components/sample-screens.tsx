@@ -128,7 +128,7 @@ function AddEntry({ onSave }: { onSave: (entry: Omit<Entry, "id">) => void }) {
           <Button type="submit" className="w-full">
             저장
           </Button>
-          <output className="block not-empty:mt-3">{saved}</output>
+          <output className="block wrap-anywhere not-empty:mt-3">{saved}</output>
         </div>
       </form>
     </Card>
@@ -184,7 +184,8 @@ function Summary({ added }: { added: Entry[] }) {
   return (
     <Card className="@2xl:col-span-2 @5xl:col-span-1">
       <div className="grid gap-x-10 gap-y-4 @2xl:grid-cols-2 @5xl:grid-cols-1">
-        <div>
+        {/* The sum looks at how wide this is. */}
+        <div className="@container">
           <CardTitle
             className="mb-1"
             render={<h3>이번 달 쓴 돈</h3>}
