@@ -1,11 +1,30 @@
+import { BottomTabs, BottomTabsItem } from "@tidebase-ui/react";
+import { ChartNoAxesColumn, Menu as Lines, Plus } from "lucide-react";
 import { expect } from "vitest";
 import { commands, page, userEvent } from "vitest/browser";
-import { MainTabs } from "./fixture.tsx";
 import { TAB } from "./keys.ts";
 import { picture } from "./picture.tsx";
 
-/** `fit-content` around it is as narrow as the words. The design has it on a whole screen. */
-const tabs = <MainTabs style={{ width: 390, margin: -16 }} />;
+const icons = [<ChartNoAxesColumn />, <Lines />, <Plus />];
+
+/** Takes back what is around it. Without a width it would be as narrow as the words. */
+const draw = (width: number, names: string[]) => (
+  <BottomTabs style={{ width, margin: -16 }}>
+    {names.map((name, index) => (
+      <BottomTabsItem
+        key={name}
+        icon={icons[index % 3]}
+        current={index === 1}
+        render={<a href={`#${name}`} />}
+      >
+        {name}
+      </BottomTabsItem>
+    ))}
+  </BottomTabs>
+);
+
+/** As in the design. */
+const tabs = draw(390, ["요약", "내역", "추가"]);
 
 picture("looks", tabs);
 
@@ -21,8 +40,5 @@ picture("pressed", tabs, async () => {
 
 picture(
   "long text on a narrow screen",
-  <MainTabs
-    style={{ width: 320, margin: -16 }}
-    names={["분류별 지출 요약", "내역", "Subscriptions", "가나다라마바사아자차", "추가"]}
-  />,
+  draw(320, ["분류별 지출 요약", "내역", "Subscriptions", "가나다라마바사아자차", "추가"]),
 );

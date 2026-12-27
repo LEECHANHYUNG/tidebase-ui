@@ -1,4 +1,13 @@
-import { Tabs, TabsList, TabsPanel, type TabsProps, TabsTab } from "@tidebase-ui/react";
+import {
+  Button,
+  Field,
+  Tabs,
+  TabsList,
+  TabsPanel,
+  type TabsProps,
+  TabsTab,
+  TextField,
+} from "@tidebase-ui/react";
 import { Activity, createRef, type ReactNode, useState } from "react";
 import { createPortal } from "react-dom";
 import { createRoot } from "react-dom/client";
@@ -336,6 +345,43 @@ describe("content that does not show", () => {
     await tab("One").click();
     await expect.element(shop).toHaveValue("Corner");
     expect(container.querySelector("[name=memo]")!.checkVisibility()).toBe(false);
+  });
+});
+
+describe("a form with a mistake in content that does not show", () => {
+  const sent = vi.fn();
+  const Form = ({ children }: { children: ReactNode }) => (
+    <form
+      onSubmit={(event) => {
+        event.preventDefault();
+        sent();
+      }}
+    >
+      <Views defaultValue="b">
+        <TabsPanel value="a" keepMounted>
+          {children}
+        </TabsPanel>
+        <TabsPanel value="b">content b</TabsPanel>
+      </Views>
+      <Button type="submit">Save</Button>
+    </form>
+  );
+
+  test("is not sent, and the tab with the mistake shows what it is", async () => {
+    sent.mockClear();
+    render(
+      <Form>
+        <Field label="Shop">
+          <TextField required name="shop" />
+        </Field>
+      </Form>,
+    );
+    await page.getByRole("button", { name: "Save" }).click();
+    await settle();
+    expect(sent).not.toHaveBeenCalled();
+    expect(shown()).toEqual(["content b"]);
+    await tab("One").click();
+    await expect.element(page.getByLabelText("Shop")).toHaveAttribute("aria-invalid", "true");
   });
 });
 

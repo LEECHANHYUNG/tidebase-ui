@@ -166,8 +166,9 @@ function reveal(scroller: HTMLElement, tab: Element | null) {
 }
 
 /**
- * Keeps the chosen tab and the one with focus in sight, and lets the mark slide to it. CSS alone puts the mark where it
- * belongs. This only makes it start from where the last one was, so nothing can be left over.
+ * Keeps the chosen tab and the one with focus in sight, and lets the mark slide to the chosen one.
+ * CSS alone puts the mark where it belongs. This only makes it start from where the last one was,
+ * so nothing can be left over.
  */
 function useMark(scroller: RefObject<HTMLElement | null>) {
   const behavior = tabs.useBehavior((it) => it);

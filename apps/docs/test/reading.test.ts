@@ -149,8 +149,9 @@ test("the introduction shows every component, and says that there is no package 
     .evaluateAll((all) => all.map((it) => it.getAttribute("href")));
   const cards = await page.locator("[data-component-card]").evaluateAll((all) =>
     all.map((card) => ({
-      path: card.querySelector("a")!.getAttribute("href"),
-      name: card.querySelector("a")!.textContent,
+      // The preview is inert, and can have links too.
+      path: card.querySelector("a:not([inert] *)")!.getAttribute("href"),
+      name: card.querySelector("a:not([inert] *)")!.textContent,
       links: card.querySelectorAll("a:not([inert] *)").length,
       isInert: card.querySelector("[inert]")!.querySelectorAll("*").length > 0,
     })),
