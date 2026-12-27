@@ -100,7 +100,8 @@ jobs:
           archive: false
           include-hidden-files: true
           overwrite: true
-      # Only a person or a session puts these into the repository. Nothing here may write to it.
+      # To look at, and to commit by hand for a fork. Nothing here may write to the repository:
+      # pictures.yml takes its own when somebody asks, and commits those.
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure()
         with:
