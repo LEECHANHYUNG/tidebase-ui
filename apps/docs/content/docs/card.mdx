@@ -1,0 +1,40 @@
+---
+title: 카드
+description: 함께 볼 것을 담는 둥근 면. 하루치 내역이나 이번 달 합계처럼 한 가지 주제를 담는다.
+---
+
+```tsx
+import { Card, CardTitle } from "@tidebase-ui/react";
+```
+
+서버 컴포넌트에서도 그대로 불러와 쓴다.
+
+<Example name="card/basic" />
+
+카드는 놓인 자리의 너비를 채운다. 카드끼리의 간격은 제품이 정한다.
+
+## 제목
+
+`CardTitle`은 `<h2>`로 그린다. 화면의 제목 순서에 맞는 다른 단계가 필요하면 `render`에 그 태그를 넣는다. 단계를 바꿔도 글자 크기는 그대로다. 크기는 `size`로 정하고, 목록 위의 날짜처럼 아래 글보다 작아야 하는 제목에 `small`을 쓴다.
+
+합계처럼 제목에 딸린 짧은 글은 `end`에 넣는다. 끝에 놓이고 제목으로는 읽히지 않는다. 자리가 모자라면 다음 줄로 내려간다.
+
+<Example name="card/title" />
+
+내역을 담을 때는 [목록 항목](/list-item)을 쓴다.
+
+## 고쳐도 되는 것
+
+`className`으로 바깥 여백, 너비, 놓이는 자리를 바꾸는 것만 약속한다. 색, 안쪽 여백, 모서리, 글자 크기는 바꿀 수 있어도 업데이트할 때 깨질 수 있다.
+
+## Prop
+
+`<div>`의 HTML 속성도 모두 받는다.
+
+<PropTable component="Card" />
+
+### CardTitle
+
+`className`, `style`, `hidden`은 제목과 `end`를 감싼 상자에, 나머지 속성은 제목 태그에 들어간다.
+
+<PropTable component="CardTitle" />

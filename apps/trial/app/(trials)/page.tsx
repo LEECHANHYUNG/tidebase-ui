@@ -12,6 +12,7 @@ export default function Page() {
         <Link href="/button">버튼</Link>
         <Link href="/form">입력창</Link>
         <Link href="/choice">고르기</Link>
+        <Link href="/list">목록</Link>
         <Link href="/theme/server">테마: 서버 페이지</Link>
         <Link href="/theme/static">테마: 정적 페이지</Link>
       </nav>
