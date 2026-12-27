@@ -134,7 +134,141 @@ body {
   border-bottom: 1px solid var(--color-fd-border);
 }
 
-/* A component in the introduction. The link at its bottom covers all of it. */
+/* The bar at the top stays there, and must not cover a heading that was jumped to or a link that
+   has focus. */
+html:has(#nd-home-layout) {
+  scroll-padding-top: 72px;
+}
+
+.landing {
+  --section: 4rem;
+
+  width: 100%;
+  max-width: var(--fd-layout-width);
+  margin-inline: auto;
+  padding: 2rem 1rem 4rem;
+}
+
+.landing h1 {
+  margin: 0 0 0.75rem;
+  font-size: 1.875rem;
+  font-weight: 700;
+  line-height: 1.3;
+  text-wrap: balance;
+}
+
+/* Every rule here leaves the headings and texts inside of the components alone. */
+.landing h2:where(:not(.not-prose *)) {
+  margin: var(--section) 0 0.75rem;
+  scroll-margin-top: 1rem;
+  font-size: 1.5rem;
+  font-weight: 700;
+  line-height: 1.35;
+}
+
+.landing :is(p, li):where(:not(.not-prose *)) {
+  max-width: 38rem;
+  text-wrap: pretty;
+}
+
+.landing .columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1.5rem 3rem;
+  margin-top: var(--section);
+}
+
+.landing p + .columns {
+  margin-top: 1.5rem;
+}
+
+.landing .columns > div > :first-child,
+.landing .columns > .demo {
+  margin-top: 0;
+}
+
+@media (width >= 48rem) {
+  .landing {
+    --section: 6rem;
+
+    padding-top: 4rem;
+  }
+
+  .landing h1 {
+    max-width: 17em;
+    margin-bottom: 1.25rem;
+    font-size: 3.25rem;
+    line-height: 1.25;
+  }
+
+  .landing h2:where(:not(.not-prose *)) {
+    font-size: 2rem;
+  }
+
+  .landing .hero > p {
+    font-size: 1.125rem;
+  }
+
+  .landing .columns {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* What a product draws its cards on. */
+.board {
+  padding: 1rem;
+  border-radius: var(--tide-radius-sheet);
+  background: var(--tide-color-bg-page);
+  color: var(--tide-color-text-neutral);
+}
+
+/* On a phone the cards are as wide as in a product: 16px from the edges of the screen. */
+.landing > .board {
+  margin-inline: -1rem;
+}
+
+@media (width >= 48rem) {
+  .landing > .board {
+    margin-inline: 0;
+    padding: 1.5rem;
+  }
+}
+
+.board .total {
+  font-size: var(--tide-font-amount-total-size);
+  font-weight: var(--tide-font-amount-total-weight);
+  line-height: var(--tide-font-amount-total-line-height);
+  font-variant-numeric: tabular-nums;
+}
+
+.board .won {
+  font-size: var(--tide-font-title-size);
+}
+
+.board .budget {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(7.5rem, 1fr));
+  gap: 10px;
+  margin-top: 12px;
+}
+
+.board .budget > div {
+  padding: 10px 14px;
+  border-radius: var(--tide-radius-input);
+  background: var(--tide-color-bg-inset);
+}
+
+.board .budget dt {
+  font-size: var(--tide-font-caption-size);
+  line-height: var(--tide-font-caption-line-height);
+}
+
+.board .budget dd {
+  font-weight: var(--tide-font-emphasis-weight);
+  font-variant-numeric: tabular-nums;
+}
+
+/* A component on the landing page. The link at its bottom covers all of it. */
 .component-card {
   position: relative;
   overflow: clip;
@@ -146,8 +280,9 @@ body {
   border-color: var(--tide-color-border-neutral);
 }
 
+/* On a phone there is one name on each line, or the list would be very long. */
 .component-card > .preview {
-  display: flex;
+  display: none;
   flex-wrap: wrap;
   place-content: center;
   align-items: center;
@@ -158,6 +293,12 @@ body {
   border-bottom: 1px solid var(--color-fd-border);
   background: var(--tide-color-bg-page);
   color: var(--tide-color-text-neutral);
+}
+
+@container (width >= 24rem) {
+  .component-card > .preview {
+    display: flex;
+  }
 }
 
 .component-card > .preview > * {
