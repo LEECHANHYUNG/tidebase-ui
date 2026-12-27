@@ -383,6 +383,61 @@ describe.each(Object.keys(kinds))("%s", (name) => {
   });
 });
 
+describe("a button sets a value, and nothing is checked", () => {
+  function Unchecked({
+    kind,
+    no,
+    isPatient,
+  }: {
+    kind: Kind<unknown>;
+    no: string;
+    isPatient: boolean;
+  }) {
+    const [isSet, set] = useState(false);
+    const send = () => {
+      const save = container.querySelector<HTMLButtonElement>("button:not([type])")!;
+      formTag().requestSubmit(save);
+    };
+    useEffect(() => {
+      if (isSet && isPatient) send();
+    });
+    return (
+      <form
+        noValidate={no === "noValidate"}
+        onSubmit={(event) => {
+          event.preventDefault();
+          sent(`${now()} ${new FormData(event.currentTarget).get("plain")}`);
+        }}
+      >
+        <kind.View value={isSet ? kind.next : kind.start} onValue={() => {}} />
+        <input name="plain" aria-label="plain" value={isSet ? "new" : "old"} readOnly />
+        <button type="button" onClick={() => [set(true), isPatient || send()]}>
+          Fill
+        </button>
+        <button formNoValidate={no === "formNoValidate"}>Save</button>
+      </form>
+    );
+  }
+
+  describe.each(["noValidate", "formNoValidate"])("%s", (no) => {
+    // What field.mdx says. Without a check nobody has React draw first.
+    test.each(Object.keys(kinds))("%s: it is sent once it shows, like an <input>", async (name) => {
+      const kind = kinds[name]!;
+      render(<Unchecked key="at once" kind={kind} no={no} isPatient={false} />);
+      await press("Fill");
+      await settle();
+      expect(sent.mock.calls).toEqual([[`${kind.sent(kind.start)} old`]]);
+      expect([kind.shown(), now()]).toEqual([kind.sent(kind.next), kind.sent(kind.next)]);
+      sent.mockClear();
+      render(<Unchecked key="later" kind={kind} no={no} isPatient />);
+      await expect.poll(kind.shown).toBe(kind.sent(kind.start));
+      await press("Fill");
+      await expect.poll(() => sent.mock.calls.length).toBeGreaterThan(0);
+      expect(sent.mock.calls[0]).toEqual([`${kind.sent(kind.next)} new`]);
+    });
+  });
+});
+
 describe("the product hides the field in the same function", () => {
   function Step({
     kind,
