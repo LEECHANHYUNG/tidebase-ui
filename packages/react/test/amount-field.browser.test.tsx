@@ -262,6 +262,21 @@ describe("the caret", () => {
     await expect.element(box()).toHaveValue("50");
   });
 
+  // As a paste this could be half a dollar. Here everyone can see where it comes from.
+  test("`0,500` that is left of 10,500 is still an amount", async () => {
+    render(inForm({ defaultValue: 10500 }));
+    await put("1|0,500");
+    await userEvent.keyboard("{Backspace}");
+    expect([look(), sent()]).toEqual(["|0,500", "500"]);
+    change("insertText", "2|0,500", { data: "2" });
+    await settle();
+    expect([look(), sent()]).toEqual(["2|0,500", "20500"]);
+    await userEvent.keyboard("{Backspace}");
+    await put("0,50|0");
+    await userEvent.keyboard("{Backspace}");
+    expect([look(), sent()]).toEqual(["5|0", "50"]);
+  });
+
   test("a paste in the middle lands there", async () => {
     render(<Amount defaultValue={1200} />);
     await put("1,2|00");
@@ -622,6 +637,11 @@ describe("a paste", () => {
     ["KRW", "원"],
     ["KRW", "커피"],
     ["KRW", "99999999999999999"],
+    ["KRW", "0,500"],
+    ["KRW", "０，５００원"],
+    ["USD", "0,500"],
+    ["USD", "$0,500.25"],
+    ["KWD", "0,500"],
     ["USD", "1.234,56"],
     ["USD", "1.234"],
     ["USD", "1,5"],
