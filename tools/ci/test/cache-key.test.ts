@@ -82,6 +82,7 @@ const CI = "@tidebase-ui/ci#test";
 test.each([
   "packages/react/package.json",
   "packages/react/vitest.config.ts",
+  "packages/react/vitest.visual.config.ts",
   "packages/react/test/checkbox.test.tsx",
   "packages/react/test/button.browser.spec.tsx",
   "packages/react/src/deep/Slider.Test.tsx",

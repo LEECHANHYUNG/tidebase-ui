@@ -11,6 +11,7 @@
     "test": "TURBO_TELEMETRY_DISABLED=1 turbo run test --filter=!trial --filter=!docs",
     "test:firefox": "TURBO_TELEMETRY_DISABLED=1 turbo run test:firefox",
     "test:webkit": "TURBO_TELEMETRY_DISABLED=1 turbo run test:webkit",
+    "test:visual": "TURBO_TELEMETRY_DISABLED=1 turbo run test:visual --filter=./packages/*",
     "test:trial": "TURBO_TELEMETRY_DISABLED=1 turbo run test --filter=trial",
     "test:docs": "TURBO_TELEMETRY_DISABLED=1 turbo run test --filter=docs",
     "size": "TURBO_TELEMETRY_DISABLED=1 turbo run build --filter=@tidebase-ui/react --output-logs=errors-only && node tools/ci/src/size.ts",

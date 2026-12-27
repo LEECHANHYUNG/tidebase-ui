@@ -3,6 +3,10 @@ name: Checks
 on:
   # Without a list of branches, because pull requests are stacked on one another.
   pull_request:
+    # "edited" is for a new base: results stay with the commit, and some depend on the base.
+    # It also comes for a new title or text. Everything runs again then too, because a check
+    # that is skipped counts as passed and would cover one that failed.
+    types: [opened, synchronize, reopened, edited]
   # Leaves a cache behind that every pull request can read.
   push:
     branches: [main]
@@ -11,6 +15,7 @@ on:
 permissions:
   contents: read
 
+# The new run waits until the one it cancels is over, so its results are always the later ones.
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
@@ -75,6 +80,58 @@ jobs:
           browser: ${{ matrix.browser }}
       - run: pnpm ${{ matrix.script }}
 
+  visual:
+    name: Pictures of components
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+        with:
+          browser: chromium
+      - run: pnpm test:visual
+      # Opens in the browser as it is, with what was, what is and what differs.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure()
+        with:
+          path: packages/react/.vitest/index.html
+          archive: false
+          include-hidden-files: true
+          overwrite: true
+      # Only a person or a session puts these into the repository. Nothing here may write to it.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure()
+        with:
+          name: new-pictures
+          path: packages/react/.vitest/attachments/new
+          include-hidden-files: true
+          if-no-files-found: ignore
+          overwrite: true
+
+  # Apart from the comparison, so that it can run again by itself after the approval.
+  pictures:
+    name: Approval of changed pictures
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          # Compares with the branch that is below now, which may be any of them.
+          fetch-depth: 0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+      - if: github.event_name == 'pull_request'
+        # It asks GitHub for the base. The event of a run that runs again has the old one.
+        run: node tools/ci/src/changed-pictures.ts
+        env:
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PULL_REQUEST: ${{ github.event.pull_request.number }}
+          GITHUB_TOKEN: ${{ github.token }}
+
   trial:
     name: Trial app
     runs-on: ubuntu-24.04
@@ -107,7 +164,7 @@ jobs:
   # skipped as passed, so this one always runs and accepts nothing but success.
   all-checks:
     if: always()
-    needs: [static, build, browsers, trial, docs]
+    needs: [static, build, browsers, visual, pictures, trial, docs]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:

@@ -1,4 +1,4 @@
-import { type ReactNode, StrictMode } from "react";
+import { type ReactNode, StrictMode, useEffect } from "react";
 import { createRoot, hydrateRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, vi } from "vitest";
 import "./commands.ts";
@@ -32,12 +32,34 @@ export function watchProblems(): unknown[] {
   return problems;
 }
 
-/** Takes over HTML from the server. Mismatches end up in the returned list. */
-export function hydrate(html: string, ui: ReactNode): unknown[] {
+/** An effect of a parent runs after those of its children, and after React reported mismatches. */
+function Hydrated({ onHydrated, children }: { onHydrated: () => void; children: ReactNode }) {
+  useEffect(onHydrated, [onHydrated]);
+  return children;
+}
+
+/**
+ * Takes over HTML from the server. Mismatches end up in the returned list.
+ * `onHydrated` runs once the page reacts to the user.
+ */
+export function hydrate(html: string, ui: ReactNode, onHydrated = () => {}): unknown[] {
   const problems = watchProblems();
   container.innerHTML = html;
-  root = hydrateRoot(container, <StrictMode>{ui}</StrictMode>, {
-    onRecoverableError: (error) => problems.push(error),
+  root = hydrateRoot(
+    container,
+    <StrictMode>
+      <Hydrated onHydrated={onHydrated}>{ui}</Hydrated>
+    </StrictMode>,
+    { onRecoverableError: (error) => problems.push(error) },
+  );
+  return problems;
+}
+
+/** The same, once it is over. Before that the list is empty, even if there are mismatches. */
+export async function hydrateFully(html: string, ui: ReactNode): Promise<unknown[]> {
+  let problems: unknown[] = [];
+  await new Promise<void>((done) => {
+    problems = hydrate(html, ui, done);
   });
   return problems;
 }

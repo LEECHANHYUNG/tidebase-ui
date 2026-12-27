@@ -154,6 +154,47 @@ export function checkPages(mode: "dev" | "start") {
     await page.context().close();
   });
 
+  // Next.js decides which file of CSS comes first, and may change its mind in a later version.
+  test.each(["/button", "/theme/server", "/theme/static"])(
+    "%s: the reset leaves buttons alone, also when styles.css comes first",
+    async (path) => {
+      const { page } = await open(path);
+      const look = () =>
+        page
+          .locator("[class*=button_root]")
+          .first()
+          .evaluate((element) => {
+            const { backgroundColor, paddingInlineStart } = getComputedStyle(element);
+            return { background: backgroundColor, padding: paddingInlineStart };
+          });
+      const before = await look();
+      expect(before.padding).not.toBe("0px");
+      expect(before.background).not.toBe("rgba(0, 0, 0, 0)");
+
+      const layers = await page.evaluate(() => {
+        const rules = [...document.styleSheets].flatMap((sheet) => [...sheet.cssRules]);
+        const ofLibrary = (rule: CSSRule) =>
+          rule instanceof CSSLayerBlockRule && rule.name === "tidebase";
+        const ofApp = rules.filter((rule) => !ofLibrary(rule));
+        const resets = ofApp.filter((rule) => rule instanceof CSSLayerBlockRule);
+        for (const layer of resets) {
+          const reset = "button { padding: 0; background: none; transition: none }";
+          layer.insertRule(reset, layer.cssRules.length);
+        }
+        const style = document.createElement("style");
+        style.textContent = [...rules.filter(ofLibrary), ...ofApp]
+          .map((rule) => rule.cssText)
+          .join("\n");
+        for (const old of document.querySelectorAll("link[rel=stylesheet], style")) old.remove();
+        document.head.append(style);
+        return resets.length;
+      });
+      expect(layers).toBe(1);
+      expect(await look()).toEqual(before);
+      await page.context().close();
+    },
+  );
+
   test("menus at the edges stay on screen", async () => {
     const { page } = await open("/edge");
     for (const name of ["오른쪽 끝", "모서리"]) {

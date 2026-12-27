@@ -1,8 +1,9 @@
 /* Just enough to read and press. Not the look of tidebase. */
-/* CSS outside of a layer beats every layer, so a product has to layer its reset too. */
-@layer reset, tidebase;
-
-@layer reset {
+/*
+ * CSS outside of a layer beats every layer, so a product has to layer its reset too. Inside of
+ * `tidebase` it loses to the components, whichever file comes first.
+ */
+@layer tidebase.reset {
   * {
     box-sizing: border-box;
   }

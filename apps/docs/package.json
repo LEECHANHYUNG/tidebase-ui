@@ -21,7 +21,7 @@
     "fumadocs-ui": "^17.0.6",
     "lucide-react": "catalog:",
     "next": "catalog:",
-    "pretendard": "^1.3.9",
+    "pretendard": "catalog:",
     "react": "catalog:",
     "react-dom": "catalog:"
   },

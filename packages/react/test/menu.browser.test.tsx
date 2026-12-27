@@ -5,7 +5,7 @@ import { commands, page, userEvent } from "vitest/browser";
 import { createReactParts } from "../src/create-react-parts.tsx";
 import { TwoMenus } from "./fixture.tsx";
 import { SHIFT_TAB, TAB } from "./keys.ts";
-import { container, hydrate, render } from "./render.tsx";
+import { container, hydrateFully, render } from "./render.tsx";
 import { watchRunning } from "./running.ts";
 
 const trigger = (name: string) => page.getByRole("button", { name });
@@ -298,11 +298,10 @@ test("parts read their attributes again whenever the behavior notifies", async (
 
 describe("server rendering", () => {
   async function hydrateAndOpen(html: string) {
-    const problems = hydrate(html, <TwoMenus />);
-    await vi.waitFor(async () => {
-      await trigger("Edit").click();
-      expect(document.querySelector("[aria-expanded=true]")).not.toBeNull();
-    });
+    const problems = await hydrateFully(html, <TwoMenus />);
+    // Once: a second click would close the menu, and hide that the first did nothing.
+    await trigger("Edit").click();
+    await expect.element(trigger("Edit")).toHaveAttribute("aria-expanded", "true");
     return problems;
   }
 

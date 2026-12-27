@@ -198,6 +198,9 @@ catalogs:
     '@vitest/browser-playwright':
       specifier: ^5.1.2
       version: 5.1.2
+    '@vitest/ui':
+      specifier: ^5.1.2
+      version: 5.1.2
     axe-core:
       specifier: ^4.14.1
       version: 4.14.1
@@ -210,6 +213,9 @@ catalogs:
     playwright:
       specifier: ^1.66.1
       version: 1.66.1
+    pretendard:
+      specifier: ^1.3.9
+      version: 1.3.9
     react:
       specifier: ^19.3.1
       version: 19.3.1
@@ -270,7 +276,7 @@ importers:
         specifier: 'catalog:'
         version: 16.5.3(@babel/core@7.29.21)(@types/node@26.6.12)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       pretendard:
-        specifier: ^1.3.9
+        specifier: 'catalog:'
         version: 1.3.9
       react:
         specifier: 'catalog:'
@@ -419,6 +425,9 @@ importers:
       '@vitest/browser-playwright':
         specifier: 'catalog:'
         version: 5.1.2(playwright@1.66.1)(vite@8.4.6(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))(vitest@5.1.2)
+      '@vitest/ui':
+        specifier: 'catalog:'
+        version: 5.1.2(vitest@5.1.2)
       axe-core:
         specifier: 'catalog:'
         version: 4.14.1
@@ -428,6 +437,9 @@ importers:
       playwright:
         specifier: 'catalog:'
         version: 1.66.1
+      pretendard:
+        specifier: 'catalog:'
+        version: 1.3.9
       react:
         specifier: 'catalog:'
         version: 19.3.1
