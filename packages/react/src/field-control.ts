@@ -160,7 +160,7 @@ function createControl(): Control & { current: Latest; silence: () => void } {
       return this.current.input.current as Control["input"];
     },
     get target() {
-      return this.current.target?.current ?? this.input;
+      return this.current.target?.current ?? this.current.input.current;
     },
     get hasPlace() {
       return this.current.field !== undefined;
@@ -189,7 +189,8 @@ function createControl(): Control & { current: Latest; silence: () => void } {
     say() {
       this.silence();
       // Without the label: the cursor is in the field, so that is known.
-      if (this.error !== undefined) this.silence = announce(this.error, this.target);
+      const { error, target } = this;
+      if (error !== undefined && target) this.silence = announce(error, target);
     },
     changed() {
       this.current.field?.changed();

@@ -7,7 +7,7 @@ import {
   Textarea,
   TextField,
 } from "@tidebase-ui/react";
-import { type ReactNode, useEffect, useLayoutEffect, useState } from "react";
+import { Activity, type ReactNode, useEffect, useLayoutEffect, useState } from "react";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import { page, server, userEvent } from "vitest/browser";
 import "@tidebase-ui/react/styles.css";
@@ -342,6 +342,164 @@ describe.each(Object.keys(kinds))("%s", (name) => {
       }
     },
   );
+});
+
+describe("the product hides the field in the same function", () => {
+  function Step({
+    kind,
+    start,
+    forbidden,
+    first = "visible",
+    remove = false,
+    onValue = () => {},
+    onFill = () => {},
+  }: {
+    kind: Kind<unknown>;
+    start: unknown;
+    forbidden?: unknown;
+    first?: "visible" | "hidden";
+    /** Takes the field away instead. */
+    remove?: boolean;
+    onValue?(value: unknown, steps: StepSteps): void;
+    onFill?(steps: StepSteps): void;
+  }) {
+    const [mode, setMode] = useState(first);
+    const [value, setValue] = useState(start);
+    const [plain, setPlain] = useState("old");
+    const steps: StepSteps = {
+      take(next) {
+        setValue(next);
+        setPlain("new");
+      },
+      hide: () => setMode("hidden"),
+      show: () => setMode("visible"),
+      send: () => formTag().requestSubmit(),
+    };
+    const field = (
+      <>
+        <kind.View
+          value={value}
+          onValue={(it) => onValue(it, steps)}
+          validate={(it) =>
+            forbidden !== undefined && String(it) === String(forbidden) ? "Taken." : undefined
+          }
+        />
+        <input name="plain" aria-label="plain" value={plain} readOnly />
+      </>
+    );
+    return (
+      <form
+        onSubmit={(event) => {
+          event.preventDefault();
+          sent(`${now()} ${new FormData(event.currentTarget).get("plain")}`);
+        }}
+      >
+        {remove ? mode === "visible" && field : <Activity mode={mode}>{field}</Activity>}
+        <Field label="Always there">
+          <TextField />
+        </Field>
+        <button type="button" onClick={() => onFill(steps)}>
+          Fill
+        </button>
+        <button type="button" onClick={steps.show}>
+          Back
+        </button>
+        <button>Save</button>
+      </form>
+    );
+  }
+  interface StepSteps {
+    take(value: unknown): void;
+    hide(): void;
+    show(): void;
+    send(): void;
+  }
+  const crashed = vi.fn((event: ErrorEvent) => event.preventDefault());
+  beforeEach(() => {
+    crashed.mockClear();
+    window.addEventListener("error", crashed);
+    return () => window.removeEventListener("error", crashed);
+  });
+
+  describe.each(Object.keys(kinds))("%s", (name) => {
+    const kind = kinds[name]!;
+    const { start, next } = kind;
+
+    test.each<[string, (value: unknown, steps: StepSteps) => void]>([
+      ["takes, hides, sends", (value, { take, hide, send }) => [take(value), hide(), send()]],
+      ["hides, sends, takes", (value, { take, hide, send }) => [hide(), send(), take(value)]],
+      ["sends, takes, hides", (value, { take, hide, send }) => [send(), take(value), hide()]],
+    ])("%s: what the user did is checked, and sent if it is right", async (_order, go) => {
+      render(<Step kind={kind} start={start} forbidden={next} onValue={go} />);
+      await kind.act();
+      await settle();
+      expect(sent).not.toHaveBeenCalled();
+      await press("Back");
+      await expect.poll(errorOf).toBe("Taken.");
+      expect(kind.shown()).toBe(kind.sent(next));
+
+      render(<Step key="right" kind={kind} start={start} onValue={go} />);
+      await expect.poll(kind.shown).toBe(kind.sent(start));
+      await kind.act();
+      await settle();
+      expect(sent.mock.calls.flat()[0]).toMatch(new RegExp(`^${kind.sent(next)} `));
+      expect(now()).toBe(kind.sent(next));
+      expect(crashed).not.toHaveBeenCalled();
+    });
+
+    test("a bug in `validate` while the step goes away keeps the form, and the page", async () => {
+      const bug = {
+        toString() {
+          throw new Error("A bug.");
+        },
+      };
+      const go = ({ hide, send }: StepSteps) => [hide(), send()];
+      render(<Step kind={kind} start={start} forbidden={bug} onFill={go} />);
+      await expect.poll(kind.shown).toBe(kind.sent(start));
+      await press("Fill");
+      await settle();
+      expect(sent).not.toHaveBeenCalled();
+      expect(crashed).toHaveBeenCalled();
+      expect(now()).toBe(kind.sent(start));
+    });
+
+    test("a field that is gone does not keep the form", async () => {
+      render(
+        <Step
+          remove
+          kind={kind}
+          start={next}
+          forbidden={next}
+          onFill={({ hide, send }) => [hide(), send()]}
+        />,
+      );
+      await expect.poll(kind.shown).toBe(kind.sent(next));
+      await press("Fill");
+      await settle();
+      expect(sent.mock.calls).toEqual([[" null"]]);
+      expect(crashed).not.toHaveBeenCalled();
+    });
+
+    test("a step that shows again with the value is checked", async () => {
+      const go = ({ take, show, send }: StepSteps) => [take(next), show(), send()];
+      render(<Step kind={kind} first="hidden" start={start} forbidden={next} onFill={go} />);
+      await settle();
+      await press("Fill");
+      await settle();
+      expect([sent.mock.calls.length, errorOf()]).toEqual([0, "Taken."]);
+    });
+
+    test("React draws a hidden step later: until then it sends the old value, as the article says", async () => {
+      const go = ({ take, send }: StepSteps) => [take(next), send()];
+      render(<Step kind={kind} first="hidden" start={start} onFill={go} />);
+      await settle();
+      await press("Fill");
+      await settle();
+      await press("Save");
+      // The same as an <input> of the product.
+      expect(sent.mock.calls.flat()).toEqual([`${kind.sent(start)} old`, `${kind.sent(next)} new`]);
+    });
+  });
 });
 
 describe("the text that the user is in", () => {
