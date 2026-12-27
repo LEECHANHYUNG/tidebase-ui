@@ -68,8 +68,8 @@ const controls = new Set<Control>();
  */
 const borrowed = new Set<Control>();
 
-/** A reset whose errors are not taken back yet, and what was checked since then. */
-let lastReset: { event: Event; checked: Set<Control> } | undefined;
+/** Every reset whose errors are not taken back yet, and what was checked since then. */
+const resets = new Map<Event, Set<Control>>();
 
 /** Hears of every control that goes away while `checkAll` draws, right before it does. */
 let onLeave: ((control: Control) => void) | undefined;
@@ -167,9 +167,10 @@ function checkAll(find: () => Control[]): Control | undefined {
     // Those that show come first: focus can only go to one of them.
     const errors = new Map(find().map((it) => [it, findError(it)]));
     for (const [control, check] of hidden) errors.set(control, check());
-    // While the event is still on its way, the values from before are there.
-    if (lastReset?.event.eventPhase === Event.NONE) {
-      for (const control of errors.keys()) lastReset.checked.add(control);
+    for (const [event, checked] of resets) {
+      // While the event is still on its way, the values from before are there.
+      if (event.eventPhase !== Event.NONE) continue;
+      for (const control of errors.keys()) checked.add(control);
     }
     const draw = () => {
       for (const [control, error] of errors) show(control, error);
@@ -350,9 +351,9 @@ function onReset(event: Event): void {
   // The product can send the form right after this. An error of that is about the value that
   // is back, and without it nobody would know why the form was not sent.
   const checked = new Set<Control>();
-  lastReset = { event, checked };
+  resets.set(event, checked);
   setTimeout(() => {
-    if (lastReset?.event === event) lastReset = undefined;
+    resets.delete(event);
     if (event.defaultPrevented) return;
     for (const control of all) if (!checked.has(control)) show(control, undefined);
     for (const control of old) control.changed();
