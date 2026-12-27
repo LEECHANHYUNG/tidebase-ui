@@ -1,11 +1,17 @@
 import { Field, SegmentedControl, SegmentedControlItem } from "@tidebase-ui/react";
 import { Bus, Shapes, ShoppingBasket, Soup, Ticket } from "lucide-react";
 
-export default function Chips() {
+export default function Variant() {
   return (
-    <div style={{ width: "100%", maxWidth: 288 }}>
-      <Field label="분류">
-        <SegmentedControl name="category" variant="chips" defaultValue="food">
+    <div style={{ display: "grid", gap: 20, width: "100%", maxWidth: 288 }}>
+      <Field label="segments">
+        <SegmentedControl variant="segments" defaultValue="out">
+          <SegmentedControlItem value="out">지출</SegmentedControlItem>
+          <SegmentedControlItem value="in">수입</SegmentedControlItem>
+        </SegmentedControl>
+      </Field>
+      <Field label="chips">
+        <SegmentedControl variant="chips" defaultValue="food">
           <SegmentedControlItem value="food" startIcon={<Soup />}>
             식비
           </SegmentedControlItem>

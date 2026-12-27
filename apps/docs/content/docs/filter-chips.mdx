@@ -1,15 +1,12 @@
 ---
 title: 필터 칩
+component: FilterChips
 description: 각각 켜고 끄는 버튼 묶음. 목록에서 보고 싶은 것만 남길 때 쓴다.
 ---
 
-```tsx
-import { FilterChips, FilterChipsItem } from "@tidebase-ui/react";
-```
+<Example name="filter-chips/basic" withImports />
 
 칩을 누르면 켜지고, 다시 누르면 꺼진다. 켠 칩에는 체크 표시가 붙는다. 켜고 꺼도 칩의 너비가 바뀌지 않아 옆의 칩이 움직이지 않는다.
-
-<Example name="filter-chips/basic" />
 
 **무엇을 고르는 묶음인지 `aria-label`에 적는다.** 화면에 제목이 있으면 `aria-labelledby`로 잇는다. 둘 다 없으면 개발 중에 콘솔에 경고가 나온다.
 
@@ -27,13 +24,13 @@ import { FilterChips, FilterChipsItem } from "@tidebase-ui/react";
 
 칩마다 `Tab`으로 가고 `Space`나 `Enter`로 켜고 끈다. 화살표 키는 쓰지 않는다.
 
-## 폼
-
-필터 칩은 폼에 값을 넣지 않고, 눌러도 폼을 보내지 않는다. `Field` 안에 넣어도 이름표가 이어지지 않는다.
-
 ## 쓸 수 없을 때
 
 `FilterChips`에 `disabled`를 켜면 모든 칩이, `FilterChipsItem`에 켜면 그 칩만 꺼진다. 켠 채로 비활성이 된 칩은 체크 표시가 남고 `value`에도 그대로 있다.
+
+## 폼
+
+필터 칩은 폼에 값을 넣지 않고, 눌러도 폼을 보내지 않는다. `Field` 안에 넣어도 이름표가 이어지지 않는다.
 
 ## 고쳐도 되는 것
 
@@ -41,12 +38,12 @@ import { FilterChips, FilterChipsItem } from "@tidebase-ui/react";
 
 ## Prop
 
-`<div>`의 HTML 속성도 모두 받는다.
+`FilterChips`는 `<div>`의, `FilterChipsItem`은 `<button>`의 HTML 속성과 `onClick` 같은 이벤트도 받는다. 아래는 tidebase가 직접 정한 것이다.
+
+### `FilterChips`
 
 <PropTable component="FilterChips" />
 
-### FilterChipsItem
-
-`<button>`에 들어간다. `onClick` 같은 이벤트도 받는다.
+### `FilterChipsItem`
 
 <PropTable component="FilterChipsItem" />

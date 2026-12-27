@@ -30,9 +30,9 @@ import IconButtonStates from "./icon-button/states";
 import IconButtonTone from "./icon-button/tone";
 import IconButtonVariant from "./icon-button/variant";
 import SegmentedControlBasic from "./segmented-control/basic";
-import SegmentedControlChips from "./segmented-control/chips";
 import SegmentedControlStates from "./segmented-control/states";
 import SegmentedControlValue from "./segmented-control/value";
+import SegmentedControlVariant from "./segmented-control/variant";
 import SwitchBasic from "./switch/basic";
 import SwitchStates from "./switch/states";
 import SwitchValue from "./switch/value";
@@ -83,8 +83,8 @@ export const examples = {
   "switch/value": SwitchValue,
   "switch/states": SwitchStates,
   "segmented-control/basic": SegmentedControlBasic,
-  "segmented-control/chips": SegmentedControlChips,
   "segmented-control/value": SegmentedControlValue,
+  "segmented-control/variant": SegmentedControlVariant,
   "segmented-control/states": SegmentedControlStates,
   "filter-chips/basic": FilterChipsBasic,
   "filter-chips/value": FilterChipsValue,

@@ -7,14 +7,9 @@ description: 고르기와 화살표 키 이동처럼 모양이 없는 동작. ti
   이름, 인자, 돌려주는 값이 언제든 바뀔 수 있다. 주소에 `experimental`이 있는 동안은 업데이트할 때마다 변경 기록을 본다.
 </Callout>
 
-```tsx
-import { createRovingFocus, createSelection } from "@tidebase-ui/react/experimental/behaviors";
-import { createReactParts } from "@tidebase-ui/react/experimental/behaviors/react";
-```
+<Example name="behaviors/color-picker" withImports />
 
-조각은 React를 모르는 일반 함수다. 컴포넌트 밖에서 조립하고, `createReactParts`로 React 부품을 만든다. 전환 버튼과 필터 칩도 이것만으로 동작한다.
-
-<Example name="behaviors/color-picker" />
+조각은 React를 모르는 일반 함수다. 컴포넌트 밖에서 조립하고, `createReactParts`로 React 부품을 만든다. 위의 예에서 조립하는 부분은 '전체 코드'를 펼치면 보인다. 전환 버튼과 필터 칩도 이것만으로 동작한다.
 
 ## `createSelection`
 
