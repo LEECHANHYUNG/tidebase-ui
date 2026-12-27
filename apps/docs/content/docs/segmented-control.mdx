@@ -59,7 +59,7 @@ import { SegmentedControl, SegmentedControlItem } from "@tidebase-ui/react";
 - **`required`:** 이름표 옆에 "필수"를 보여 준다. 언제나 하나가 골라져 있으니, 보내기를 막는 것은 고른 항목의 `value`가 빈 글자이거나 고른 항목이 화면에 없을 때뿐이다.
 - **고른 항목이 화면에 없으면** 라디오 버튼처럼 값을 보내지 않고, `validate`는 빈 글자를 받는다. 항목이 다시 나오면 값도 돌아온다. 항목이 하나도 없으면 아직 불러오는 중일 수 있어 값을 그대로 보낸다.
 - **폼 전체를 듣기:** 사용자가 고르면 `<form onInput>`이 불린다. `<form onChange>`는 불리지 않는다.
-- **초기화:** `defaultValue`로 돌아간다. `value`로 직접 다루면 바뀌지 않으니, 폼의 `onReset`에서 제품의 상태를 되돌린다.
+- **초기화:** `defaultValue`로 돌아간다. `value`로 직접 다루면 바뀌지 않으니, 폼의 `onReset`에서 제품의 상태를 되돌린다. `form.reset()` 바로 다음 줄에서 폼을 읽거나 보내도 되돌아간 값이다. `value`로 다루면 그때 화면에 골라져 있는 값이고, `onValueChange`에서 받지 않은 값은 남지 않는다.
 - **서버 액션:** React는 `<form action>`의 함수가 끝나면 폼을 초기화한다. 고른 값을 지키려면 [받은 값을 돌려주고](/field#서버의-오류) `defaultValue`에 넣는다.
 
 자바스크립트가 준비되기 전에는 눌러도 바뀌지 않는다. 그때 폼을 보내면 처음 값이 간다.

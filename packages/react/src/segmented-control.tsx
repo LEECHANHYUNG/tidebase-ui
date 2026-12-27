@@ -13,6 +13,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { flushSync } from "react-dom";
 import { createRovingFocus, createSelection } from "./behaviors/index.ts";
 import * as chip from "./chip.css.ts";
 import { ChipContent } from "./chip.tsx";
@@ -183,39 +184,72 @@ interface Drawn {
  * product hears of another one, the form has that already, as with the radios of the browser.
  * React only draws it afterwards, so this writes it into the tag by hand.
  *
+ * The tag has two options. `first` is what a reset goes back to, and the browser does that by
+ * itself, in the middle of `form.reset()` and only if nobody stops it. Every other value is in
+ * `other`. So the tag also tells whether there was a reset that the rest has yet to follow.
+ *
  * An `<Activity>` can hide the control. The form still sends the value, but React runs no
  * effect then, nothing hears of the selection, and refs are empty. So this keeps the tag, and
  * what it listens to does not end with an effect.
  */
 function createEntry() {
   const select: RefObject<HTMLSelectElement | null> = { current: null };
+  let first: HTMLOptionElement | undefined;
+  let other: HTMLOptionElement | undefined;
+  /** The one that was chosen here last. `undefined` if there was no value. */
+  let last: HTMLOptionElement | undefined;
   let drawn: Drawn | undefined;
-  let isAsking = false;
+  /** The product hears of a new value now. `held` is the one from before. */
+  let asking: { held: string | undefined } | undefined;
   let observer: MutationObserver | undefined;
   let checkAgain = () => {};
   let stopListening: (() => void) | undefined;
 
-  function put(value: string, isChosen: boolean) {
-    const option = select.current?.options[0];
-    if (!select.current || !option) return;
-    option.value = value;
-    // With -1 there is no value: nothing is sent, and `required` stops the form.
-    select.current.selectedIndex = isChosen ? 0 : -1;
+  /** Without an item for it a value is not sent, as with the radios of the browser. */
+  function hasItem(value: string) {
+    const items = select.current?.parentElement?.querySelectorAll<HTMLElement>('[role="radio"]');
+    // Without any item they may still be on their way.
+    return !items?.length || [...items].some((it) => it.dataset.value === value);
   }
 
-  /** Goes back to what shows. */
+  /** Without a `value` nothing is sent, and `required` stops the form. */
+  function choose(value: string | undefined) {
+    if (!select.current || !first || !other) return;
+    last = value === undefined ? undefined : other;
+    if (value === first.value && !first.disabled) last = first;
+    if (value !== undefined && last === other) other.value = value;
+    // An empty value is no answer for `required`, but only in the option at the top.
+    const top = last === other && value === "" ? other : first;
+    // Only if it has to: the observer hears of it.
+    if (select.current.options[0] !== top) select.current.prepend(top);
+    if (last) last.selected = true;
+    else select.current.selectedIndex = -1;
+  }
+
+  /** Has the form been reset, without the selection knowing of it? */
+  const isReset = () => drawn?.held === undefined && last !== first && first?.selected === true;
+
+  /** Has the form hold what shows, and go back to the right value with a reset. */
+  function write() {
+    if (!drawn || !first) return;
+    const { selection, held, initial = "" } = drawn;
+    // The product has not answered yet.
+    if (asking && held !== undefined && held === asking.held) return;
+    const start = held ?? initial;
+    const isThere = hasItem(start);
+    // One that is disabled is not sent. Only if it says so itself does a reset still choose it.
+    first.disabled = !isThere;
+    first.defaultSelected = true;
+    const text = isThere ? start : "";
+    if (first.value !== text) first.value = text;
+    const value = held ?? selection.value();
+    choose(hasItem(value) ? value : undefined);
+  }
+
+  /** Follows a reset, and goes back to what shows. */
   function settle() {
-    if (isAsking || !drawn) return;
-    const known = drawn.selection.value();
-    const value = drawn.held ?? known;
-    const items = [...(select.current?.parentElement?.querySelectorAll('[role="radio"]') ?? [])];
-    const isChosen =
-      // Without any item they may still be on their way.
-      items.length === 0 ||
-      // Hidden, the items do not know yet what the product has made of the value.
-      value !== known ||
-      items.some((it) => it.getAttribute("aria-checked") === "true");
-    put(value, isChosen);
+    if (isReset()) drawn?.selection.update({ value: drawn.initial ?? "" });
+    write();
   }
 
   /** The same, for when the form had another value until now, and that may show an error. */
@@ -225,29 +259,24 @@ function createEntry() {
     if (select.current?.value !== before) checkAgain();
   }
 
-  function onReset() {
-    if (!drawn) return;
-    const { selection, initial } = drawn;
-    const before = selection.value();
-    if (initial !== undefined) selection.update({ value: initial });
-    // Hidden, nobody draws the items again. Otherwise that settles it.
-    if (selection.value() !== before) put(selection.value(), true);
-    // The browser has chosen the only <option> again, also if no item shows it.
-    else settle();
-  }
-
   return {
     select,
     settle,
     attach(node: HTMLSelectElement | null) {
-      if (node) select.current = node;
+      if (!node || node === select.current) return;
+      select.current = node;
+      [first, other] = node.options;
+      last = first;
     },
     draw(next: Drawn) {
       drawn = next;
+      // React resets a form right after this, once its action is done. The selection cannot
+      // follow a reset here, so then that waits for `settle`.
+      if (!isReset()) write();
     },
     /** Hears of every reset from now on, until `stop`. It needs the tag to be on the page. */
     listen() {
-      if (select.current) stopListening ??= watchReset(select.current, onReset);
+      if (select.current) stopListening ??= watchReset(select.current, settle);
     },
     stop() {
       stopListening?.();
@@ -259,13 +288,23 @@ function createEntry() {
       const group = select.current?.parentElement;
       if (observer || !group) return;
       observer = new MutationObserver(settleAndCheck);
-      const attributeFilter = ["aria-checked"];
+      const attributeFilter = ["data-value"];
       observer.observe(group, { childList: true, subtree: true, attributeFilter });
     },
     /** Has the form hold `next` while `tell` runs, and until React has drawn what comes of it. */
     ask(next: string, tell: () => void) {
-      isAsking = true;
-      put(next, true);
+      asking = { held: drawn?.held };
+      choose(next);
+      // The product can answer and then send the form, and a reset in between has taken `next`
+      // away. `validation.ts` has the answer drawn first, but not if the form checks nothing.
+      const form = select.current?.form;
+      const root = form?.getRootNode();
+      const onSubmit = (event: Event) => {
+        // In a shadow root React sees no event and is in no hurry with the answer. It draws that
+        // together with something that is urgent.
+        if (event.target === form) flushSync(checkAgain);
+      };
+      root?.addEventListener("submit", onSubmit, true);
       try {
         tell();
       } finally {
@@ -273,7 +312,8 @@ function createEntry() {
         // product did not accept the value, or not yet. It can have sent the form with it, and
         // then what was wrong with that value must not stay with the one from before.
         queueMicrotask(() => {
-          isAsking = false;
+          root?.removeEventListener("submit", onSubmit, true);
+          asking = undefined;
           settleAndCheck();
         });
       }
@@ -410,8 +450,9 @@ function Radios({
         tabIndex={-1}
         aria-hidden="true"
       >
-        {/* The `key` makes it a new one for a new value, and the browser chooses that by itself. */}
-        <option key={value} className={styles.option} value={value} />
+        {/* The browser chooses the one at the top, also before any JavaScript runs. */}
+        <option className={styles.option} value={held ?? initial} />
+        <option className={styles.option} value="" />
       </select>
     </Group>
   );
@@ -450,6 +491,8 @@ export function SegmentedControlItem({
       {...props}
       {...(startIcon != null && { "data-icon": "" })}
       options={{ value, disabled }}
+      // The form looks here for which items there are.
+      data-value={value}
       className={join(chip.root, className)}
     >
       <ChipContent startIcon={startIcon}>{children}</ChipContent>

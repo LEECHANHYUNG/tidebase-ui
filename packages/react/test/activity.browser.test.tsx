@@ -162,9 +162,11 @@ describe.each([
     await choose();
     await press("Next");
     form().reset();
-    await settle();
     const expected =
       isHeld || isStopped ? { kind: "in", shop: "new" } : { kind: "out", shop: "old" };
+    // From the next line on, and it stays that way.
+    expect(dataOf()).toEqual(expected);
+    await settle();
     expect(dataOf()).toEqual(expected);
     product.draw();
     await settle();
@@ -222,6 +224,25 @@ describe.each([
     expect(chosen()).toEqual(["in"]);
     expect(dataOf().kind).toBe("in");
   });
+});
+
+test("a reset goes back to a value whose item is gone meanwhile: nothing is sent", async () => {
+  watchProblems();
+  render(<Steps isHeld={false} />);
+  await choose();
+  await press("Next");
+  product.list(["in", "moved"]);
+  await settle();
+  expect(dataOf().kind).toBe("in");
+  form().reset();
+  expect(dataOf().kind).toBe(null);
+  await settle();
+  expect(dataOf().kind).toBe(null);
+  product.list(["out", "in"]);
+  await expect.poll(() => dataOf().kind).toBe("out");
+  await press("Back");
+  expect(chosen()).toEqual(["out"]);
+  expect(dataOf().kind).toBe("out");
 });
 
 test("a value that the product changes meanwhile is sent, and shows later", async () => {
