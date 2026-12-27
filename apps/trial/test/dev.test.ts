@@ -3,6 +3,7 @@ import { checkAmounts } from "./amounts";
 import { checkChecks } from "./checks";
 import { checkChoices } from "./choices";
 import { checkForms } from "./forms";
+import { checkLists } from "./lists";
 import { checkPages } from "./pages";
 import { checkThemes } from "./themes";
 
@@ -13,3 +14,4 @@ describe("forms", () => checkForms("dev"));
 describe("amounts", () => checkAmounts("dev"));
 describe("checks", () => checkChecks("dev"));
 describe("choices", () => checkChoices("dev"));
+describe("lists", () => checkLists("dev"));

@@ -18,6 +18,9 @@
     "switch",
     "segmented-control",
     "filter-chips",
+    "card",
+    "badge",
+    "list-item",
     "---실험---",
     "behaviors"
   ]

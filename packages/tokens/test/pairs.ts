@@ -18,12 +18,23 @@ export const pairs: Record<string, { least: number; on: string[] }> = {
     least: TEXT,
     on: [...surfaces, ...messages, ...withStates("bg.neutral.subtle")],
   },
-  "text.neutral.subtle": { least: TEXT, on: [...surfaces, "bg.neutral.subtle"] },
+  // On neutral.subtle it is the description in a row of a list, also while that is pressed.
+  "text.neutral.subtle": { least: TEXT, on: [...surfaces, ...withStates("bg.neutral.subtle")] },
   "text.brand": {
     least: TEXT,
     on: ["bg.page", "bg.card", "bg.raised", ...withStates("bg.brand.subtle")],
   },
-  "text.success": { least: TEXT, on: ["bg.page", "bg.card", "bg.raised", "bg.success.subtle"] },
+  "text.success": {
+    least: TEXT,
+    // On neutral.subtle it is the description of an income in a list.
+    on: [
+      "bg.page",
+      "bg.card",
+      "bg.raised",
+      "bg.success.subtle",
+      ...withStates("bg.neutral.subtle"),
+    ],
+  },
   "text.warning": { least: TEXT, on: ["bg.page", "bg.card", "bg.raised", "bg.warning.subtle"] },
   "text.danger": {
     least: TEXT,
