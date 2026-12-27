@@ -648,6 +648,53 @@ describe("a reset", () => {
     expect(errorOf()).toBe("That one is taken.");
   });
 
+  test.each(["showed before", "is new"])(
+    "sent right after it, the value that is back is checked: its error %s, and stays",
+    async (which) => {
+      const sent = vi.fn();
+      const validate = (value: string) => (value === "free" ? undefined : "Taken.");
+      render(
+        form(
+          <Field label="Shop">
+            <TextField name="shop" defaultValue="taken" validate={validate} />
+          </Field>,
+          { onSubmit: sent },
+        ),
+      );
+      await box().fill(which === "is new" ? "free" : "other");
+      if (which !== "is new") {
+        await press();
+        await expect.poll(shopError).toBe("Taken.");
+      }
+      const tag = container.querySelector("form")!;
+      tag.reset();
+      tag.requestSubmit();
+      await settle();
+      await expect.element(box()).toHaveValue("taken");
+      expect(errorOf()).toBe("Taken.");
+      expect(sent).not.toHaveBeenCalled();
+      // Another reset takes that one back too.
+      tag.reset();
+      await expect.poll(shopError).toBe("");
+    },
+  );
+
+  test("sent while the values are not back yet, an error about the old value goes away", async () => {
+    render(
+      form(
+        <Field label="Shop">
+          <TextField name="shop" defaultValue="free" validate={notTaken} />
+        </Field>,
+        { onReset: (event) => event.currentTarget.requestSubmit() },
+      ),
+    );
+    await box().fill("taken");
+    container.querySelector("form")!.reset();
+    await settle();
+    await expect.element(box()).toHaveValue("free");
+    expect(errorOf()).toBe("");
+  });
+
   test("a value that the product holds stays, and so does what is sent", async () => {
     const sent = vi.fn();
     function Held() {
