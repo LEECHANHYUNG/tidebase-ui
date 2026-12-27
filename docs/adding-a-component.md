@@ -32,22 +32,38 @@
 
 ## 기준 사진 넣기
 
-기준 사진은 GitHub Actions의 Linux Chromium에서만 만든다. 운영체제가 다르면 글자가 조금씩 다르게 그려진다. 검사는 저장소에 쓸 권한이 없어, 새 사진을 올려 두기만 한다.
+기준 사진은 GitHub Actions의 Linux Chromium에서만 만든다. 운영체제가 다르면 글자가 조금씩 다르게 그려진다. 새 컴포넌트의 첫 사진을 더할 때도, 이미 있던 사진을 바꿀 때도 `Pictures` 워크플로(`.github/workflows/pictures.yml`)가 찍어 PR의 브랜치에 커밋한다. 누군가 실행할 때만 돈다. push마다 저절로 고치면 잘못된 모양이 그대로 기준이 된다.
 
 1. PR을 연다. 새 모습에는 견줄 사진이 없으므로 `Pictures of components`가 실패한다. 정상이다.
-2. 저장소 루트에서 새 사진을 내려받아 넣는다. 실행 번호는 실패한 검사의 주소에서 `runs/` 뒤의 숫자다.
+2. PR 번호를 넣어 실행하고, 끝날 때까지 본다. 저장소에 쓰기 권한이 있어야 한다.
 
    ```bash
-   new=$(mktemp -d)
-   gh run download <실행 번호> --name new-pictures --dir "$new"
-   cp -R "$new/packages/react/test/__screenshots__" packages/react/test/
-   git status --short packages/react/test/__screenshots__
+   gh workflow run pictures.yml -f pull_request=<PR 번호>
+   gh run list --workflow pictures.yml --limit 3
+   gh run watch <실행 번호> --exit-status
    ```
 
-3. **사진을 한 장씩 연다.** 비어 있거나, 글꼴이 다르거나, 오류 창이 찍혔으면 넣지 않는다.
-4. 커밋하고 올린다. 이번에는 통과해야 한다.
+   새 사진과 바뀐 사진만 커밋 하나로 올라간다. 실행 화면에 더한 사진과 바뀐 사진의 목록이 나온다. 바꿀 사진이 없으면 커밋하지 않는다.
+3. 브랜치에서 `git pull --ff-only`로 받아 **사진을 한 장씩 연다.** 비어 있거나, 글꼴이 다르거나, 오류 창이 찍혔으면 `git revert <커밋>`으로 되돌리고 코드를 고친 뒤 다시 실행한다.
+4. **PR의 검사를 다시 돌린다.** 워크플로의 커밋은 검사를 저절로 시작시키지 않고 승인을 기다리게 한다([GitHub 문서](https://docs.github.com/en/actions/concepts/security/github_token)). PR에서 `Approve workflows to run`을 누르거나, 자기 계정으로 PR을 닫았다 연다. 3번에서 새 커밋을 올렸으면 검사가 이미 돌고 있으니 하지 않아도 된다.
 
-**이미 있던 사진이 바뀌면:** PR 본문의 맨 앞에 어느 컴포넌트의 모양이 왜 바뀌었는지 적는다. `Approval of changed pictures`가 실패하고 `기준 사진 확인: …` 한 줄을 보여 준다. 관리자가 사진을 보고 그 한 줄만 댓글로 남긴 뒤 검사를 다시 돌리면 통과한다. 사진이 또 바뀌면 글자가 달라져 다시 막힌다. 새 사진을 더하는 것은 막지 않는다.
+   ```bash
+   gh pr close <PR 번호> && gh pr reopen <PR 번호>
+   ```
+
+   이번에는 `Pictures of components`가 통과해야 한다. `Checks`를 `gh workflow run`으로 돌리지는 않는다. 그 결과는 PR의 필수 검사로 인정되지 않는다.
+
+`사진을 찍지 않았습니다`나 `사진을 커밋하지 않았습니다`로 끝나면 아무것도 커밋되지 않았다. 실행 화면에 이유가 나온다.
+
+- **그 사이 브랜치에 새 커밋이 올라왔다:** 덮어쓰지 않는다. 다시 실행하면 그 커밋까지 넣어 찍는다.
+- **base와 충돌하거나, base에서 같은 사진이 바뀌었다:** base를 브랜치에 합쳐 올린 뒤 다시 실행한다.
+- **커밋할 수 없는 파일이 있다:** `packages/react/test`의 기준 사진 자리에 있는 PNG만 받는다. 하나라도 어긋나면 모두 거절한다. 사진의 이름에는 영문자, 숫자, `-`, `_`, `.`만 쓴다.
+- **기본 브랜치의 워크플로로만 실행한다:** `--ref`를 빼고 실행한다.
+- **사진을 찍지 못했다:** 빌드나 테스트가 다른 이유로 실패했다. `Take pictures`의 기록을 본다.
+
+**포크의 PR에는 쓸 수 없다.** 실패한 `Checks` 실행에서 `gh run download <실행 번호> --name new-pictures`로 사진을 받아, 포크의 브랜치에 직접 커밋한다.
+
+**이미 있던 사진이 바뀌면:** PR 본문의 맨 앞에 어느 컴포넌트의 모양이 왜 바뀌었는지 적는다. `Approval of changed pictures`가 실패하고 `기준 사진 확인: …` 한 줄을 보여 준다. 관리자가 사진을 보고 그 한 줄만 댓글로 남긴 뒤 검사를 다시 돌리면 통과한다. 워크플로가 커밋한 사진도 똑같다. 사진이 또 바뀌면 글자가 달라져 다시 막힌다. 새 사진을 더하는 것은 막지 않는다.
 
 **세션은 이 댓글을 스스로 남기지 않는다.** 세션이 관리자의 계정을 쓰므로 검사는 둘을 구분하지 못한다.
 

@@ -1,26 +1,39 @@
 import { spawnSync } from "node:child_process";
-import { globSync, readFileSync } from "node:fs";
+import {
+  chmodSync,
+  globSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { describe, expect, test } from "vitest";
+import { afterEach, beforeEach, describe, expect, test } from "vitest";
 import { parse } from "yaml";
 import { repository } from "./workspace.ts";
 
 interface Step {
+  id?: string;
   if?: string;
   uses?: string;
   run?: string;
   with?: Record<string, unknown>;
+  env?: Record<string, string>;
 }
 interface Job {
   if?: string;
-  needs?: string[];
+  needs?: string | string[];
   permissions?: unknown;
+  outputs?: Record<string, string>;
   strategy?: { matrix: { include: Record<string, string>[] } };
   steps: Step[];
 }
 interface Workflow {
   on: Record<string, unknown>;
   permissions: unknown;
+  concurrency?: unknown;
   jobs: Record<string, Job>;
 }
 
@@ -31,7 +44,7 @@ const { jobs } = checks;
 const { "all-checks": last, ...others } = jobs;
 
 test("all-checks waits for every other job and always runs", () => {
-  expect(last?.needs?.toSorted()).toEqual(Object.keys(others).sort());
+  expect([last?.needs ?? []].flat().sort()).toEqual(Object.keys(others).sort());
   expect(last?.if).toBe("always()");
 });
 
@@ -200,5 +213,132 @@ describe("the workflow that puts Storybook on GitHub Pages", () => {
     // GitHub skips a job when one that it needs was skipped.
     expect(deploy).toMatchObject({ needs: "build" });
     expect(deploy?.if).toBeUndefined();
+  });
+});
+
+describe("the workflow that commits pictures to a pull request", () => {
+  const name = ".github/workflows/pictures.yml";
+  const workflow = parse(read(name)) as Workflow;
+  const { target, take, commit } = workflow.jobs;
+  const placeholder = (expression: string) => `\${{ ${expression} }}`;
+  const checkouts = (job?: Job) =>
+    job?.steps.filter(({ uses }) => uses?.startsWith("actions/checkout@")) ?? [];
+
+  test("it runs only when somebody asks for one pull request", () => {
+    expect(Object.keys(workflow.on)).toEqual(["workflow_dispatch"]);
+    const { inputs } = workflow.on.workflow_dispatch as { inputs: object };
+    expect(Object.keys(inputs)).toEqual(["pull_request"]);
+  });
+
+  test("only the job that commits may write, and only to the files of the repository", () => {
+    expect(Object.keys(workflow.jobs)).toEqual(["target", "take", "commit"]);
+    expect(workflow.permissions).toEqual({});
+    expect(target?.permissions).toEqual({ contents: "read", "pull-requests": "read" });
+    expect(take?.permissions).toEqual({ contents: "read" });
+    expect(commit?.permissions).toEqual({ contents: "write" });
+    expect(read(name)).not.toMatch(/\bsecrets\b/);
+  });
+
+  test("the job that commits runs one script of main, and nothing of the pull request", () => {
+    expect(commit?.steps.map(({ run, uses }) => run ?? uses?.split("@")[0])).toEqual([
+      "actions/checkout",
+      "actions/setup-node",
+      "actions/download-artifact",
+      "node tools/ci/src/commit-pictures.ts",
+    ]);
+    // Without a `ref` it is the commit of main that the workflow itself is from.
+    expect(checkouts(commit)[0]?.with).toEqual({ "persist-credentials": false });
+    const download = commit?.steps[2]?.with;
+    expect(download).toEqual({ name: "pictures", path: `${placeholder("runner.temp")}/pictures` });
+    expect(commit?.steps[3]?.env?.PICTURES).toBe(download?.path);
+  });
+
+  test("everything waits for the job that looks at the pull request, which is main's too", () => {
+    expect(checkouts(target)[0]?.with).toEqual({ "persist-credentials": false });
+    expect(target?.steps.at(-1)?.run).toBe("node tools/ci/src/picture-target.ts");
+    expect(take).toMatchObject({ needs: "target" });
+    expect(take?.if).toBeUndefined();
+    expect(commit).toMatchObject({
+      needs: ["target", "take"],
+      if: "needs.take.outputs.has-pictures == 'true'",
+    });
+    // What says where to commit never comes from the job that runs the pull request.
+    const env = Object.values(commit?.steps[3]?.env ?? {}).join();
+    expect(env).toContain("needs.target.outputs.head");
+    expect(env).not.toContain("needs.take");
+  });
+
+  test("the code of the pull request finds no credentials, and leaves nothing in the cache", () => {
+    expect(checkouts(take).map((step) => step.with)).toEqual([
+      { "persist-credentials": false, ref: placeholder("needs.target.outputs.merge") },
+    ]);
+    expect(take?.steps.filter(({ env }) => JSON.stringify(env ?? {}).includes("token"))).toEqual(
+      [],
+    );
+    expect(workflow).toMatchObject({ "cache-mode": "none" });
+    for (const job of Object.values(workflow.jobs)) {
+      expect(job).not.toHaveProperty("cache-mode");
+      for (const step of job.steps) {
+        expect(step.uses ?? "").not.toMatch(/^(actions\/cache|\.\/)/);
+        expect(step.with ?? {}).not.toHaveProperty("cache");
+      }
+    }
+  });
+
+  test("no step puts a value from outside into the shell", () => {
+    for (const { steps } of Object.values(workflow.jobs)) {
+      for (const { run = "" } of steps) expect(run).not.toContain("${{");
+    }
+  });
+
+  test("two runs for one pull request take turns, and none is stopped halfway", () => {
+    expect(workflow.concurrency).toEqual({
+      group: `pictures-${placeholder("inputs.pull_request")}`,
+    });
+  });
+
+  describe("after the comparison", () => {
+    const step = take?.steps.find(({ id }) => id === "compare");
+    let folder: string;
+    beforeEach(() => {
+      folder = mkdtempSync(join(tmpdir(), "tidebase-compare-"));
+    });
+    afterEach(() => rmSync(folder, { recursive: true, force: true }));
+
+    test.each([
+      ["passes", 0, false, 0, ""],
+      ["fails and leaves pictures", 1, true, 0, "has-pictures=true\n"],
+      ["fails and leaves none", 1, false, 1, ""],
+    ])("when it %s", (_name, status, hasPictures, code, output) => {
+      const path = (file: string) => join(folder, file);
+      writeFileSync(path("pnpm"), `#!/bin/sh\n[ "$*" = test:visual ] && exit ${status}\n`);
+      chmodSync(path("pnpm"), 0o755);
+      for (const file of ["output", "summary"]) writeFileSync(path(file), "");
+      if (hasPictures) {
+        mkdirSync(path("new/a"), { recursive: true });
+        writeFileSync(path("new/a/b.png"), "");
+      }
+      const result = spawnSync("bash", ["-e", "-c", step?.run ?? "exit 9"], {
+        cwd: folder,
+        env: {
+          ...process.env,
+          PATH: `${folder}:${process.env.PATH}`,
+          NEW_PICTURES: path("new"),
+          GITHUB_OUTPUT: path("output"),
+          GITHUB_STEP_SUMMARY: path("summary"),
+        },
+      });
+      expect(result.status).toBe(code);
+      expect(readFileSync(path("output"), "utf8")).toBe(output);
+      // The job that commits says the rest.
+      expect(readFileSync(path("summary"), "utf8") === "").toBe(hasPictures);
+    });
+
+    test("the pictures come from where the comparison puts them", () => {
+      const upload = take?.steps.at(-1);
+      expect(upload?.with).toMatchObject({ name: "pictures", path: step?.env?.NEW_PICTURES });
+      const paths = jobs.visual?.steps.map((it) => it.with?.path);
+      expect(paths).toContain(step?.env?.NEW_PICTURES);
+    });
   });
 });
