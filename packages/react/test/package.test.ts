@@ -68,6 +68,7 @@ test("warnings for development are left out", async () => {
   for (const [name, warning] of [
     ["badge", "it has no text"],
     ["list-item", "cannot show the amount"],
+    ["list-item", "which is not a number"],
     ["list-item", "nobody can tell"],
   ] as const) {
     expect(readFileSync(join(cwd, `dist/${name}.js`), "utf8")).toContain(warning);

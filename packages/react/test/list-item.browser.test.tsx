@@ -149,6 +149,26 @@ describe("what a screen reader gets", () => {
   });
 });
 
+describe("an icon that depends on a condition", () => {
+  test.each([
+    ["false", false],
+    ["null", null],
+    ["an empty text", ""],
+  ])("no circle is left when it is %s", async (_name, startIcon) => {
+    render(
+      <ListItemGroup>
+        <ListItem startIcon={startIcon} category={1}>
+          Lunch
+        </ListItem>
+      </ListItemGroup>,
+    );
+    await expect.element(page.getByText("Lunch")).toBeVisible();
+    const inside = container.querySelector("li > div")!;
+    expect(inside.childElementCount).toBe(1);
+    expect(boxOf(part("Lunch")).left).toBe(boxOf(inside).left + 12);
+  });
+});
+
 describe("pressing", () => {
   const press = {
     "the mouse": (it: HTMLElement) => userEvent.click(it),
@@ -197,6 +217,12 @@ describe("pressing", () => {
     await userEvent.keyboard("{Enter}");
     expect(location.hash).toBe("#lunch");
     expect(onClick).toHaveBeenCalledTimes(1);
+  });
+
+  test("a row that is a link has no underline", async () => {
+    render(<Rows />);
+    await expect.element(page.getByRole("link")).toBeVisible();
+    expect(getComputedStyle(page.getByRole("link").element()).textDecorationLine).toBe("none");
   });
 
   test("without `render` and `onClick` there is nothing to press", async () => {
@@ -256,11 +282,37 @@ describe("the sign of an amount", () => {
     [{ amount: 12.5, amountSign: "minus", currency: "usd" }, "−$12.50"],
     [{ amount: 12, amountSign: "plus", currency: "USD", currencyLabel: "달러" }, "+12달러"],
     [{ amount: 12.5, amountSign: "minus", currency: "CHF" }, "−12.50\u00a0CHF"],
+    // Each currency has its own number of decimals.
+    [{ amount: 1200.4, amountSign: "minus", currency: "JPY" }, "−¥1,200"],
+    [{ amount: 1.5, amountSign: "minus", currency: "KWD" }, "−1.500\u00a0KWD"],
+    // Too little to show is nothing, and nothing has no sign.
+    [{ amount: 0.4, amountSign: "minus" }, "0원"],
+    [{ amount: -0.004, amountSign: "none", currency: "USD" }, "$0"],
   ] satisfies [Partial<ListItemProps>, string][])("%o shows as %s", async (props, text) => {
     const problems = watchProblems();
     render(<MessagesProvider messages={koMessages}>{item(props)}</MessagesProvider>);
     await expect.poll(shown).toBe(text);
     expect(problems).toEqual([]);
+  });
+
+  test("a row without an amount has none, and that is no problem", async () => {
+    const problems = watchProblems();
+    render(item({ amount: undefined }));
+    await expect.element(page.getByText("Lunch")).toBeVisible();
+    expect(shown()).toBe("Lunch ");
+    expect(problems).toEqual([]);
+  });
+
+  // Data without types can hold these. An amount that nobody knows must not look like 0원.
+  test.each([
+    ["null", null, "`amount` is null,"],
+    ["an empty text", "", '`amount` is "",'],
+    ["a text with digits", "8500", '`amount` is "8500",'],
+  ])("%s is no amount: nothing shows, and it is reported", async (_name, amount, problem) => {
+    const problems = watchProblems();
+    render(item({ amount: amount as unknown as number, amountSign: "minus" }));
+    await expect.poll(() => problems.join()).toContain(problem);
+    expect(shown()).toBe("Lunch ");
   });
 
   test("without Korean messages the won has its symbol", async () => {
@@ -422,8 +474,11 @@ describe("a screen that is 320px wide", () => {
         other.top < one.bottom;
       expect(overlaps).toBe(false);
       if (name === LONG) expect(linesOf(title).length).toBeGreaterThan(1);
-      // Only the huge amount in huge text is wider than the whole card.
+      // Of these four cases, only the two with the huge amount need a second line, in huge text.
       expect(linesOf(sum)).toHaveLength(size === 200 && amount === HUGE ? 2 : 1);
+      for (const line of linesOf(sum)) {
+        expect(Math.abs(line.right - (inside.right - 12))).toBeLessThan(1);
+      }
     });
   });
 

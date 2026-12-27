@@ -47,6 +47,16 @@ test("screen readers get the text and not the icon", async () => {
 });
 
 test.each([
+  ["false", false],
+  ["null", null],
+  ["an empty text", ""],
+])("no room is kept for an icon that is %s", async (_name, startIcon) => {
+  render(<Badge startIcon={startIcon}>Income</Badge>);
+  await expect.element(page.getByText("Income")).toBeVisible();
+  expect(container.firstElementChild!.childElementCount).toBe(1);
+});
+
+test.each([
   ["nothing", undefined],
   ["only an icon", <Plus />],
   ["only a space", " "],
