@@ -1,0 +1,227 @@
+import { flushSync } from "react-dom";
+
+/** What the browser itself can find wrong with a value, by its name in `ValidityState`. */
+export type Problem = Exclude<keyof ValidityState, "valid" | "customError">;
+
+/** The first one that is true and has a message is the one that shows. */
+const PROBLEMS: Problem[] = [
+  "badInput",
+  "valueMissing",
+  "typeMismatch",
+  "patternMismatch",
+  "tooLong",
+  "tooShort",
+  "rangeUnderflow",
+  "rangeOverflow",
+  "stepMismatch",
+];
+
+export type ErrorMessages = { [Name in Problem]?: string | undefined };
+
+type FormTag = HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement;
+
+/** One field of a form, as the code below sees it. */
+export interface Control {
+  /**
+   * The tag that the browser checks and sends. Not `type="hidden"`: the browser does not
+   * check that.
+   */
+  readonly input: FormTag;
+  /** Takes focus when there is an error. For most controls the same tag as `input`. */
+  readonly target: HTMLElement;
+  /** Can it show a message? Without a `Field` the browser shows its own, in a bubble. */
+  readonly hasPlace: boolean;
+  readonly errorMessages: ErrorMessages | undefined;
+  /** Runs the function of the product with the value as it is right now. */
+  validate(): string | undefined;
+  /** The error that shows now. The answer of a server is not one of them. */
+  error: string | undefined;
+  /** Tells React about `error`. */
+  draw(): void;
+  /** Has screen readers say `error`, until `draw` or the next time. */
+  say(): void;
+  /** The value is another one now, so what a server said about the old one is over. */
+  changed(): void;
+  /** The form is on its way, and the server will have something new to say. */
+  sent(): void;
+  /** Has the form been sent, without an answer so far? */
+  isWaiting(): boolean;
+}
+
+/** Every control on the page, in no order. */
+const controls = new Set<Control>();
+
+/**
+ * Checks a control when its form is sent, shows what is wrong, and checks it again while an
+ * error shows. Returns a function that stops all of it.
+ *
+ * It never calls `setCustomValidity`. What that sets stays until someone takes it back, and
+ * a value can change in ways that nobody hears of: by code, by a reset, through another
+ * field. The browser would then refuse to send a form that is fine. Here the function of
+ * the product runs at the moment of sending, so there is nothing that could be old.
+ */
+export function watch(control: Control): () => void {
+  const view = control.input.ownerDocument.defaultView ?? window;
+  controls.add(control);
+  // The way down from the window comes before every handler of React and of the product.
+  // Adding the same function again does nothing.
+  view.addEventListener("submit", onSubmit, true);
+  view.addEventListener("invalid", onInvalid, true);
+  view.addEventListener("input", onInput, true);
+  view.addEventListener("reset", onReset, true);
+  return () => {
+    controls.delete(control);
+    if (controls.size > 0) return;
+    view.removeEventListener("submit", onSubmit, true);
+    view.removeEventListener("invalid", onInvalid, true);
+    view.removeEventListener("input", onInput, true);
+    view.removeEventListener("reset", onReset, true);
+  };
+}
+
+/** Checks a control again if it shows an error. The error can only change or go away. */
+export function recheck(control: Control): void {
+  if (control.error !== undefined) show(control, findError(control));
+}
+
+function findError(control: Control): string | undefined {
+  const { input, errorMessages } = control;
+  // Nobody can fix a field that is disabled or read-only, so the browser skips it too.
+  if (!input.willValidate) return undefined;
+  if (input.validity.valid) return control.validate() || undefined;
+  if (!control.hasPlace) return undefined;
+  const named = PROBLEMS.find((it) => input.validity[it] && errorMessages?.[it]);
+  return (named && errorMessages?.[named]) || input.validationMessage;
+}
+
+function show(control: Control, error: string | undefined): void {
+  if (control.error === error) return;
+  control.error = error;
+  control.draw();
+}
+
+/** Every control of a form, also those that only name it with `form="id"`. */
+const controlsOf = (form: HTMLFormElement | null) =>
+  form
+    ? [...controls]
+        .filter(({ input }) => input.form === form)
+        .sort((one, other) => (isBefore(one.target, other.target) ? -1 : 1))
+    : [];
+
+const isBefore = (one: Element, other: Element) =>
+  (one.compareDocumentPosition(other) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
+
+/**
+ * Shows what is wrong with all of them, and returns the first one with an error. It is on
+ * the page before focus gets there, or else screen readers would read the field without it.
+ */
+function checkAll(all: Control[]): Control | undefined {
+  flushSync(() => {
+    for (const control of all) show(control, findError(control));
+  });
+  return all.find(({ error }) => error !== undefined);
+}
+
+/**
+ * Moves focus there, and screen readers read the error with the field. After Enter in the
+ * field itself focus is there already, nothing moves, and they would stay silent.
+ *
+ * Safari on an iPhone leaves scrolling to the keyboard that comes up, and none does for a
+ * control that is a button. The CSS of a control says how much around it has to be seen as
+ * well.
+ */
+function goTo(control: Control): void {
+  const { target } = control;
+  if (target.ownerDocument.activeElement === target) control.say();
+  else target.focus();
+  target.scrollIntoView({ block: "nearest" });
+}
+
+/**
+ * The browser found nothing wrong and is about to send the form. If the product does, this
+ * looks as if the browser had: nobody hears of the event.
+ */
+function onSubmit(event: Event): void {
+  const { target: form, submitter } = event as SubmitEvent;
+  if ((form as Element).localName !== "form") return;
+  const all = controlsOf(form as HTMLFormElement);
+  const isUnchecked =
+    (form as HTMLFormElement).noValidate ||
+    (submitter as HTMLButtonElement | null)?.formNoValidate === true;
+  const stop = () => {
+    event.preventDefault();
+    event.stopImmediatePropagation();
+  };
+  let first: Control | undefined;
+  try {
+    first = isUnchecked ? undefined : checkAll(all);
+  } catch (error) {
+    // A bug in a function of the product. Nobody knows whether the values are fine.
+    stop();
+    throw error;
+  }
+  if (!first) {
+    for (const control of all) control.sent();
+    return;
+  }
+  stop();
+  goTo(first);
+}
+
+/**
+ * The browser found something wrong. It sends one event to each field, in the order of the
+ * page, and then puts its bubble on the first one whose event nobody has stopped. So the
+ * event for the first field decides everything: all errors show at once, and focus goes to
+ * the first, whether it belongs to tidebase or not.
+ */
+function onInvalid(event: Event): void {
+  const input = event.target as FormTag;
+  const own = [...controls].find((it) => it.input === input && it.hasPlace);
+  const all = controlsOf(input.form);
+  if (input === firstInvalid(input.form)) {
+    const first = checkAll(all);
+    // The browser goes to a field of the product in front of ours by itself. A hidden tag of
+    // ours can be in front of its own target, and then nobody else would go anywhere.
+    if (first && (own || !isBefore(input, first.target))) goTo(first);
+  } else if (own && own.error === undefined) {
+    // Not part of sending a form: the product called `reportValidity()` on this one tag.
+    checkAll([own]);
+    goTo(own);
+  }
+  if (own || all.some(({ error, target }) => error !== undefined && isBefore(target, input))) {
+    event.preventDefault();
+  }
+}
+
+/** Also finds elements of the product that take part in forms. */
+const firstInvalid = (form: HTMLFormElement | null) =>
+  form && [...form.elements].find((it) => it.localName !== "fieldset" && it.matches(":invalid"));
+
+function onInput(event: Event): void {
+  const input = event.target as FormTag;
+  for (const control of controls) if (control.input === input) control.changed();
+  // One field can depend on another, so every error of the form is checked again. By then
+  // the product has heard of the new value, and React has drawn what comes of it.
+  setTimeout(() => {
+    for (const control of controls) {
+      if (control.input === input || (input.form && control.input.form === input.form)) {
+        recheck(control);
+      }
+    }
+  });
+}
+
+/** It arrives before the values change, and the product can still stop it. */
+function onReset(event: Event): void {
+  const form = event.target as HTMLFormElement;
+  const all = controlsOf(form);
+  // React resets a form by itself once its action is done, in the same moment in which the
+  // answer of the server arrives. That answer has to stay. A control outside of the form
+  // cannot know what it is waiting for, so there it stays in any case.
+  const old = all.filter((it) => form.contains(it.input) && !it.isWaiting());
+  setTimeout(() => {
+    if (event.defaultPrevented) return;
+    for (const control of all) show(control, undefined);
+    for (const control of old) control.changed();
+  });
+}

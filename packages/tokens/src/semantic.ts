@@ -34,11 +34,14 @@ export const light = {
     bg: {
       /** Behind the whole screen. */
       page: { default: mauve[940] },
-      /** A card on the page, and a text field right on the page. */
+      /** A card on the page. */
       card: { default: mauve[995] },
       /** What floats above everything else, such as a menu or a sheet. */
       raised: { default: mauve[995] },
-      /** Set into a card: a text field, a small box, the circle behind an icon. */
+      /**
+       * A text field, on a card or right on the page. Also what is set into a card: a small
+       * box, the circle behind an icon.
+       */
       inset: { default: mauve[955] },
       neutral: {
         /**

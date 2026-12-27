@@ -4,10 +4,18 @@ import ButtonLink from "./button/link";
 import ButtonLooks from "./button/looks";
 import ButtonPending from "./button/pending";
 import ButtonSave from "./button/save";
+import FieldBasic from "./field/basic";
+import FieldServerError from "./field/server-error";
+import FieldValidate from "./field/validate";
 import IconButtonIcon from "./icon-button/icon";
 import IconButtonLink from "./icon-button/link";
 import IconButtonLooks from "./icon-button/looks";
 import IconButtonOwnIcon from "./icon-button/own-icon";
+import TextFieldIcon from "./text-field/icon";
+import TextFieldStates from "./text-field/states";
+import TextFieldTypes from "./text-field/types";
+import TextFieldValue from "./text-field/value";
+import TextareaBasic from "./textarea/basic";
 import { ThemePicker } from "./theme/picker";
 
 /** Every example in the articles, by the path of its file. /checks/examples shows them all. */
@@ -21,6 +29,14 @@ export const examples = {
   "icon-button/link": IconButtonLink,
   "icon-button/own-icon": IconButtonOwnIcon,
   "icon-button/icon": IconButtonIcon,
+  "field/basic": FieldBasic,
+  "field/validate": FieldValidate,
+  "field/server-error": FieldServerError,
+  "text-field/types": TextFieldTypes,
+  "text-field/icon": TextFieldIcon,
+  "text-field/value": TextFieldValue,
+  "text-field/states": TextFieldStates,
+  "textarea/basic": TextareaBasic,
   "theme/picker": ThemePicker,
 } satisfies Record<string, ComponentType>;
 

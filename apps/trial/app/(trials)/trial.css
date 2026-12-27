@@ -88,6 +88,13 @@
     align-items: center;
     gap: 16px;
   }
+  .form {
+    display: grid;
+    gap: 20px;
+  }
+  .form-trial .row {
+    flex-wrap: wrap;
+  }
   [data-theme="dark"] {
     padding: 16px;
     background: Canvas;

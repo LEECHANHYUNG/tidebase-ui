@@ -50,7 +50,12 @@ export function checkPages(mode: "dev" | "start") {
         touchPoints: y === undefined ? [] : [{ x, y }],
       });
     await send("touchStart", from);
-    for (let step = 1; step <= 8; step++) await send("touchMove", from + ((to - from) * step) / 8);
+    for (let step = 1; step <= 8; step++) {
+      await send("touchMove", from + ((to - from) * step) / 8);
+      // A finger moves once per frame. Of two moves in one, Chromium guesses where the finger
+      // goes next, and the page stays half a step further than it was dragged.
+      await settle(page);
+    }
     // Resting the finger before lifting it keeps the page from coasting on.
     await page.waitForTimeout(holdMs);
     await send("touchEnd");

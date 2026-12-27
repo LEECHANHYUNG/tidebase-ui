@@ -39,12 +39,12 @@ function Hydrated({ onHydrated, children }: { onHydrated: () => void; children: 
 }
 
 /**
- * Takes over HTML from the server. Mismatches end up in the returned list.
- * `onHydrated` runs once the page reacts to the user.
+ * Takes over HTML from the server, or else what is in the container already. Mismatches end
+ * up in the returned list. `onHydrated` runs once the page reacts to the user.
  */
-export function hydrate(html: string, ui: ReactNode, onHydrated = () => {}): unknown[] {
+export function hydrate(html: string | undefined, ui: ReactNode, onHydrated = () => {}): unknown[] {
   const problems = watchProblems();
-  container.innerHTML = html;
+  if (html !== undefined) container.innerHTML = html;
   root = hydrateRoot(
     container,
     <StrictMode>
