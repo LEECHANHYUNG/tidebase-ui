@@ -13,5 +13,6 @@ declare module "vitest/browser" {
     emulateMedia: (settings: MediaSettings) => Promise<void>;
     holdMouse: (selector: string, press: boolean) => Promise<void>;
     releaseMouse: () => Promise<void>;
+    pressAt: (x: number, y: number) => Promise<void>;
   }
 }

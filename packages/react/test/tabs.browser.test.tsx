@@ -560,6 +560,33 @@ describe("focus", () => {
     expect([focused(), chosen()]).toEqual(["Three", "Three"]);
   });
 
+  test("a dialog scrolls to the chosen tab when that gets focus", async () => {
+    const months = Array.from({ length: 24 }, (_, index) => `${index + 1}월`);
+    render(
+      <dialog style={{ height: 300 }}>
+        <Tabs defaultValue="20월" orientation="vertical">
+          <TabsList aria-label="Months">
+            {months.map((it) => (
+              <TabsTab key={it} value={it}>
+                {it}
+              </TabsTab>
+            ))}
+          </TabsList>
+          <TabsPanel value="20월">content</TabsPanel>
+        </Tabs>
+      </dialog>,
+    );
+    await expect.poll(() => container.querySelector("dialog")).not.toBe(null);
+    await settle();
+    const dialog = container.querySelector("dialog")!;
+    dialog.showModal();
+    await settle();
+    expect(focused()).toBe("20월");
+    const [box, around] = [boxOf(tab("20월").element()), boxOf(dialog)];
+    expect(box.top).toBeGreaterThanOrEqual(around.top);
+    expect(box.bottom).toBeLessThanOrEqual(around.bottom);
+  });
+
   test("Tab does not stop at what scrolls", async () => {
     render(
       <>
@@ -589,6 +616,98 @@ describe("focus", () => {
     expect(top).toBeGreaterThanOrEqual(0);
     expect(["One", document.body.textContent]).toContain(focused());
   });
+});
+
+describe("a press while the chosen tab is far away", () => {
+  const values = (length: number) => Array.from({ length }, (_, index) => `${index + 1}`);
+  const Rows = ({ orientation }: { orientation: "horizontal" | "vertical" }) => (
+    <Tabs defaultValue="1" orientation={orientation}>
+      <TabsList aria-label="Rows">
+        {values(24).map((it) => (
+          <TabsTab key={it} value={it}>{`row ${it}`}</TabsTab>
+        ))}
+      </TabsList>
+      {values(24).map((it) => (
+        <TabsPanel key={it} value={it}>{`content ${it}`}</TabsPanel>
+      ))}
+    </Tabs>
+  );
+  const scroller = () => container.querySelector("[role=tablist]")!.parentElement!;
+  /** How far the page and the row are scrolled. */
+  const places = () => [Math.round(window.scrollY), Math.round(scroller().scrollLeft)];
+  /** Scrolls until only `part` pixels of the tab are inside at the end. */
+  async function cutOff(name: string, orientation: string, part: number) {
+    const box = boxOf(tab(name).element());
+    if (orientation === "vertical") window.scrollBy(0, box.top + part - window.innerHeight);
+    else scroller().scrollLeft += box.left + part - boxOf(scroller()).right;
+    await settle();
+    return boxOf(tab(name).element());
+  }
+  afterEach(() => window.scrollTo(0, 0));
+
+  test.each([
+    ["horizontal", false],
+    ["horizontal", true],
+    ["vertical", false],
+    ["vertical", true],
+  ] as const)(
+    "beside the round corner of a tab nothing moves, %s, after keys: %s",
+    async (orientation, afterKeys) => {
+      render(<Rows orientation={orientation} />);
+      await expect.element(tab("row 1")).toBeVisible();
+      await settle();
+      if (afterKeys) await userEvent.keyboard(TAB);
+      const { left, top } = await cutOff("row 21", orientation, 30);
+      const before = places();
+      expect(Math.max(...before)).toBeGreaterThan(100);
+      const corner = document.elementFromPoint(left + 0.5, top + 0.5);
+      expect(corner?.closest("[role=tab]") ?? null).toBe(null);
+      await commands.pressAt(left + 0.5, top + 0.5);
+      await settle();
+      expect(places()).toEqual(before);
+      expect(chosen()).toBe("row 1");
+      // Focus is on the tab for Tab all the same, so the keys go on from there.
+      expect(focused()).toBe("row 1");
+      await userEvent.keyboard(orientation === "vertical" ? "{ArrowDown}" : "{ArrowRight}");
+      expect([focused(), chosen()]).toEqual(["row 2", "row 2"]);
+      await settle();
+      const box = boxOf(tab("row 2").element());
+      expect(Math.min(box.left, box.top)).toBeGreaterThanOrEqual(0);
+    },
+  );
+
+  test.each([
+    ["horizontal", false],
+    ["horizontal", true],
+    ["vertical", false],
+    ["vertical", true],
+  ] as const)(
+    "a tab that is only partly on the screen is chosen, %s, focus as in Safari: %s",
+    async (orientation, isSafari) => {
+      render(<Rows orientation={orientation} />);
+      await expect.element(tab("row 1")).toBeVisible();
+      await settle();
+      // Safari on a Mac gives focus to what is around a button that is pressed.
+      const giveFocus = (event: Event) => {
+        event.preventDefault();
+        scroller().focus({ preventScroll: true });
+      };
+      if (isSafari) scroller().addEventListener("mousedown", giveFocus);
+      await userEvent.keyboard(TAB);
+      const { left, right, top, bottom } = await cutOff("row 21", orientation, 16);
+      const before = places();
+      const pressed: unknown[] = [];
+      tab("row 21")
+        .element()
+        .addEventListener("mouseup", () => pressed.push(places()));
+      if (orientation === "vertical") await commands.pressAt((left + right) / 2, top + 10);
+      else await commands.pressAt(left + 10, (top + bottom) / 2);
+      // Nothing has moved until the press was over.
+      expect(pressed).toEqual([before]);
+      expect(chosen()).toBe("row 21");
+      if (isSafari) expect(focused()).toBe("row 21");
+    },
+  );
 });
 
 describe("content that does not show", () => {
@@ -1080,6 +1199,30 @@ test("<Activity>: a form sends the content of the tab that the product chose whi
   await expect.poll(() => container.querySelector("input")?.checkVisibility()).toBe(true);
   await settle();
   expect(stop()).toEqual(["", "Second: memo b"]);
+});
+
+test("<Activity>: the tab that the product chose while it was hidden shows from the start", async () => {
+  const ui = (mode: "visible" | "hidden", value: string) => (
+    <Activity mode={mode}>
+      <Views value={value} />
+    </Activity>
+  );
+  render(ui("visible", "a"));
+  await expect.poll(() => chosen()).toBe("One");
+  const list = tab("One").element().closest("[role=tablist]")!;
+  render(ui("hidden", "b"));
+  await expect.poll(() => list.checkVisibility()).toBe(false);
+  const seen: string[] = [];
+  // Runs right after React has changed the page, and before the browser can paint.
+  const observer = new MutationObserver(() => {
+    if (list.checkVisibility()) seen.push(`${chosen()}: ${shown().join()}`);
+  });
+  observer.observe(container, { attributes: true, childList: true, subtree: true });
+  render(ui("visible", "b"));
+  await expect.poll(() => list.checkVisibility()).toBe(true);
+  await settle();
+  observer.disconnect();
+  expect([...new Set(seen)]).toEqual(["Second: content b"]);
 });
 
 test("in a shadow root the keys choose, and Tab goes to the content", async () => {

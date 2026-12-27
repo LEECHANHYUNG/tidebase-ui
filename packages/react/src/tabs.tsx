@@ -143,8 +143,9 @@ export function TabsList({ className, style, hidden, children, ...props }: TabsL
     items.keys() === "vertical" ? "vertical" : "horizontal",
   );
   const scroller = useRef<HTMLDivElement>(null);
-  useMark(scroller);
-  useFocusOnTab(scroller);
+  const pressed = usePressed(scroller);
+  useMark(scroller, pressed);
+  useFocusOnTab(scroller, pressed);
   return (
     <div
       ref={scroller}
@@ -161,25 +162,48 @@ export function TabsList({ className, style, hidden, children, ...props }: TabsL
   );
 }
 
+type Pressed = RefObject<Element | undefined>;
+
+/**
+ * What the mouse or a finger presses in there, while the browser moves focus because of that.
+ * Nothing may scroll then, or the press would end on something else.
+ */
+function usePressed(scroller: RefObject<HTMLElement | null>) {
+  const pressed = useRef<Element>(undefined);
+  useLayoutEffect(() => {
+    const node = scroller.current;
+    const onMouseDown = ({ target }: MouseEvent) => {
+      pressed.current = target as Element;
+      // Focus moves right after this event. `mouseup` can be missed, when it is somewhere else.
+      setTimeout(() => {
+        pressed.current = undefined;
+      });
+    };
+    node?.addEventListener("mousedown", onMouseDown, true);
+    return () => node?.removeEventListener("mousedown", onMouseDown, true);
+  }, [scroller]);
+  return pressed;
+}
+
 /**
  * What scrolls can have focus because of its `tabIndex`: when a dialog opens that begins with it,
  * or when the place beside the tabs is pressed. It has no name and hears no key, so focus goes on
  * to a tab.
  */
-function useFocusOnTab(scroller: RefObject<HTMLElement | null>) {
-  const items = tabs.useBehavior((it) => it.items);
+function useFocusOnTab(scroller: RefObject<HTMLElement | null>, pressed: Pressed) {
   useLayoutEffect(() => {
     const node = scroller.current;
     const onFocusIn = ({ target }: FocusEvent) => {
       if (target !== node) return;
-      // Safari does not give focus to a button that is pressed, but to what is around it.
-      const pressed = node?.querySelector<HTMLElement>("[role=tab]:active");
-      if (pressed) pressed.focus();
-      else items.focus("current");
+      const tab =
+        // Safari does not give focus to a button that is pressed, but to what is around it.
+        pressed.current?.closest<HTMLElement>("[role=tab]") ??
+        node?.querySelector<HTMLElement>('[role=tab][tabindex="0"]');
+      tab?.focus({ preventScroll: pressed.current !== undefined });
     };
     node?.addEventListener("focusin", onFocusIn);
     return () => node?.removeEventListener("focusin", onFocusIn);
-  }, [items, scroller]);
+  }, [scroller, pressed]);
 }
 
 /** Where the mark is in the row of tabs, however far that is scrolled. */
@@ -224,7 +248,7 @@ function reveal(scroller: HTMLElement, tab: Element | null) {
  * CSS alone puts the mark where it belongs. This only makes it start from where the last one was,
  * so nothing can be left over.
  */
-function useMark(scroller: RefObject<HTMLElement | null>) {
+function useMark(scroller: RefObject<HTMLElement | null>, pressed: Pressed) {
   const behavior = tabs.useBehavior((it) => it);
   const value = tabs.useBehavior((it) => it.value());
   const last = useRef<ReturnType<typeof findMark>>(undefined);
@@ -283,7 +307,7 @@ function useMark(scroller: RefObject<HTMLElement | null>) {
       isAway.current = isCutOff(node, findFocused() ?? findChosen());
     };
     const onFocusIn = () => {
-      reveal(node, findFocused());
+      if (!pressed.current) reveal(node, findFocused());
       note();
     };
     const observer = new ResizeObserver(() => {
@@ -305,7 +329,7 @@ function useMark(scroller: RefObject<HTMLElement | null>) {
       node.removeEventListener("focusin", onFocusIn);
       node.removeEventListener("scroll", onScroll);
     };
-  }, [scroller]);
+  }, [scroller, pressed]);
 }
 
 type Written = Exclude<keyof PartTag<TabAttribute>, "ref">;

@@ -11,6 +11,8 @@ import {
   useCallback,
   useId,
   useLayoutEffect,
+  useReducer,
+  useRef,
   useState,
   useSyncExternalStore,
 } from "react";
@@ -125,7 +127,7 @@ export function createReactParts<Behavior extends Assembly, Options = void>(
   function useBehavior<Value>(read: (behavior: Behavior) => Value): Value {
     const assembly = check(use(Context), "What reads the behavior");
     const snapshot = () => read(assembly);
-    return useSyncExternalStore(assembly.subscribe, snapshot, snapshot);
+    return useSnapshot(assembly.subscribe, snapshot);
   }
 
   // biome-ignore lint/correctness/noComponentHookFactories: called once per component, when its module loads.
@@ -135,7 +137,7 @@ export function createReactParts<Behavior extends Assembly, Options = void>(
     // Compared by value, so a part renders again when its own attributes change
     // and not on every notification.
     const snapshot = () => JSON.stringify(current.attributes(options));
-    useSyncExternalStore(assembly.subscribe, snapshot, snapshot);
+    useSnapshot(assembly.subscribe, snapshot);
 
     const [connection] = useState(createConnection);
     useLayoutEffect(() => connection.draw(current, options));
@@ -167,6 +169,29 @@ export function createReactParts<Behavior extends Assembly, Options = void>(
   }
 
   return { Root, part, usePart, useBehavior } as ReactParts<Behavior, Options>;
+}
+
+/**
+ * `useSyncExternalStore` that also hears of what the Root hands on as the parts come to the page.
+ * React only subscribes after the browser has painted. When an `<Activity>` shows again, the parts
+ * would be there for a frame as they were when it was hidden.
+ */
+function useSnapshot<Value>(subscribe: Assembly["subscribe"], read: () => Value): Value {
+  const value = useSyncExternalStore(subscribe, read, read);
+  const [, drawAgain] = useReducer((times: number) => times + 1, 0);
+  const drawn = useRef({ value, read });
+  useLayoutEffect(() => {
+    drawn.current = { value, read };
+  });
+  useLayoutEffect(() => {
+    const stop = subscribe(() => {
+      if (!Object.is(drawn.current.value, drawn.current.read())) drawAgain();
+    });
+    // By then the Root has handed them on, and all of it is drawn again before the browser paints.
+    queueMicrotask(stop);
+    return stop;
+  }, [subscribe]);
+  return value;
 }
 
 /**

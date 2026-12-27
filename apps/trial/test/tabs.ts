@@ -175,6 +175,44 @@ export function checkTabs(mode: "dev" | "start") {
     await page.context().close();
   });
 
+  test("a touch on a tab that is partly on the screen chooses it, and one beside it moves nothing", async () => {
+    const { page } = await open("/tabs");
+    const months = page.getByRole("tablist", { name: "달" });
+    const look = () =>
+      months.evaluate((it) => ({
+        row: Math.round(it.parentElement!.scrollLeft),
+        page: Math.round(window.scrollY),
+        chosen: it.querySelector("[aria-selected=true]")?.textContent,
+      }));
+    /** Scrolls the row until only `part` pixels of the tab are inside at the end. */
+    const cutOff = (name: string, part: number) =>
+      tab(page, name).evaluate((it, part) => {
+        const row = it.closest("[role=tablist]")!.parentElement!;
+        row.scrollLeft +=
+          it.getBoundingClientRect().left + part - row.getBoundingClientRect().right;
+        const { left, top, height } = it.getBoundingClientRect();
+        return { left, top, height };
+      }, part);
+
+    // September is chosen, and far away from there.
+    await months.evaluate((it) => {
+      it.parentElement!.scrollLeft = 0;
+    });
+    const first = await tab(page, "1월").boundingBox();
+    const before = await look();
+    expect(before).toMatchObject({ row: 0, chosen: "9월" });
+    await page.touchscreen.tap(first!.x + 0.5, first!.y + 0.5);
+    await page.waitForTimeout(100);
+    // The browser can take a finger beside the corner for one on the tab.
+    const after = await look();
+    expect([after.row, after.page]).toEqual([before.row, before.page]);
+    expect(["9월", "1월"]).toContain(after.chosen);
+
+    const { left, top, height } = await cutOff("6월", 20);
+    await page.touchscreen.tap(left + 10, top + height / 2);
+    await expect.poll(async () => (await look()).chosen).toBe("6월");
+  });
+
   test("on paper the bar at the bottom covers nothing", async () => {
     const { page } = await open("/tabs");
     await page.emulateMedia({ media: "print" });
