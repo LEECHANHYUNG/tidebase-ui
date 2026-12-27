@@ -41,6 +41,7 @@ export const message = style({
   display: "flex",
   flex: 1,
   gap: 10,
+  boxSizing: "border-box",
   minWidth: 0,
   paddingBlock: `max(0px, (${vars.size.control.small} - 1lh) / 2)`,
 });
