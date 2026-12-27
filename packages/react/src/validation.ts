@@ -187,15 +187,19 @@ function checkAll(find: () => Control[]): Control | undefined {
     if (kept.length > 0) {
       setTimeout(() => {
         const waiting = kept.filter((it) => borrowed.delete(it));
-        flushSync(() => {
-          for (const control of kept) control.letGo();
-        });
+        letGo(kept);
         // If the product has taken it, letting go has drawn nothing.
         for (const control of waiting) if (controls.has(control)) recheck(control);
       });
     }
   }
 }
+
+/** The page shows the values of the product again. */
+const letGo = (kept: Control[]) =>
+  flushSync(() => {
+    for (const control of kept) control.letGo();
+  });
 
 /**
  * Draws what the product has set so far. In an effect React cannot do that: it warns, and draws
@@ -344,6 +348,10 @@ function onInput(event: Event): void {
 function onReset(event: Event): void {
   const form = event.target as HTMLFormElement;
   const all = controlsOf(form);
+  // A reset goes back to what React has drawn. That must not be what is only kept because
+  // another form was sent, or this form would send it after all.
+  const waiting = all.filter((it) => borrowed.delete(it));
+  if (waiting.length > 0) letGo(waiting);
   // React resets a form by itself once its action is done, in the same moment in which the
   // answer of the server arrives. That answer has to stay. A control outside of the form
   // cannot know what it is waiting for, so there it stays in any case.

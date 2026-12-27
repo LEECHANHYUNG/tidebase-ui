@@ -1009,6 +1009,30 @@ describe("the product sends another form of the page", () => {
       expect(heard).toHaveBeenCalledTimes(1);
     });
 
+    test.each(["never", "in the end"])(
+      "the form of the field is reset, then sent, and the product takes it %s",
+      async (when) => {
+        let afterReset = "";
+        const onValue = (value: unknown) => {
+          product.save();
+          product.sendOther();
+          formTag().reset();
+          afterReset = now();
+          product.send();
+          if (when !== "never") product.take(value);
+        };
+        render(<Page kind={kind} start={start} onValue={onValue} />);
+        await isReady(kind, start);
+        await kind.act();
+        await settle();
+        // What the user did is gone with the reset, as in a tag of the product.
+        expect(afterReset).toBe(old);
+        expect(sent.mock.calls).toEqual([[old]]);
+        expect(state(kind)).toEqual(all(when === "never" ? old : right));
+        await isFree();
+      },
+    );
+
     test.each(["hidden", "gone"] as const)("the field is %s right after", async (mode) => {
       const onValue = () => {
         product.sendOther();
