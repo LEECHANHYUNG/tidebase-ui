@@ -12,6 +12,8 @@ export interface AmountRules {
    * amount yet, or hold another one.
    */
   onSettled: () => void;
+  /** Runs when the text has followed a reset. Like in any other field, nobody is told of it. */
+  onReset: () => void;
 }
 
 interface Range {
@@ -130,6 +132,7 @@ export class AmountInput {
     if (event.defaultPrevented) return;
     this.#isOpen = false;
     this.#accept(this.#node.value);
+    this.#rules.onReset();
   }
 
   /** The user can type before React is there, and a form can be reset while nobody listens. */

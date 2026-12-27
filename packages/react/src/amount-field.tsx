@@ -157,6 +157,10 @@ export function AmountField({
     markers: () => markersOf(currency, unit),
     onAmount: () => write(sent.current, editor.current?.amount),
     onSettled: tell,
+    onReset: () => {
+      known.current = editor.current?.amount ?? null;
+      correct(sent.current, known.current);
+    },
   };
   // It also runs when an `<Activity>` shows the field again. The editor still knows everything.
   // biome-ignore lint/correctness/useExhaustiveDependencies: the effect below passes on the rest.
@@ -176,10 +180,7 @@ export function AmountField({
   useLayoutEffect(() => {
     const own = editor.current as AmountInput;
     const isOther = own.update(rules, value);
-    // Only if it has to. From then on it no longer follows a new `defaultValue`. After going back
-    // to a page, Safari may have chosen neither option, and the form would leave the amount out.
-    const chosen = sent.current?.selectedOptions[0];
-    if (chosen?.value !== toSent(own.amount)) write(sent.current, own.amount);
+    correct(sent.current, own.amount);
     // The product hears of that change once the text is put right.
     if (own.isOpen) return;
     if (isOther && !isHeld) tell();
@@ -252,6 +253,15 @@ function write(tag: HTMLSelectElement | null, amount: number | null | undefined)
   if (!typed) return;
   typed.value = toSent(amount);
   typed.selected = true;
+}
+
+/**
+ * Writes only if it has to. From then on the tag no longer follows a new `defaultValue`. After
+ * going back to a page, Safari may have chosen neither option, and the form would leave the
+ * amount out.
+ */
+function correct(tag: HTMLSelectElement | null, amount: number | null): void {
+  if (tag?.selectedOptions[0]?.value !== toSent(amount)) write(tag, amount);
 }
 
 function roomFor(unit: string): 1 | 2 | 3 | 4 {

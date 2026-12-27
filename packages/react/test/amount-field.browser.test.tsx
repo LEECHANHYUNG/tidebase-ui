@@ -1185,6 +1185,54 @@ describe("a form", () => {
     expect([tag().value, sent()]).toEqual(["1,200", "1200"]);
   });
 
+  test.each<[string, string, () => Promise<void>, () => Promise<void>]>([
+    [
+      "pasted",
+      "12.5",
+      async () => {
+        await paste("12.5");
+        tag().blur();
+      },
+      () => paste("12.5"),
+    ],
+    ["typed", "5", () => userEvent.keyboard("5."), () => userEvent.keyboard("5")],
+  ])(
+    "the same amount again after a reset is told, also if the product never draws: %s",
+    async (_name, amount, first, again) => {
+      const onValueChange = vi.fn();
+      await renderFully(inForm({ currency: "USD", onValueChange }));
+      await box().click();
+      await first();
+      await settle();
+      expect(onValueChange).toHaveBeenLastCalledWith(Number(amount));
+      form().reset();
+      await settle();
+      expect([tag().value, sent()]).toEqual(["", ""]);
+      onValueChange.mockClear();
+      await put("|");
+      await again();
+      await settle();
+      expect([tag().value, sent()]).toEqual([amount, amount]);
+      expect(onValueChange.mock.calls).toEqual([[Number(amount)]]);
+    },
+  );
+
+  test("a product that resets the form before the field hears of a deleted word", async () => {
+    let isArmed = false;
+    const onInputCapture = () => {
+      if (isArmed) form().reset();
+      isArmed = false;
+    };
+    render(inForm({ defaultValue: 1200, onInputCapture }));
+    await put("1,200|");
+    await userEvent.keyboard("34");
+    isArmed = true;
+    await userEvent.keyboard(wordKey("Backspace"));
+    await settle();
+    expect(isArmed).toBe(false);
+    expect([tag().value, sent()]).toEqual(["1,200", "1200"]);
+  });
+
   test("a product that draws while it hears of the reset", async () => {
     function Page() {
       const [count, setCount] = useState(0);
@@ -1495,6 +1543,21 @@ describe("a step that is hidden", () => {
     await settle();
     expect(shown().replace(",", "")).toBe(entries()[0]);
     expect(entries()[0]).toBe(entries()[1]);
+  });
+
+  test("another `defaultValue` after a reset, in a step that is hidden by then", async () => {
+    const first = (amount: number) =>
+      fields({ defaultValue: amount }, { defaultValue: String(amount) });
+    render(steps("visible", first(1200)));
+    await isShown();
+    await type("34");
+    form().reset();
+    await settle();
+    render(steps("hidden", first(1200)));
+    await isHidden();
+    render(steps("hidden", first(7000)));
+    await expect.poll(shown).toBe("7,000");
+    expect(entries()).toEqual(both("7000"));
   });
 
   test("the same in a page of the server", async () => {
