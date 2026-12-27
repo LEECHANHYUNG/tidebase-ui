@@ -86,6 +86,12 @@ const WARNINGS = {
     "has to be a <button>",
   ],
   "create-roving-focus": ["was not called", "more than one element at the same time"],
+  "create-popup": [
+    "its trigger has no name for screen readers",
+    "nothing opens it",
+    "opened and closed without",
+    "that is not an item",
+  ],
 };
 
 test("warnings of the behaviors are left out, with React and without", async () => {
@@ -95,8 +101,8 @@ test("warnings of the behaviors are left out, with React and without", async () 
     for (const text of texts) expect(written).toContain(text);
   }
   const without = `
-    import { createSelection, createRovingFocus } from "@tidebase-ui/react/experimental/behaviors";
-    console.log(createSelection, createRovingFocus);
+    import * as all from "@tidebase-ui/react/experimental/behaviors";
+    console.log(all);
   `;
   const withReact = `
     import { FilterChips, SegmentedControl } from "@tidebase-ui/react";
