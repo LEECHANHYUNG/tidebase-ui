@@ -54,7 +54,7 @@ test("a class of Tailwind can put space around a button", async () => {
   const { page, close } = await open(`${url}/button`);
   // This class is in the CSS of the site already, because Fumadocs uses it.
   const margin = await page
-    .locator('[data-example="button/looks"] button')
+    .locator('[data-example="button/basic"] button')
     .first()
     .evaluate((it) => {
       it.classList.add("mt-2");

@@ -1,21 +1,36 @@
 ---
 title: 아이콘 버튼
+component: IconButton
 description: 아이콘만 보이는 둥근 버튼. 이름을 꼭 적어야 한다.
 ---
 
-```tsx
-import { IconButton } from "@tidebase-ui/react";
-```
+<Example name="icon-button/basic" withImports />
 
 아이콘은 tidebase에 들어 있지 않다. 제품이 `lucide-react`를 설치하거나 SVG를 직접 넣는다.
 
-## 모양
+## 이름
 
 `label`은 스크린리더가 읽는 이름이다. 화면에는 나오지 않는다. 빠뜨리면 타입 오류가 난다. 아이콘의 모양("더하기 기호")이 아니라 하는 일("더하기")을 적는다.
 
-<Example name="icon-button/looks" />
+## 모양
 
-처리 중과 비활성은 [버튼](/button)과 똑같이 움직인다.
+### `variant` 얼마나 눈에 띄는지
+
+한 화면에서 가장 중요한 일 하나에만 `bold`를 쓴다.
+
+<Example name="icon-button/variant" />
+
+### `tone` 무슨 뜻인지
+
+되돌릴 수 없는 일에는 `danger`를 쓴다.
+
+<Example name="icon-button/tone" />
+
+## 처리 중과 비활성
+
+[버튼](/button)과 똑같이 움직인다.
+
+<Example name="icon-button/states" />
 
 ## 링크
 
