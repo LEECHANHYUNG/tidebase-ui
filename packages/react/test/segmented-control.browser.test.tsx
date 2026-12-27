@@ -835,14 +835,19 @@ describe("a form that is read or sent from inside `onValueChange`", () => {
   });
 
   test("a value that is accepted later gets there then", async () => {
+    const onValueChange = vi.fn();
+    let accept!: (value: string) => void;
     function Late() {
       const [value, setValue] = useState("out");
-      const onValueChange = (next: string) => void setTimeout(() => setValue(next), 30);
+      accept = setValue;
       return <form>{inField({ name: "kind", value, onValueChange })}</form>;
     }
     render(<Late />);
     await radio("In").click();
+    expect(onValueChange.mock.calls).toEqual([["in"]]);
     expect(dataOf()).toEqual([["kind", "out"]]);
+    expect(chosen()).toBe("Out");
+    accept("in");
     await expect.poll(dataOf).toEqual([["kind", "in"]]);
     expect(chosen()).toBe("In");
   });
