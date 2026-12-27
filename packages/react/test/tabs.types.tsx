@@ -7,43 +7,44 @@ import { BottomTabs, BottomTabsItem, Tabs, TabsList, TabsPanel, TabsTab } from "
 import {
   createRovingFocus,
   createSelection,
+  createTabPanels,
   type TabSelection,
 } from "@tidebase-ui/react/experimental/behaviors";
 import { createReactParts } from "@tidebase-ui/react/experimental/behaviors/react";
 
 const items = createRovingFocus({ itemRole: "tab", keys: "horizontal" });
-const ids = { item: "t", panel: "p" };
+const panels = createTabPanels({ ids: { item: "t", panel: "p" } });
 const name = { label: "Views" };
 
 export const complete: TabSelection = createSelection({
   role: "tablist",
   name,
-  ids,
+  panels,
   items,
   value: "a",
 });
 
 // @ts-expect-error The list has no accessible name.
-createSelection({ role: "tablist", ids, items, value: "a" });
+createSelection({ role: "tablist", panels, items, value: "a" });
 
 // @ts-expect-error Tabs and panels are not linked.
 createSelection({ role: "tablist", name, items, value: "a" });
 
 // @ts-expect-error The link has only one end.
-createSelection({ role: "tablist", name, ids: { item: "t" }, items, value: "a" });
+createTabPanels({ ids: { item: "t" } });
 
 // @ts-expect-error There are no items, so no arrow keys.
-createSelection({ role: "tablist", name, ids, value: "a" });
+createSelection({ role: "tablist", name, panels, value: "a" });
 
 const radios = createRovingFocus({ itemRole: "radio" });
 // @ts-expect-error A list of tabs cannot hold items of another role.
-createSelection({ role: "tablist", name, ids, items: radios, value: "a" });
+createSelection({ role: "tablist", name, panels, items: radios, value: "a" });
 
 // @ts-expect-error Always one of them, so never a list.
-createSelection({ role: "tablist", name, ids, items, value: ["a"] });
+createSelection({ role: "tablist", name, panels, items, value: ["a"] });
 
 // @ts-expect-error Radios have no panels.
-createSelection({ role: "radiogroup", name, ids, items: radios, value: "a" });
+createSelection({ role: "radiogroup", name, panels, items: radios, value: "a" });
 
 // @ts-expect-error Nobody can take the whole list out of use.
 complete.update({ disabled: true });

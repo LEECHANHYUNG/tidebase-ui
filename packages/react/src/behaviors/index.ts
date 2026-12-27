@@ -16,12 +16,12 @@ export type {
   SelectionItem,
   SelectionName,
   SelectionSettings,
-  TabItem,
   TabListOptions,
   TabListSettings,
   TabSelection,
   ToggleGroupOptions,
 } from "./create-selection.ts";
 export { createSelection } from "./create-selection.ts";
+export type { PanelItem, TabItem, TabPanels, TabPanelsOptions } from "./create-tab-panels.ts";
+export { createTabPanels } from "./create-tab-panels.ts";
 export type { Part, PartAttributes } from "./part.ts";
-export type { PanelItem } from "./tab-panels.ts";

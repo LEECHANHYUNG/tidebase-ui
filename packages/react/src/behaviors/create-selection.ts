@@ -1,7 +1,7 @@
 import { createCheck } from "./create-check.ts";
 import type { RovingAttribute, RovingFocus } from "./create-roving-focus.ts";
+import type { PanelPart, TabItem, TabPanels, TabPart } from "./create-tab-panels.ts";
 import type { Part } from "./part.ts";
-import { createTabPanels, idOf, type PanelPart } from "./tab-panels.ts";
 
 /** What can change while the selection is there. */
 export interface SelectionSettings<Value> {
@@ -71,23 +71,14 @@ export interface TabListOptions extends TabListSettings {
    * or `vertical`, and screen readers hear the same.
    */
   items: RovingFocus<"tab">;
-  /** What the `id` of every tab and of every panel begins with. The value comes after it. */
-  ids: { item: string; panel: string };
+  /** The panels, and what links them to their tabs. */
+  panels: TabPanels;
 }
 
 /** What tells one item from another. */
 export interface SelectionItem {
   value: string;
   disabled?: boolean | undefined;
-}
-
-export interface TabItem extends SelectionItem {
-  /**
-   * `a` for a link, which needs an `href`. Space then presses it, and an arrow key that chooses
-   * it opens it too.
-   * @default "button"
-   */
-  tag?: "button" | "a" | undefined;
 }
 
 /**
@@ -128,16 +119,6 @@ export interface Selection<Settings extends { value: unknown }> {
 }
 
 type TabListPart = Part<void, "role" | "aria-orientation">;
-type TabPart = Part<
-  TabItem,
-  | RovingAttribute
-  | "id"
-  | "type"
-  | "aria-selected"
-  | "aria-controls"
-  | "data-selected"
-  | "data-disabled"
->;
 
 export interface TabSelection extends Omit<Selection<TabListSettings>, "parts"> {
   /**
@@ -160,9 +141,9 @@ export function createSelection(
   const { role, name, ...rest } = options;
   const {
     items: roving,
-    ids,
+    panels,
     ...given
-  } = rest as Partial<Omit<RadioGroupOptions, "items"> & Pick<TabListOptions, "items" | "ids">>;
+  } = rest as Partial<Omit<RadioGroupOptions, "items"> & Pick<TabListOptions, "items" | "panels">>;
   // From here on the kinds differ in the shape of the value, and tabs also have panels.
   type Settings = Omit<RadioSettings, "value" | "onValueChange"> &
     Pick<TabListSettings, "activation"> &
@@ -182,12 +163,10 @@ export function createSelection(
   };
   showCurrent();
   roving?.subscribe(notify);
-  const panels =
-    ids &&
-    createTabPanels(ids, isSelected, () => {
-      notify();
-      if (group) check.later();
-    });
+  panels?.connect(isSelected, () => {
+    notify();
+    if (group) check.later();
+  });
 
   function select(item: string) {
     const { value, controlled, disabled, readOnly } = settings;
@@ -259,19 +238,7 @@ export function createSelection(
         'the `keys` of its items are "both". Tabs lie in one direction, and the arrow keys of the other one scroll the page.',
       );
     }
-    if (panels) {
-      const owners = panels.values();
-      for (const value of new Set(owners.filter((it, index) => owners.indexOf(it) !== index))) {
-        problems.push(`more than one panel has the value "${value}".`);
-      }
-      const { value } = settings;
-      if (typeof value === "string" && values.includes(value) && !owners.includes(value)) {
-        problems.push(
-          `no panel has the value "${value}", so its tab leads nowhere. Links to other pages belong into a <nav> and are no tabs.`,
-        );
-      }
-    }
-    return problems;
+    return [...problems, ...(panels?.findProblems(values) ?? [])];
   }
 
   const groupPart: GroupPart & TabListPart = {
@@ -300,22 +267,6 @@ export function createSelection(
     },
   };
 
-  /** What a tab says in place of what a radio says. */
-  const describeTab = ({ value, tag }: TabItem, isOn: boolean, isOff: boolean) => ({
-    id: ids && idOf(ids.item, value),
-    "aria-selected": isOn,
-    // Only one that is on the page. Before anything is, that is the panel of the chosen tab.
-    "aria-controls":
-      ids && (group ? panels?.has(value) : isOn) ? idOf(ids.panel, value) : undefined,
-    "data-disabled": isOff ? ("" as const) : undefined,
-    // For a link it would be the type of a file, and it knows no `disabled` either.
-    ...(tag === "a" && {
-      type: undefined,
-      disabled: undefined,
-      "aria-disabled": isOff ? (true as const) : undefined,
-    }),
-  });
-
   const itemPart: ItemPart & TabPart = {
     attributes(item) {
       const { value } = item;
@@ -330,7 +281,7 @@ export function createSelection(
           : { disabled: isOff ? true : undefined, "aria-pressed": isOn }),
         type: "button",
         "data-selected": isOn ? "" : undefined,
-        ...(panels && describeTab(item, isOn, isOff)),
+        ...panels?.tab.attributes(item, isOff, group !== undefined),
       };
     },
     mount(element, item: TabItem) {
@@ -339,14 +290,12 @@ export function createSelection(
       const { signal } = listening;
       items.add(mounted);
       const unmountFocus = roving?.item.mount(element, item);
-      if (item.tag === "a") listenToLink(element, item, signal);
+      panels?.tab.mount(element, item, signal);
       // Space and Enter on a button arrive as a click too.
       element.addEventListener(
         "click",
         (event) => {
-          // The browser opens the link somewhere else, and nothing changes here.
-          if (item.tag === "a" && isModified(event)) return;
-          select(item.value);
+          if (!panels?.tab.isOpenedElsewhere(item, event)) select(item.value);
         },
         { signal },
       );
@@ -361,7 +310,7 @@ export function createSelection(
   };
 
   return {
-    parts: { group: groupPart, item: itemPart, ...(panels && { panel: panels.part }) },
+    parts: { group: groupPart, item: itemPart, ...(panels && { panel: panels.panel }) },
     value: () => settings.value,
     select,
     update,
@@ -372,24 +321,6 @@ export function createSelection(
       };
     },
   } as Selection<RadioSettings>;
-}
-
-const isModified = (event: MouseEvent | KeyboardEvent) =>
-  event.ctrlKey || event.metaKey || event.shiftKey || event.altKey;
-
-/** What a button does by itself: Space presses it, and nothing happens while it is disabled. */
-function listenToLink(link: HTMLElement, { disabled }: TabItem, signal: AbortSignal) {
-  link.addEventListener(
-    "keydown",
-    (event) => {
-      if (event.key !== " " || event.target !== link || isModified(event)) return;
-      event.preventDefault();
-      if (!event.repeat) link.click();
-    },
-    { signal },
-  );
-  // Routers leave a click alone that somebody has stopped already.
-  if (disabled) link.addEventListener("click", (event) => event.preventDefault(), { signal });
 }
 
 const isNamed = (element: HTMLElement) =>

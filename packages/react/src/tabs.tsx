@@ -9,7 +9,7 @@ import {
   useLayoutEffect,
   useRef,
 } from "react";
-import { createRovingFocus, createSelection } from "./behaviors/index.ts";
+import { createRovingFocus, createSelection, createTabPanels } from "./behaviors/index.ts";
 import { createReactParts, type PartTag, type PropsOf } from "./create-react-parts.tsx";
 import { join } from "./join.ts";
 import { resolveRender, useRender } from "./render.ts";
@@ -30,7 +30,7 @@ const tabs = createReactParts(
     const selection = createSelection({
       role: "tablist",
       name: { from: "element" },
-      ids: { item: `${id}-tab`, panel: `${id}-panel` },
+      panels: createTabPanels({ ids: { item: `${id}-tab`, panel: `${id}-panel` } }),
       items,
       value: value ?? defaultValue,
       activation,

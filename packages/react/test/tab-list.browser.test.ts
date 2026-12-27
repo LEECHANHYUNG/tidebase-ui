@@ -1,6 +1,7 @@
 import {
   createRovingFocus,
   createSelection,
+  createTabPanels,
   type TabItem,
   type TabListOptions,
 } from "@tidebase-ui/react/experimental/behaviors";
@@ -36,7 +37,7 @@ function build(
   const selection = createSelection({
     role: "tablist",
     name: { label: "Views" },
-    ids: { item: "tab", panel: "panel" },
+    panels: createTabPanels({ ids: { item: "tab", panel: "panel" } }),
     items,
     value: "a",
     ...options,
@@ -100,7 +101,7 @@ describe("what it says", () => {
     const { parts } = createSelection({
       role: "tablist",
       name: { label: "Views" },
-      ids: { item: "tab", panel: "panel" },
+      panels: createTabPanels({ ids: { item: "tab", panel: "panel" } }),
       items: createRovingFocus({ itemRole: "tab", keys: "vertical" }),
       value: "a b",
     });
