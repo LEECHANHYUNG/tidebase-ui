@@ -16,7 +16,7 @@ import {
   TextField,
 } from "@tidebase-ui/react";
 import { Bus, ShoppingBasket, Soup, Ticket, TriangleAlert } from "lucide-react";
-import { useState } from "react";
+import { useState, useSyncExternalStore } from "react";
 
 /** `spent` is the sum of this month before anything is added here. */
 const categories = {
@@ -50,6 +50,15 @@ const earlier: Entry[] = [
 const budget = 1200000;
 const inWon = (amount: number) => `${amount.toLocaleString("ko")}원`;
 const add = (amounts: number[]) => amounts.reduce((sum, it) => sum + it, 0);
+
+const subscribe = () => () => {};
+/** Is React there, or is this still the page as the build made it? */
+const useIsReady = () =>
+  useSyncExternalStore(
+    subscribe,
+    () => true,
+    () => false,
+  );
 
 /** Three small screens that work together, on the background of a product. */
 export function SampleScreens() {
@@ -90,6 +99,7 @@ interface AddEntryProps {
 
 function AddEntry({ total, onSave }: AddEntryProps) {
   const [saved, setSaved] = useState("");
+  const isReady = useIsReady();
   return (
     <Card>
       <CardTitle render={<h3>내역 추가</h3>} />
@@ -141,9 +151,14 @@ function AddEntry({ total, onSave }: AddEntryProps) {
           />
         </Field>
         <div>
-          <Button type="submit" className="w-full">
+          {/* Before React is there the browser would send the form itself, and load the page
+              again without what was typed. */}
+          <Button type={isReady ? "submit" : "button"} className="w-full noscript:hidden">
             저장
           </Button>
+          <noscript>
+            <p>자바스크립트를 켜야 저장할 수 있어요.</p>
+          </noscript>
           {/* With the sum, it says something new when the same is saved again. */}
           <output className="block wrap-anywhere not-empty:mt-3">
             {saved && `${saved} 이번 달 쓴 돈은 ${inWon(total)}이에요.`}
