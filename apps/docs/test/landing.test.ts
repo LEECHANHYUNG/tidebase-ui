@@ -230,6 +230,14 @@ const expectAtHeading = (page: Page, message: string) =>
     )
     .toBe(true);
 const goToTop = (page: Page) => page.evaluate(() => scrollTo({ top: 0, behavior: "instant" }));
+/** The name of the site leads to the top of the page, and takes the heading out of the address. */
+async function expectNameGoesToTop(page: Page, message: string) {
+  await page.locator("#nd-nav").getByRole("link", { name: "tidebase-ui", exact: true }).click();
+  await expect
+    .poll(() => page.evaluate(() => scrollY), { message: `${message}, scrollY`, timeout: 3000 })
+    .toBe(0);
+  await expect.poll(() => page.url(), { message: `${message}, address` }).toBe(`${url}/`);
+}
 
 describe.each([
   { what: "the bar at the top", area: "#nd-nav", name: "컴포넌트" },
@@ -282,6 +290,32 @@ describe.each([
     expect(decodeURI(page.url())).toBe(`${url}/#컴포넌트`);
     await close();
   });
+
+  test("lets the name of the site go back to the top, every time", async () => {
+    const { page, problems, close } = await open(url, { viewport: DESKTOP });
+    const link = page.locator(area).getByRole("link", { name, exact: true });
+    for (let time = 1; time <= 2; time++) {
+      await link.click();
+      await expectAtHeading(page, `click ${time}`);
+      await expectNameGoesToTop(page, `time ${time}`);
+    }
+    expect(problems).toEqual([]);
+    await close();
+  });
+
+  test.each([
+    { how: "the middle button", options: { button: "middle" as const } },
+    { how: "Ctrl or Cmd", options: { modifiers: ["ControlOrMeta" as const] } },
+  ])("opens a new tab with $how, and this one stays", async ({ options }) => {
+    const { page, close } = await open(url, { viewport: DESKTOP });
+    const link = page.locator(area).getByRole("link", { name, exact: true });
+    const [tab] = await Promise.all([page.context().waitForEvent("page"), link.click(options)]);
+    await tab.waitForURL(`${url}/#컴포넌트`);
+    await expectAtHeading(tab, "the new tab");
+    expect(page.url()).toBe(`${url}/`);
+    expect(await page.evaluate(() => scrollY)).toBe(0);
+    await close();
+  });
 });
 
 test.each(["/", "/#컴포넌트"])(
@@ -301,6 +335,19 @@ test.each(["/", "/#컴포넌트"])(
     await close();
   },
 );
+
+test("the name of the site goes back to the top after the menu of a phone, every time", async () => {
+  const { page, problems, close } = await open(url);
+  const bar = page.locator("#nd-nav");
+  for (let time = 1; time <= 2; time++) {
+    await bar.getByRole("button", { name: "메뉴" }).click();
+    await bar.getByRole("link", { name: "컴포넌트", exact: true }).click();
+    await expectAtHeading(page, `click ${time}`);
+    await expectNameGoesToTop(page, `time ${time}`);
+  }
+  expect(problems).toEqual([]);
+  await close();
+});
 
 describe("before React is there", () => {
   /** The page without its scripts, as on a slow network, until they are let go. */
