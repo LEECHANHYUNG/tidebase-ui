@@ -45,5 +45,5 @@ test("/checks/menu, from the same file, loads the menu and not the button", asyn
 });
 
 test("every mark is found on a page that uses its part", async () => {
-  expect(await partsOf("/checks/examples")).toEqual(["button", "iconButton", "icon"]);
+  expect(await partsOf("/checks/examples")).toEqual(Object.keys(MARKS));
 });
