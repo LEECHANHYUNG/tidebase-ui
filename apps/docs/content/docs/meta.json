@@ -21,6 +21,8 @@
     "card",
     "badge",
     "list-item",
+    "tabs",
+    "bottom-tabs",
     "---실험---",
     "behaviors"
   ]
