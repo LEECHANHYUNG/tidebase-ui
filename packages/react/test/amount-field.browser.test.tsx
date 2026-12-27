@@ -13,6 +13,7 @@ import {
   type ReactNode,
   startTransition,
   useActionState,
+  useEffect,
   useLayoutEffect,
   useState,
 } from "react";
@@ -38,6 +39,25 @@ const inForm = (props: Props = {}) => (
 const form = () => container.querySelector("form") as HTMLFormElement;
 /** What the form would send right now. */
 const sent = () => new FormData(form()).get("amount");
+/** The effect of a parent runs after all of those of its children. */
+function Watched({ onEffect, children }: { onEffect: () => void; children: ReactNode }) {
+  useEffect(onEffect, [onEffect]);
+  return children;
+}
+/**
+ * Renders for the first time, and waits until the effects run for good. While developing, React
+ * stops them once and starts them again, on a busy computer much later. That puts right whatever
+ * is not a finished amount yet, such as `12.` or half a character.
+ */
+async function renderFully(ui: ReactNode): Promise<void> {
+  let runs = 0;
+  await new Promise<void>((done) => {
+    const onEffect = () => {
+      if (++runs === 2) done();
+    };
+    render(<Watched onEffect={onEffect}>{ui}</Watched>);
+  });
+}
 /** Longer than anything here waits before it does something. */
 const settle = () => new Promise((done) => setTimeout(done, 100));
 /** Changes the text like the browser, around React. */
@@ -131,7 +151,7 @@ describe("typing", () => {
     ["-1.5", "1.5|", 1.5],
   ])("dollars: the keys %s make %s", async (keys, result, amount) => {
     const onValueChange = vi.fn();
-    render(inForm({ currency: "USD", onValueChange }));
+    await renderFully(inForm({ currency: "USD", onValueChange }));
     await box().click();
     await userEvent.keyboard(keys);
     await settle();
@@ -343,7 +363,7 @@ describe("a change that the field only hears of", () => {
     plain.remove();
     const expected = `${digits(value.slice(0, selectionStart as number))}|${digits(value.slice(selectionStart as number))}`;
 
-    render(inForm({ defaultValue: Number(digits(sign).replace("|", "")) }));
+    await renderFully(inForm({ defaultValue: Number(digits(sign).replace("|", "")) }));
     await put(sign);
     await userEvent.keyboard(wordKey(key));
     await settle();
@@ -437,9 +457,7 @@ describe("a change that the field only hears of", () => {
     }
 
     test(`the product draws right after it, and ${holder} holds the amount`, async () => {
-      render(<Product />);
-      // While developing, React stops the effects once and starts them again.
-      await settle();
+      await renderFully(<Product />);
       await put("12,345,8|67");
       inBetween(() => flushSync(touch));
       change("deleteWordBackward", "12,345,|67", { cancelable: true });
@@ -459,9 +477,7 @@ describe("a change that the field only hears of", () => {
     });
 
     test(`the field goes away right after it, and ${holder} held the amount`, async () => {
-      render(<Product />);
-      // While developing, React stops the effects once and starts them again.
-      await settle();
+      await renderFully(<Product />);
       await put("12,345,8|67");
       inBetween(() => flushSync(remove));
       change("deleteWordBackward", "12,345,|67", { cancelable: true });
@@ -471,9 +487,7 @@ describe("a change that the field only hears of", () => {
     });
 
     test(`the product draws while a character is put together, and ${holder} holds the amount`, async () => {
-      render(<Product />);
-      // While developing, React stops the effects once and starts them again.
-      await settle();
+      await renderFully(<Product />);
       await put("12,345,867|");
       tag().dispatchEvent(new CompositionEvent("compositionstart", { bubbles: true }));
       for (const text of ["１", "１２"]) {
@@ -551,7 +565,7 @@ describe("undo and redo", () => {
       const [value, setValue] = useState<number | null>(null);
       return inForm({ value, onValueChange: setValue });
     }
-    render(<Held />);
+    await renderFully(<Held />);
     await box().click();
     await userEvent.keyboard("12345");
     await pressUntil("", UNDO);
@@ -784,7 +798,7 @@ describe("keyboards that put characters together", () => {
     });
 
     test("an amount that the product does not take goes away, even without a new comma", async () => {
-      render(inForm({ value: 12, onValueChange: () => {} }));
+      await renderFully(inForm({ value: 12, onValueChange: () => {} }));
       await put("12|");
       await compose("3");
       expect(sent()).toBe("123");
@@ -797,7 +811,7 @@ describe("keyboards that put characters together", () => {
         const [value, setValue] = useState<number | null>(null);
         return inForm({ value, onValueChange: setValue });
       }
-      render(<Held />);
+      await renderFully(<Held />);
       await box().click();
       for (const text of ["1", "12", "1234"]) await compose(text);
       await commit("1234");
@@ -814,6 +828,29 @@ describe("keyboards that put characters together", () => {
       await compose("１");
       await commit("１");
       await expect.poll(() => [tag().value, sent()]).toEqual(["5,000", "5000"]);
+    });
+
+    // Chromium drops the character then, and never says that it is over.
+    test.each([
+      ["comes as a whole", ["4"]],
+      ["is put together again", ["ㅎ", "4"]],
+    ])("a reset in the middle of a character, and the next one %s", async (_name, texts) => {
+      const onValueChange = vi.fn();
+      await renderFully(inForm({ defaultValue: 1200, onValueChange }));
+      await put("1,200|");
+      await userEvent.keyboard("3");
+      await compose("4");
+      expect(sent()).toBe("120034");
+      form().reset();
+      await settle();
+      expect([look(), sent()]).toEqual(["1,200|", "1200"]);
+      onValueChange.mockClear();
+      for (const text of texts.slice(0, -1)) await compose(text);
+      await commit(texts.at(-1) as string);
+      await expect.poll(() => look()).toBe("12,004|");
+      await userEvent.keyboard("78");
+      expect([look(), sent()]).toEqual(["1,200,478|", "1200478"]);
+      expect(onValueChange.mock.calls.flat()).toEqual([12004, 120047, 1200478]);
     });
 
     test("undo skips the letters that were only there for a moment", async () => {
@@ -861,6 +898,68 @@ describe("keyboards that put characters together", () => {
     expect(sent()).toBe("1234");
     await expect.poll(() => tag().value).toBe("1,234");
     expect(onValueChange.mock.calls.flat()).toEqual([123, 1234]);
+  });
+
+  /** What browsers may still say about a character after a reset took it away. All made up. */
+  const leftovers: [string, ("end" | "input")[], string][] = [
+    ["nothing", [], "1,200"],
+    ["that it is over", ["end"], "1,200"],
+    ["that it goes on", ["input", "end"], "12,004"],
+    ["that it goes on, but only after the end", ["end", "input"], "12,004"],
+    ["that it goes on, without an end", ["input"], "12,004"],
+  ];
+  for (const isAtOnce of [true, false]) {
+    const when = isAtOnce ? "at once" : "later";
+    test.each(leftovers)(`after a reset the browser says ${when}: %s`, async (_n, steps, text) => {
+      const onValueChange = vi.fn();
+      await renderFully(inForm({ defaultValue: 1200, onValueChange }));
+      await put("1,200|");
+      await userEvent.keyboard("3");
+      composeMadeUp("12,003４");
+      expect(sent()).toBe("120034");
+      onValueChange.mockClear();
+      form().reset();
+      if (!isAtOnce) await settle();
+      for (const step of steps) {
+        if (step === "end") {
+          tag().dispatchEvent(new CompositionEvent("compositionend", { bubbles: true }));
+          continue;
+        }
+        const event = {
+          inputType: "insertCompositionText",
+          isComposing: steps[0] === "input",
+          bubbles: true,
+        };
+        tag().dispatchEvent(new InputEvent("beforeinput", event));
+        setText("1,200４");
+        tag().dispatchEvent(new InputEvent("input", event));
+        expect(sent()).toBe("12004");
+      }
+      await settle();
+      const amount = text.replace(",", "");
+      expect([tag().value.replaceAll(",", "").replace("４", "4"), sent()]).toEqual([
+        amount,
+        amount,
+      ]);
+      await put(`${tag().value}|`);
+      await userEvent.keyboard("7");
+      expect([tag().value.replaceAll(",", ""), sent()]).toEqual([`${amount}7`, `${amount}7`]);
+      const told = text === "1,200" ? [12007] : [12004, 120047];
+      expect(onValueChange.mock.calls.flat()).toEqual(told);
+    });
+  }
+
+  test("another character right after a reset counts once", async () => {
+    await renderFully(inForm({ defaultValue: 1200 }));
+    await put("1,200|");
+    composeMadeUp("1,200３");
+    form().reset();
+    composeMadeUp("1,200４");
+    await settle();
+    expect([tag().value, sent()]).toEqual(["1,200４", "12004"]);
+    tag().dispatchEvent(new CompositionEvent("compositionend", { bubbles: true }));
+    await settle();
+    expect([tag().value, sent()]).toEqual(["12,004", "12004"]);
   });
 
   test("leaving in the middle of a letter puts the amount right", async () => {
@@ -1129,12 +1228,11 @@ describe("a form", () => {
   });
 
   test("a reset that the product stops leaves a character that is not complete", async () => {
-    render(
+    await renderFully(
       <form onReset={(event) => event.preventDefault()}>
         <Amount name="amount" defaultValue={1200} />
       </form>,
     );
-    await settle();
     await put("1,200|");
     composeMadeUp("1,200３ㅎ");
     form().reset();
@@ -1169,6 +1267,54 @@ describe("a form", () => {
     flushSync(() => render(field(1)));
     expect([tag().value, sent()]).toEqual(["1,200", "1200"]);
     await settle();
+    expect([tag().value, sent()]).toEqual(["1,200", "1200"]);
+  });
+
+  test.each<[string, string, () => Promise<void>, () => Promise<void>]>([
+    [
+      "pasted",
+      "12.5",
+      async () => {
+        await paste("12.5");
+        tag().blur();
+      },
+      () => paste("12.5"),
+    ],
+    ["typed", "5", () => userEvent.keyboard("5."), () => userEvent.keyboard("5")],
+  ])(
+    "the same amount again after a reset is told, also if the product never draws: %s",
+    async (_name, amount, first, again) => {
+      const onValueChange = vi.fn();
+      await renderFully(inForm({ currency: "USD", onValueChange }));
+      await box().click();
+      await first();
+      await settle();
+      expect(onValueChange).toHaveBeenLastCalledWith(Number(amount));
+      form().reset();
+      await settle();
+      expect([tag().value, sent()]).toEqual(["", ""]);
+      onValueChange.mockClear();
+      await put("|");
+      await again();
+      await settle();
+      expect([tag().value, sent()]).toEqual([amount, amount]);
+      expect(onValueChange.mock.calls).toEqual([[Number(amount)]]);
+    },
+  );
+
+  test("a product that resets the form before the field hears of a deleted word", async () => {
+    let isArmed = false;
+    const onInputCapture = () => {
+      if (isArmed) form().reset();
+      isArmed = false;
+    };
+    render(inForm({ defaultValue: 1200, onInputCapture }));
+    await put("1,200|");
+    await userEvent.keyboard("34");
+    isArmed = true;
+    await userEvent.keyboard(wordKey("Backspace"));
+    await settle();
+    expect(isArmed).toBe(false);
     expect([tag().value, sent()]).toEqual(["1,200", "1200"]);
   });
 
@@ -1482,6 +1628,21 @@ describe("a step that is hidden", () => {
     await settle();
     expect(shown().replace(",", "")).toBe(entries()[0]);
     expect(entries()[0]).toBe(entries()[1]);
+  });
+
+  test("another `defaultValue` after a reset, in a step that is hidden by then", async () => {
+    const first = (amount: number) =>
+      fields({ defaultValue: amount }, { defaultValue: String(amount) });
+    render(steps("visible", first(1200)));
+    await isShown();
+    await type("34");
+    form().reset();
+    await settle();
+    render(steps("hidden", first(1200)));
+    await isHidden();
+    render(steps("hidden", first(7000)));
+    await expect.poll(shown).toBe("7,000");
+    expect(entries()).toEqual(both("7000"));
   });
 
   test("the same in a page of the server", async () => {
