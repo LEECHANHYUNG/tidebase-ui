@@ -283,6 +283,97 @@ describe("the caret", () => {
 /** The browser changes the text first, and the field puts it right afterwards. */
 describe("a change that the field only hears of", () => {
   const digits = (text: string) => text.replaceAll(",", "");
+  const signs = [
+    "1,000,0|00",
+    "1,00|0,000",
+    "10,0|00",
+    "120,0|00",
+    "1,111,1|11",
+    "11,1|11,111",
+    "1,234,5|67",
+    "12,3|45,678",
+    "100,000|",
+    "|100,000",
+  ];
+  test.each(
+    (["Backspace", "Delete"] as const).flatMap((key) => signs.map((sign) => [key, sign] as const)),
+  )("a word goes with %s, and the caret is where an <input> has it: %s", async (key, sign) => {
+    // The same keys in a field that nobody helps.
+    const plain = document.body.appendChild(document.createElement("input"));
+    plain.value = sign.replace("|", "");
+    plain.focus();
+    plain.setSelectionRange(sign.indexOf("|"), sign.indexOf("|"));
+    await userEvent.keyboard(wordKey(key));
+    await userEvent.keyboard("7");
+    const { value, selectionStart } = plain;
+    plain.remove();
+    const expected = `${digits(value.slice(0, selectionStart as number))}|${digits(value.slice(selectionStart as number))}`;
+
+    render(inForm({ defaultValue: Number(digits(sign).replace("|", "")) }));
+    await put(sign);
+    await userEvent.keyboard(wordKey(key));
+    await settle();
+    await userEvent.keyboard("7");
+    expect(digits(look())).toBe(expected);
+    expect(sent()).toBe(expected.replace("|", ""));
+  });
+
+  test.each([
+    // From, what the browser does, what it leaves, what that becomes, and then 7.
+    ["1,000,0|00", "deleteContentBackward", "1,000,|00", "100,0|00", "1,000,7|00"],
+    ["1,000,|000", "deleteContentForward", "1,000,|00", "100,0|00", "1,000,7|00"],
+    ["1,000,0|00", "deleteWordBackward", "1,000,|00", "100,0|00", "1,000,7|00"],
+    ["1,000,00|0", "deleteWordBackward", "1,000,|0", "10,00|0", "100,07|0"],
+    ["1,|000,000", "deleteWordForward", "1,|,000", "1|,000", "17|,000"],
+    ["1,234,5|67", "deleteContentBackward", "1,234,|67", "123,4|67", "1,234,7|67"],
+    ["1,234,|567", "deleteContentForward", "1,234,|67", "123,4|67", "1,234,7|67"],
+    ["1,0[00,0]00", "deleteContentBackward", "1,0|00", "1,0|00", "10,7|00"],
+    ["1,0[00,0]00", "deleteByCut", "1,0|00", "1,0|00", "10,7|00"],
+    ["12,|345", "deleteContentBackward", "12|345", "1|,345", "17|,345"],
+    ["12|,345", "deleteContentForward", "12|345", "1,2|45", "12,7|45"],
+  ])("%s, %s, and nobody can stop it", async (from, inputType, given, to, then) => {
+    for (const cancelable of [false, true]) {
+      // With "true" the field would have made these changes by itself.
+      if (cancelable && !inputType.includes("Word")) continue;
+      render(
+        <div key={String(cancelable)}>
+          {inForm({ defaultValue: Number(digits(from).replace(/\D/g, "")) })}
+        </div>,
+      );
+      await put(from);
+      change(inputType, given, { cancelable });
+      await settle();
+      expect(look()).toBe(to);
+      await userEvent.keyboard("7");
+      expect([look(), sent()]).toEqual([then, digits(then).replace("|", "")]);
+    }
+  });
+
+  test.each([
+    ["1,000,0|00", "0", "1,000,00|00", "10,000,0|00"],
+    ["1,|000,000", "0", "1,0|000,000", "10|,000,000"],
+    ["1,111,|111", "1", "1,111,1|111", "11,111,|111"],
+    ["1,234,|567", "9", "1,234,9|567", "12,349,|567"],
+    ["1,0[00,0]00", "0", "1,00|00", "10,0|00"],
+    ["1,0|00", "00", "1,000|00", "100,0|00"],
+  ])("%s and %s, and nobody can stop it", async (from, data, given, to) => {
+    render(inForm({ defaultValue: Number(from.replace(/\D/g, "")) }));
+    await put(from);
+    change("insertText", given, { data });
+    await settle();
+    const place = (sign: string) => digits(sign);
+    expect(place(look())).toBe(place(to));
+    expect(sent()).toBe(digits(to).replace("|", ""));
+  });
+
+  test("a key that comes before the text is put right does not change what was deleted", async () => {
+    render(inForm({ defaultValue: 12345 }));
+    await put("12|,345");
+    change("deleteWordForward", "12|345", { cancelable: true });
+    const key = { inputType: "insertText", data: "7", bubbles: true, cancelable: true };
+    tag().dispatchEvent(new InputEvent("beforeinput", key));
+    expect([look(), sent()]).toEqual(["12,7|45", "12745"]);
+  });
 
   /** Runs once the browser is done with the event, and before the text is put right. */
   function inBetween(action: () => void): void {

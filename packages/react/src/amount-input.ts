@@ -36,6 +36,8 @@ export class AmountInput {
   #shown: string;
   /** What was selected before the change that is about to arrive. */
   #range: Range | undefined;
+  /** What `given` should be instead. Later the caret may no longer be where the change was. */
+  #guessed: { given: string; next: Edited | undefined } | undefined;
   /** Could the change have been stopped? On a phone it often cannot. */
   #isStoppable = false;
   #isComposing = false;
@@ -290,8 +292,15 @@ export class AmountInput {
   /** What the text should be now that the browser has made a change by itself. */
   #guess(inputType: string): Edited | undefined {
     const given = this.#node.value;
+    if (this.#guessed?.given !== given) {
+      this.#guessed = { given, next: this.#correct(given, this.#selection().end, inputType) };
+    }
+    return this.#guessed.next;
+  }
+
+  #correct(given: string, caret: number, inputType: string): Edited | undefined {
     const old = this.#text;
-    if (given === old) return { text: old, caret: this.#selection().end };
+    if (given === old) return { text: old, caret };
     const { start, end } = this.#range ?? { start: 0, end: old.length };
     const after = old.length - end;
     const isThere =
@@ -301,7 +310,7 @@ export class AmountInput {
     if (isThere && given.length > start + after) {
       return this.#insert({ start, end }, given.slice(start, given.length - after));
     }
-    const change = differenceOf(old, given);
+    const change = changeAt(caret, old, given) ?? differenceOf(old, given);
     return change.insert === ""
       ? this.#remove(change, inputType.endsWith("Forward"))
       : this.#insert(change, change.insert);
@@ -335,6 +344,7 @@ export class AmountInput {
     this.#text = text;
     this.#shown = text;
     this.#range = undefined;
+    this.#guessed = undefined;
   }
 
   /** Changes the text as if the user had. React and the product hear of it as usual. */
@@ -393,6 +403,24 @@ export class AmountInput {
   #hasFocus(): boolean {
     return (this.#node.getRootNode() as Document | ShadowRoot).activeElement === this.#node;
   }
+}
+
+/**
+ * What the browser took away or added, if that ended at the caret. Between equal digits the two
+ * texts alone do not tell where it was: `1,000,000` has one zero less wherever one goes.
+ */
+function changeAt(
+  caret: number,
+  old: string,
+  now: string,
+): (Range & { insert: string }) | undefined {
+  const start = Math.min(caret, caret - (now.length - old.length));
+  const end = old.length - (now.length - caret);
+  const isAll =
+    start >= 0 &&
+    old.slice(0, start) === now.slice(0, start) &&
+    old.slice(end) === now.slice(caret);
+  return isAll ? { start, end, insert: now.slice(start, caret) } : undefined;
 }
 
 /** The one part of a text that is another one now. */
