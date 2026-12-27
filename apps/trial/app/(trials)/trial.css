@@ -42,24 +42,6 @@
     min-width: 0;
     flex: 1;
   }
-  [role="menu"] {
-    padding: 6px;
-    border: 1px solid #666;
-    border-radius: 12px;
-    background: #fff;
-    color: #111;
-    box-shadow: 0 4px 16px #0003;
-  }
-  [role="menuitem"] {
-    min-height: 44px;
-    padding: 9px 12px;
-    border-radius: 8px;
-    white-space: nowrap;
-    cursor: pointer;
-  }
-  [role="menuitem"]:is(:hover, :focus-visible) {
-    background: #e4e0f5;
-  }
   .row {
     display: flex;
     gap: 8px;
