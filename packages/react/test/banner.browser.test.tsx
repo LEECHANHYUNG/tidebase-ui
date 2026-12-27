@@ -1,4 +1,4 @@
-import { Banner, koMessages, MessagesProvider } from "@tidebase-ui/react";
+import { Banner, Button, koMessages, MessagesProvider } from "@tidebase-ui/react";
 import { Activity, createRef, type ReactNode, Suspense, use, useState } from "react";
 import { createPortal } from "react-dom";
 import { afterEach, describe, expect, onTestFinished, test, vi } from "vitest";
@@ -380,6 +380,45 @@ describe("closing", () => {
     await expect.element(close()).toBeVisible();
     await closeByKey();
     await expect.poll(place).toBe("text");
+  });
+
+  test("focus stays close: around the banner rather than in another part of the page", async () => {
+    render(
+      <>
+        <main data-testid="main">
+          <Banner>Saved</Banner>
+          <input aria-label="Shop" />
+        </main>
+        <footer data-testid="footer">Footer</footer>
+      </>,
+    );
+    await expect.element(close()).toBeVisible();
+    await closeByKey();
+    await expect.poll(place).toBe("main");
+  });
+
+  test("what only screen readers get, and what they skip, is no place for focus", async () => {
+    const ui = (banner: ReactNode) => (
+      <main data-testid="main">
+        {banner}
+        <p aria-hidden="true">Decoration</p>
+        <p role="status">Live</p>
+        <Button pending>Save</Button>
+      </main>
+    );
+    render(ui(null));
+    await expect.poll(said).toBe("In progress");
+    render(ui(<Banner>Saved</Banner>));
+    await expect.element(close()).toBeVisible();
+    await closeByKey();
+    await expect.poll(place).toBe("main");
+    // The same without <main>, next to the words for screen readers.
+    render(<Banner key="alone">Saved</Banner>);
+    await expect.element(close()).toBeVisible();
+    const words = document.querySelector("[data-tide-announcer]")!;
+    words.append("In progress");
+    await closeByKey();
+    await expect.poll(focused).toBe(container);
   });
 
   test("with nothing else on the page, focus still does not fall back to <body>", async () => {
