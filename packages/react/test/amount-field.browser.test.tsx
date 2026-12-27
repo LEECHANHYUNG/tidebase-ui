@@ -280,6 +280,99 @@ describe("the caret", () => {
   });
 });
 
+/** The browser changes the text first, and the field puts it right afterwards. */
+describe("a change that the field only hears of", () => {
+  const digits = (text: string) => text.replaceAll(",", "");
+
+  /** Runs once the browser is done with the event, and before the text is put right. */
+  function inBetween(action: () => void): void {
+    window.addEventListener("input", () => queueMicrotask(action), { capture: true, once: true });
+  }
+
+  for (const isHeld of [false, true]) {
+    const holder = isHeld ? "the product" : "the field";
+    let product: number | null;
+    let touch = () => {};
+    let remove = () => {};
+    function Product({ redraws = false }) {
+      const [amount, setAmount] = useState<number | null>(12345867);
+      const [, setCount] = useState(0);
+      const [isThere, setIsThere] = useState(true);
+      product = amount;
+      touch = () => setCount((it) => it + 1);
+      remove = () => setIsThere(false);
+      return (
+        isThere &&
+        inForm({
+          ...(isHeld ? { value: amount } : { defaultValue: 12345867 }),
+          onValueChange: setAmount,
+          onKeyDown: () => redraws && startTransition(touch),
+        })
+      );
+    }
+
+    test(`the product draws right after it, and ${holder} holds the amount`, async () => {
+      render(<Product />);
+      // While developing, React stops the effects once and starts them again.
+      await settle();
+      await put("12,345,8|67");
+      inBetween(() => flushSync(touch));
+      change("deleteWordBackward", "12,345,|67", { cancelable: true });
+      await settle();
+      expect([look(), sent(), product]).toEqual(["1,234,5|67", "1234567", 1234567]);
+    });
+
+    test(`the same with real keys, and ${holder} holds the amount`, async () => {
+      for (let round = 0; round < 4; round++) {
+        render(<Product key={round} redraws />);
+        await put("12,345,8|67");
+        await userEvent.keyboard(wordKey("Backspace"));
+        await settle();
+        expect(sent()).not.toBe("12345867");
+        expect([digits(tag().value), String(product)]).toEqual([sent(), sent()]);
+      }
+    });
+
+    test(`the field goes away right after it, and ${holder} held the amount`, async () => {
+      render(<Product />);
+      // While developing, React stops the effects once and starts them again.
+      await settle();
+      await put("12,345,8|67");
+      inBetween(() => flushSync(remove));
+      change("deleteWordBackward", "12,345,|67", { cancelable: true });
+      await settle();
+      expect(container.querySelector("input")).toBe(null);
+      expect(product).toBe(1234567);
+    });
+
+    test(`the product draws while a character is put together, and ${holder} holds the amount`, async () => {
+      render(<Product />);
+      // While developing, React stops the effects once and starts them again.
+      await settle();
+      await put("12,345,867|");
+      tag().dispatchEvent(new CompositionEvent("compositionstart", { bubbles: true }));
+      for (const text of ["１", "１２"]) {
+        inBetween(() => flushSync(touch));
+        setText(`12,345,867${text}`);
+        tag().dispatchEvent(
+          new InputEvent("input", {
+            bubbles: true,
+            isComposing: true,
+            inputType: "insertCompositionText",
+          }),
+        );
+        await settle();
+        const amount = `12345867${text.length === 1 ? "1" : "12"}`;
+        expect([sent(), String(product)]).toEqual([amount, amount]);
+      }
+      tag().dispatchEvent(new CompositionEvent("compositionend", { bubbles: true }));
+      flushSync(touch);
+      await settle();
+      expect([look(), sent(), product]).toEqual(["1,234,586,712|", "1234586712", 1234586712]);
+    });
+  }
+});
+
 describe("undo and redo", () => {
   /**
    * Presses until the text is there. Not once more: Safari keeps one list for the whole page,

@@ -57,6 +57,11 @@ export class AmountInput {
     return toAmount(this.#shown);
   }
 
+  /** Is there text that still has to be put right? The product may not know of it yet. */
+  get isOpen(): boolean {
+    return this.#isOpen;
+  }
+
   /** Can run again after what it returns, for the same field. */
   start(): () => void {
     const node = this.#node;

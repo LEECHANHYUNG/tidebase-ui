@@ -178,6 +178,8 @@ export function AmountField({
     const isOther = own.update(rules, value);
     // Only if it has to. From then on it no longer follows a new `defaultValue`.
     if (sent.current?.value !== toSent(own.amount)) write(sent.current, own.amount);
+    // The product hears of that change once the text is put right.
+    if (own.isOpen) return;
     if (isOther && !isHeld) tell();
     else known.current = own.amount;
   });
