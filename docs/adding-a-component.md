@@ -21,8 +21,8 @@
    - 사진은 내 컴퓨터에서 만들지 않는다. PR을 열고 [기준 사진 넣기](#기준-사진-넣기)를 따른다.
 7. **Storybook.** `apps/storybook/src/<이름>.stories.tsx`에 모든 모양과 상태를 넣는다. 두 테마는 저절로 함께 나온다. 스토리는 가로로 놓이므로, 너비를 채우는 컴포넌트는 너비를 정한 상자에 넣는다. 본보기는 `field.stories.tsx`다.
 8. **문서 글과 prop 표.** 문서 사이트(`apps/docs`)에 한국어 글을 더한다. 본보기는 `button.mdx`다.
-   - **예제:** `examples/<이름>/<예제>.tsx`에 하나씩 만들고 `examples/index.ts`에 적는다. 화면에 나오는 것과 글에 나오는 코드가 같은 파일이다. 예제도 가로로 놓이니, 폼은 너비를 적은 `<form>`으로 감싼다. 본보기는 `field/validate.tsx`다.
-   - **글:** `content/docs/<이름>.mdx`에 쓰고 `content/docs/meta.json`의 `pages`에 적는다. 예제는 `<Example name="<이름>/<예제>" />`로 넣는다. 부품이 여럿이어도 글은 하나다.
+   - **예제:** `examples/<이름>/<예제>.tsx`에 하나씩 만들고 `examples/index.ts`에 적는다. 화면에 나오는 것과 글에 나오는 코드가 같은 파일이다. 글에는 `export default function`이 돌려주는 JSX만 보이고, 파일 전체는 '전체 코드'로 펼친다. JSX를 돌려주지 않아 자를 수 없으면 파일 전체가 보인다. `variant`처럼 값을 고르는 prop은 예제를 하나씩 나누고, 화면의 글자를 값의 이름으로 적는다. `index.ts`에 처음 적은 예제가 소개 글의 카드에 나온다. 예제도 가로로 놓이니, 폼은 너비를 적은 `<form>`으로 감싼다. 본보기는 `field/validate.tsx`다.
+   - **글:** `content/docs/<이름>.mdx`에 쓰고 `content/docs/meta.json`의 `pages`에 적는다. 머리말의 `component`에 코드 이름을 적으면 제목, 사이드바, 검색에 함께 나온다. 설명 바로 아래에 대표 예제를 `<Example name="<이름>/basic" withImports />`로 넣는다. `withImports`는 불러오는 코드까지 보여 주므로 여기에만 적고, import 코드를 따로 두지 않는다. 그다음에 쓰는 법, 모양, 상태, 주의할 것, prop 표를 차례로 적는다. 나머지 예제는 `<Example name="<이름>/<예제>" />`로 넣는다. 부품이 여럿이어도 글은 하나다.
    - **prop 표:** `<PropTable component="<컴포넌트>" />`를 넣는다. 부품마다 하나씩이다. `src/index.ts`나 `src/experimental.ts`가 내보내는 `<컴포넌트>Props` 타입에서 타입, 영어 설명, `@default`를 읽으므로 손으로 적지 않는다. HTML 속성은 나오지 않는다.
    - **실험 컴포넌트:** 글의 첫 문단에 사용법이 바뀔 수 있다고 적는다.
    - `pnpm test:docs`가 예제를 `styles.css`만 있는 화면과 비교하고, 390px 폭과 두 테마에서 axe를 돌린다.
