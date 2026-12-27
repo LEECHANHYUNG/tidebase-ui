@@ -20,8 +20,9 @@ async function partsOf(path: string) {
   // Next.js could hold something back until someone does something.
   for (const button of await page
     .locator('main button:not(:disabled, [aria-disabled="true"])')
-    .all()) {
-    await button.click();
+    .elementHandles()) {
+    // The one that closes a banner goes away with it.
+    if (await button.evaluate((it) => it.isConnected)) await button.click();
   }
   await page.waitForLoadState("networkidle");
   const code = await readScripts();
