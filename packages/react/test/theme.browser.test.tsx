@@ -100,20 +100,17 @@ describe.each(systems)("on a device that is %s", (system) => {
     "on a %s page, a menu opened in a part that is %s looks like it",
     async (outer, inner) => {
       html.dataset.theme = outer;
-      const surface = {
-        background: "var(--tide-color-bg-raised)",
-        color: "var(--tide-color-text-neutral)",
-      };
+      const surface = { background: "Canvas", color: "CanvasText" };
       const items = <MenuItem onSelect={() => {}}>Rename</MenuItem>;
       render(
         <main data-theme={inner}>
           <Menu>
             <MenuTrigger>Edit</MenuTrigger>
-            <MenuContent style={surface}>{items}</MenuContent>
+            <MenuContent>{items}</MenuContent>
           </Menu>
           <Menu>
             <MenuTrigger>Plain</MenuTrigger>
-            <MenuContent>{items}</MenuContent>
+            <MenuContent style={surface}>{items}</MenuContent>
           </Menu>
         </main>,
       );
@@ -126,7 +123,7 @@ describe.each(systems)("on a device that is %s", (system) => {
       expect(getComputedStyle(menu.element()).backgroundColor).toBe(RAISED[theme]);
       await expectAccessible(menu.element());
 
-      // Without colors of its own, a menu has those the browser picks by `color-scheme`.
+      // The colors that the browser picks by `color-scheme` are those of the part as well.
       await page.getByRole("button", { name: "Plain" }).click();
       const plain = page.getByRole("menu", { name: "Plain" });
       await expect.element(plain).toBeVisible();
