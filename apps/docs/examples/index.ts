@@ -4,18 +4,25 @@ import AmountFieldCurrency from "./amount-field/currency";
 import AmountFieldLimits from "./amount-field/limits";
 import AmountFieldStates from "./amount-field/states";
 import AmountFieldValue from "./amount-field/value";
+import ButtonBasic from "./button/basic";
 import ButtonDisabled from "./button/disabled";
 import ButtonLink from "./button/link";
-import ButtonLooks from "./button/looks";
 import ButtonPending from "./button/pending";
 import ButtonSave from "./button/save";
+import ButtonSize from "./button/size";
+import ButtonTone from "./button/tone";
+import ButtonVariant from "./button/variant";
 import FieldBasic from "./field/basic";
 import FieldServerError from "./field/server-error";
 import FieldValidate from "./field/validate";
+import IconButtonBasic from "./icon-button/basic";
 import IconButtonIcon from "./icon-button/icon";
 import IconButtonLink from "./icon-button/link";
-import IconButtonLooks from "./icon-button/looks";
 import IconButtonOwnIcon from "./icon-button/own-icon";
+import IconButtonStates from "./icon-button/states";
+import IconButtonTone from "./icon-button/tone";
+import IconButtonVariant from "./icon-button/variant";
+import TextFieldBasic from "./text-field/basic";
 import TextFieldIcon from "./text-field/icon";
 import TextFieldStates from "./text-field/states";
 import TextFieldTypes from "./text-field/types";
@@ -25,18 +32,25 @@ import { ThemePicker } from "./theme/picker";
 
 /** Every example in the articles, by the path of its file. /checks/examples shows them all. */
 export const examples = {
-  "button/looks": ButtonLooks,
+  "button/basic": ButtonBasic,
+  "button/variant": ButtonVariant,
+  "button/tone": ButtonTone,
+  "button/size": ButtonSize,
   "button/pending": ButtonPending,
   "button/save": ButtonSave,
   "button/disabled": ButtonDisabled,
   "button/link": ButtonLink,
-  "icon-button/looks": IconButtonLooks,
+  "icon-button/basic": IconButtonBasic,
+  "icon-button/variant": IconButtonVariant,
+  "icon-button/tone": IconButtonTone,
+  "icon-button/states": IconButtonStates,
   "icon-button/link": IconButtonLink,
   "icon-button/own-icon": IconButtonOwnIcon,
   "icon-button/icon": IconButtonIcon,
   "field/basic": FieldBasic,
   "field/validate": FieldValidate,
   "field/server-error": FieldServerError,
+  "text-field/basic": TextFieldBasic,
   "text-field/types": TextFieldTypes,
   "text-field/icon": TextFieldIcon,
   "text-field/value": TextFieldValue,

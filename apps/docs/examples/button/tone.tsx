@@ -1,19 +1,20 @@
 import { Button } from "@tidebase-ui/react";
 
-export default function Looks() {
+export default function Tone() {
   return (
     <>
-      <Button>저장</Button>
-      <Button tone="neutral">다음</Button>
-      <Button tone="danger">모두 지우기</Button>
-      <Button variant="subtle">더 보기</Button>
+      <Button tone="brand">brand</Button>
+      <Button tone="neutral">neutral</Button>
+      <Button tone="danger">danger</Button>
+      <Button variant="subtle" tone="brand">
+        brand
+      </Button>
       <Button variant="subtle" tone="neutral">
-        취소
+        neutral
       </Button>
       <Button variant="subtle" tone="danger">
-        지우기
+        danger
       </Button>
-      <Button size="small">작게</Button>
     </>
   );
 }

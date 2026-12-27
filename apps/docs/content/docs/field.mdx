@@ -1,19 +1,16 @@
 ---
 title: 입력 틀
+component: Field
 description: 입력창에 이름표, 설명, 오류를 붙인다. 브라우저의 검사, 직접 만든 검사, 서버의 오류를 한 자리에 보여 준다.
 ---
 
-```tsx
-import { Field, TextField } from "@tidebase-ui/react";
-```
+<Example name="field/basic" withImports />
 
 ## 이름표와 설명
 
 `Field` 안에 입력창 하나를 넣는다. `id`나 `aria-describedby`를 적지 않아도 이름표, 설명, 오류가 입력창에 이어진다. 입력창에 포커스가 가면 스크린리더가 함께 읽는다. 자바스크립트가 준비되기 전의 HTML에도 이어져 있다.
 
-<Example name="field/basic" />
-
-`required`, `disabled` 같은 값은 `Field`가 아니라 입력창에 적는다. 입력창에 `required`가 있으면 이름표 옆에 "필수"가 보인다. 이 말은 [한국어 문구 묶음](/#5-한국어-문구-묶음을-넣는다)에서 오고, `requiredLabel`로 바꾼다.
+`required`, `disabled` 같은 값은 `Field`가 아니라 입력창에 적는다. 입력창에 `required`가 있으면 이름표 옆에 "필수"가 보인다. 이 말은 [한국어 문구 묶음](/install#5-한국어-문구-묶음을-넣는다)에서 오고, `requiredLabel`로 바꾼다.
 
 ## 검사
 
