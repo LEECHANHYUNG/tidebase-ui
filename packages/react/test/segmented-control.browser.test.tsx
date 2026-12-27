@@ -1232,6 +1232,81 @@ describe("a reset counts from the next line on", () => {
   });
 });
 
+describe("saving, clearing and choosing the same item once more", () => {
+  const seen: string[] = [];
+  /** The product clears everything once it has the value, as an app does after saving. */
+  function Saving({ isHeld, by }: { isHeld: boolean; by: "onSubmit" | "action" }) {
+    const [value, setValue] = useState("out");
+    const save = (data: FormData) => seen.push(`sent ${data.get("kind")}, shown ${chosen()}`);
+    return (
+      <form
+        {...(by === "action"
+          ? {
+              action(data: FormData) {
+                save(data);
+                setValue("out");
+              },
+            }
+          : {
+              onSubmit(event) {
+                event.preventDefault();
+                save(new FormData(event.currentTarget));
+                event.currentTarget.reset();
+                setValue("out");
+              },
+            })}
+      >
+        {inField({
+          name: "kind",
+          ...(isHeld && { value }),
+          onValueChange(next) {
+            seen.push(`heard ${next}`);
+            setValue(next);
+          },
+          validate: (next) => void seen.push(`checked ${next}`),
+        })}
+        <Save />
+      </form>
+    );
+  }
+  const ways = {
+    async mouse() {
+      await radio("In").click();
+      await expect.element(radio("In")).toBeChecked();
+      await page.getByRole("button", { name: "Save" }).click();
+    },
+    async keyboard() {
+      (radio("Out").element() as HTMLElement).focus();
+      await userEvent.keyboard("{ArrowRight}");
+      await expect.element(radio("In")).toBeChecked();
+      await save();
+    },
+  };
+
+  describe.each(["onSubmit", "action"] as const)("%s", (by) => {
+    describe.each([
+      ["held by the product", true],
+      ["kept by the component", false],
+    ])("%s", (_name, isHeld) => {
+      test.each(["mouse", "keyboard"] as const)(
+        "both times what shows is sent, %s",
+        async (way) => {
+          seen.length = 0;
+          render(<Saving isHeld={isHeld} by={by} />);
+          await expect.element(radio("Out")).toBeChecked();
+          for (const _time of ["first", "second"]) {
+            await ways[way]();
+            await expect.poll(() => seen).toEqual(["heard in", "checked in", "sent in, shown In"]);
+            await expect.element(radio("Out")).toBeChecked();
+            expect(dataOf()).toEqual([["kind", "out"]]);
+            seen.length = 0;
+          }
+        },
+      );
+    });
+  });
+});
+
 describe("the chosen item is not on the page any more", () => {
   const lists = { spending: ["food", "bus"], income: ["pay", "gift"] };
   type List = keyof typeof lists;
