@@ -915,6 +915,15 @@ describe("a form that is read or sent from inside `onValueChange`", () => {
     expect(dataOf()).toEqual([["kind", "in"]]);
   });
 
+  test("so it is in a form that checks nothing", async () => {
+    const onSent = vi.fn();
+    const props = { isHeld: true, onChoose: send, onSent, noValidate: true };
+    render(<Instant {...props} keeps={(next) => (next === "moved" ? "in" : next)} />);
+    await radio("Moved").click();
+    expect(onSent.mock.calls).toEqual([["in"]]);
+    await expect.poll(chosen).toBe("In");
+  });
+
   test("a value that is accepted later gets there then", async () => {
     const onValueChange = vi.fn();
     let accept!: (value: string) => void;
@@ -931,6 +940,420 @@ describe("a form that is read or sent from inside `onValueChange`", () => {
     accept("in");
     await expect.poll(dataOf).toEqual([["kind", "in"]]);
     expect(chosen()).toBe("In");
+  });
+});
+
+/**
+ * What a function of the product does, in this order. `other` changes something else, and
+ * `later` waits until everything that is not a timer is over.
+ */
+type Step = "take" | "reset" | "send" | "read" | "other" | "later";
+
+describe("a reset counts from the next line on", () => {
+  type Way = "a field" | "no field" | "form=id" | "a shadow root";
+  interface ProductProps extends Props {
+    steps: Step[];
+    isHeld: boolean;
+    onLog: (what: string, value: unknown) => void;
+    way?: Way;
+    noValidate?: boolean;
+    hasAction?: boolean;
+    onReset?: (event: { preventDefault(): void }) => void;
+  }
+  /** Does all `steps` in `onValueChange`. */
+  function Product({
+    steps,
+    isHeld,
+    onLog,
+    way = "a field",
+    noValidate,
+    hasAction,
+    onReset,
+    ...props
+  }: ProductProps) {
+    const [value, setValue] = useState("out");
+    const [times, setTimes] = useState(0);
+    const form = useRef<HTMLFormElement>(null);
+    const kindOf = (data: FormData) => data.get("kind");
+    const own: Props = {
+      name: "kind",
+      ...(isHeld && { value }),
+      ...(way === "form=id" && { form: "far" }),
+      async onValueChange(next) {
+        for (const step of steps) {
+          if (step === "take") setValue(next);
+          if (step === "other") setTimes((it) => it + 1);
+          if (step === "reset") form.current!.reset();
+          if (step === "send") form.current!.requestSubmit();
+          if (step === "read") onLog("read", kindOf(new FormData(form.current!)));
+          if (step === "later") for (let i = 0; i < 20; i++) await undefined;
+        }
+      },
+      ...props,
+    };
+    const control = way === "no field" ? <Kind aria-label="Kind" {...own} /> : inField(own);
+    return (
+      <>
+        <form
+          id="far"
+          ref={form}
+          noValidate={noValidate}
+          data-times={times}
+          onReset={onReset}
+          {...(hasAction
+            ? { action: (data: FormData) => onLog("sent", kindOf(data)) }
+            : {
+                onSubmit(event) {
+                  event.preventDefault();
+                  onLog("sent", kindOf(new FormData(event.currentTarget)));
+                },
+              })}
+        >
+          {way !== "form=id" && control}
+        </form>
+        {way === "form=id" && control}
+      </>
+    );
+  }
+  /** Chooses "In", and returns what the product got to see until everything was over. */
+  async function chooseIn(props: Omit<ProductProps, "onLog">) {
+    const log: unknown[] = [];
+    const ui = <Product {...props} onLog={(what, value) => log.push(`${what} ${value}`)} />;
+    if (props.way !== "a shadow root") {
+      render(ui);
+      await radio("In").click();
+      await settle();
+      const form = container.querySelector("form")!;
+      return { log, shown: chosen(), now: new FormData(form).get("kind") };
+    }
+    const shadow = container.attachShadow({ mode: "open" });
+    const root = createRoot(shadow.appendChild(document.createElement("div")));
+    try {
+      root.render(ui);
+      const shown = () => shadow.querySelector('[aria-checked="true"]')?.textContent;
+      await expect.poll(shown).toBe("Out");
+      await userEvent.click(shadow.querySelectorAll("[role=radio]")[1]!);
+      await settle();
+      const now = new FormData(shadow.querySelector("form")!).get("kind");
+      return { log, shown: shown(), now };
+    } finally {
+      root.unmount();
+    }
+  }
+  const holders = [
+    ["held by the product", true],
+    ["kept by the component", false],
+  ] as const;
+  const places: [string, Partial<ProductProps>][] = [
+    ["in a field", {}],
+    ["in a form that checks nothing", { noValidate: true }],
+    ["with an action", { hasAction: true }],
+    ["with an action that checks nothing", { hasAction: true, noValidate: true }],
+    ["without a field", { way: "no field" }],
+    ["with form=id", { way: "form=id" }],
+    ["in a shadow root", { way: "a shadow root" }],
+  ];
+
+  describe.each(holders)("%s", (_name, isHeld) => {
+    test.each(places)("it is read and sent, %s", async (_place, props) => {
+      const steps: Step[] = ["reset", "read", "send", "later", "read"];
+      expect(await chooseIn({ steps, isHeld, ...props })).toEqual({
+        log: expect.arrayContaining(["sent out"]),
+        shown: "Out",
+        now: "out",
+      });
+    });
+
+    test("what is read does not change until the screen has followed", async () => {
+      const steps: Step[] = ["reset", "read", "other", "send", "read", "later", "read"];
+      const { log } = await chooseIn({ steps, isHeld });
+      expect(log).toEqual(["read out", "sent out", "read out", "read out"]);
+    });
+
+    test("`validate` gets the value that is sent", async () => {
+      const validate = vi.fn((value: string) => (value === "in" ? "No income." : undefined));
+      const { log } = await chooseIn({ steps: ["other", "reset", "send"], isHeld, validate });
+      expect(log).toEqual(["sent out"]);
+      expect(new Set(validate.mock.calls.flat())).toEqual(new Set(["out"]));
+      expect(errorOf()).toBe("");
+    });
+
+    // The handler of the product runs after everything that listens on the way down.
+    test.each(places)("the product can still stop it, %s", async (_place, props) => {
+      const steps: Step[] = ["take", "reset", "read", "send"];
+      const onReset = (event: { preventDefault(): void }) => event.preventDefault();
+      const { log, shown } = await chooseIn({ steps, isHeld, onReset, ...props });
+      expect(log.slice(0, 2)).toEqual(["read in", "sent in"]);
+      // After an action React resets the form by itself, and the product stops that as well.
+      expect(shown).toBe("In");
+    });
+
+    test("nobody listens to a reset that is stopped at the very end", async () => {
+      const stop = (event: Event) => event.preventDefault();
+      window.addEventListener("reset", stop);
+      try {
+        const steps: Step[] = ["take", "reset", "read", "send"];
+        expect(await chooseIn({ steps, isHeld })).toEqual({
+          log: ["read in", "sent in"],
+          shown: "In",
+          now: "in",
+        });
+      } finally {
+        window.removeEventListener("reset", stop);
+      }
+    });
+
+    test("later as well, outside of `onValueChange`", async () => {
+      render(<Product steps={["take"]} isHeld={isHeld} onLog={() => {}} />);
+      await radio("In").click();
+      await expect.poll(dataOf).toEqual([["kind", "in"]]);
+      container.querySelector("form")!.reset();
+      const expected = isHeld ? "in" : "out";
+      expect(dataOf()).toEqual([["kind", expected]]);
+      await settle();
+      expect(dataOf()).toEqual([["kind", expected]]);
+      expect(chosen()).toBe(isHeld ? "In" : "Out");
+    });
+  });
+
+  test.each(places)("a value that is taken after the reset is sent, %s", async (_place, props) => {
+    const steps: Step[] = ["reset", "take", "send"];
+    const { log, shown, now } = await chooseIn({ steps, isHeld: true, ...props });
+    expect({ log, shown, now }).toEqual({ log: ["sent in"], shown: "In", now: "in" });
+  });
+
+  test("the product can put another value there after the reset", async () => {
+    const log: unknown[] = [];
+    function Replacing() {
+      const [value, setValue] = useState("out");
+      const form = useRef<HTMLFormElement>(null);
+      const onValueChange = () => {
+        form.current!.reset();
+        setValue("moved");
+        form.current!.requestSubmit();
+      };
+      return (
+        <form
+          ref={form}
+          noValidate
+          onSubmit={(event) => {
+            event.preventDefault();
+            log.push(...new FormData(event.currentTarget));
+          }}
+        >
+          {inField({ name: "kind", value, onValueChange })}
+        </form>
+      );
+    }
+    render(<Replacing />);
+    await radio("In").click();
+    await expect.poll(chosen).toBe("Moved");
+    expect(log).toEqual([["kind", "moved"]]);
+  });
+
+  // Without the error nobody would know why nothing was sent.
+  describe("the value that is back is wrong: its error stays", () => {
+    const validate = (value: string) => (value === "out" ? "No spending." : undefined);
+    const checked = places.filter(
+      // These show no error of ours. Nothing outside of a shadow root hears of a `submit`.
+      ([, { way, noValidate }]) => way !== "no field" && !noValidate && way !== "a shadow root",
+    );
+
+    describe.each(holders)("%s", (_name, isHeld) => {
+      test.each(checked)("reset and sent in `onValueChange`, %s", async (_place, props) => {
+        const steps: Step[] = ["reset", "send"];
+        const result = await chooseIn({ steps, isHeld, validate, ...props });
+        expect(result).toEqual({ log: [], shown: "Out", now: "out" });
+        expect(errorOf()).toBe("No spending.");
+        await expect.element(group()).toHaveAttribute("aria-invalid", "true");
+      });
+    });
+
+    test.each(["showed before", "is new"])("sent later, the error %s", async (which) => {
+      const log: unknown[] = [];
+      const onLog = (what: string, value: unknown) => log.push(`${what} ${value}`);
+      const both = (value: string) =>
+        validate(value) ?? (value === "in" ? "No income." : undefined);
+      const isWrong = which === "showed before";
+      render(
+        <Product steps={[]} isHeld={false} onLog={onLog} validate={isWrong ? both : validate} />,
+      );
+      await radio("In").click();
+      await expect.poll(dataOf).toEqual([["kind", "in"]]);
+      const form = container.querySelector("form")!;
+      if (isWrong) {
+        form.requestSubmit();
+        await expect.poll(errorOf).toBe("No income.");
+      }
+      form.reset();
+      form.requestSubmit();
+      await settle();
+      expect([chosen(), errorOf(), log]).toEqual(["Out", "No spending.", []]);
+      expect(dataOf()).toEqual([["kind", "out"]]);
+      // Another reset takes that one back too.
+      form.reset();
+      await expect.poll(errorOf).toBe("");
+      // And so does an item that nothing is wrong with.
+      form.requestSubmit();
+      await expect.poll(errorOf).toBe("No spending.");
+      await radio("Moved").click();
+      await expect.poll(errorOf).toBe("");
+    });
+  });
+
+  test("an empty first value: `required` stops the form right after the reset", async () => {
+    const onSubmit = vi.fn((event: { preventDefault(): void }) => event.preventDefault());
+    render(
+      <form onSubmit={onSubmit}>
+        {inField({
+          name: "kind",
+          defaultValue: "",
+          required: true,
+          children: (
+            <>
+              <SegmentedControlItem value="">Later</SegmentedControlItem>
+              <Items />
+            </>
+          ),
+        })}
+      </form>,
+    );
+    await radio("In").click();
+    await expect.poll(dataOf).toEqual([["kind", "in"]]);
+    const form = container.querySelector("form")!;
+    form.reset();
+    expect([dataOf(), form.checkValidity()]).toEqual([[["kind", ""]], false]);
+  });
+
+  test("`required` stops an empty value that is not the first one, and it is sent otherwise", async () => {
+    const form = (required: boolean) => (
+      <form>
+        {inField({
+          name: "kind",
+          required,
+          children: (
+            <>
+              <Items />
+              <SegmentedControlItem value="">Later</SegmentedControlItem>
+            </>
+          ),
+        })}
+      </form>
+    );
+    render(form(true));
+    await radio("Later").click();
+    await expect.poll(dataOf).toEqual([["kind", ""]]);
+    const isValid = () => container.querySelector("form")!.checkValidity();
+    expect(isValid()).toBe(false);
+    render(form(false));
+    await expect.poll(isValid).toBe(true);
+    expect(dataOf()).toEqual([["kind", ""]]);
+    container.querySelector("form")!.reset();
+    expect(dataOf()).toEqual([["kind", "out"]]);
+  });
+
+  test("a first value that no item has any more is not sent", async () => {
+    watchProblems();
+    const form = (values: string[]) => (
+      <form>
+        {inField({
+          name: "kind",
+          children: values.map((value) => (
+            <SegmentedControlItem key={value} value={value}>
+              {value}
+            </SegmentedControlItem>
+          )),
+        })}
+      </form>
+    );
+    render(form(["out", "in"]));
+    await radio("in").click();
+    render(form(["in", "moved"]));
+    await expect.element(radio("moved")).toBeVisible();
+    await expect.poll(dataOf).toEqual([["kind", "in"]]);
+    container.querySelector("form")!.reset();
+    expect(dataOf()).toEqual([]);
+    await expect.poll(chosen).toBe("");
+    expect(dataOf()).toEqual([]);
+    // It is back, and it is what the form was reset to.
+    render(form(["out", "in"]));
+    await expect.poll(chosen).toBe("out");
+    await expect.poll(dataOf).toEqual([["kind", "out"]]);
+  });
+});
+
+describe("saving, clearing and choosing the same item once more", () => {
+  const seen: string[] = [];
+  /** The product clears everything once it has the value, as an app does after saving. */
+  function Saving({ isHeld, by }: { isHeld: boolean; by: "onSubmit" | "action" }) {
+    const [value, setValue] = useState("out");
+    const save = (data: FormData) => seen.push(`sent ${data.get("kind")}, shown ${chosen()}`);
+    return (
+      <form
+        {...(by === "action"
+          ? {
+              action(data: FormData) {
+                save(data);
+                setValue("out");
+              },
+            }
+          : {
+              onSubmit(event) {
+                event.preventDefault();
+                save(new FormData(event.currentTarget));
+                event.currentTarget.reset();
+                setValue("out");
+              },
+            })}
+      >
+        {inField({
+          name: "kind",
+          ...(isHeld && { value }),
+          onValueChange(next) {
+            seen.push(`heard ${next}`);
+            setValue(next);
+          },
+          validate: (next) => void seen.push(`checked ${next}`),
+        })}
+        <Save />
+      </form>
+    );
+  }
+  const ways = {
+    async mouse() {
+      await radio("In").click();
+      await expect.element(radio("In")).toBeChecked();
+      await page.getByRole("button", { name: "Save" }).click();
+    },
+    async keyboard() {
+      (radio("Out").element() as HTMLElement).focus();
+      await userEvent.keyboard("{ArrowRight}");
+      await expect.element(radio("In")).toBeChecked();
+      await save();
+    },
+  };
+
+  describe.each(["onSubmit", "action"] as const)("%s", (by) => {
+    describe.each([
+      ["held by the product", true],
+      ["kept by the component", false],
+    ])("%s", (_name, isHeld) => {
+      test.each(["mouse", "keyboard"] as const)(
+        "both times what shows is sent, %s",
+        async (way) => {
+          seen.length = 0;
+          render(<Saving isHeld={isHeld} by={by} />);
+          await expect.element(radio("Out")).toBeChecked();
+          for (const _time of ["first", "second"]) {
+            await ways[way]();
+            await expect.poll(() => seen).toEqual(["heard in", "checked in", "sent in, shown In"]);
+            await expect.element(radio("Out")).toBeChecked();
+            expect(dataOf()).toEqual([["kind", "out"]]);
+            seen.length = 0;
+          }
+        },
+      );
+    });
   });
 });
 

@@ -80,7 +80,8 @@ test("on CI under Linux the comparison goes ahead", () => {
 });
 
 /** Runs small tests, which only say that they compare, the way the real ones are run. */
-describe("a run of the visual tests", () => {
+// Each test starts Vitest again, which can take longer than the usual 5 seconds on a slow CI.
+describe("a run of the visual tests", { timeout: 30_000 }, () => {
   let root: string;
   const write = (name: string, content: string) => {
     mkdirSync(dirname(join(root, name)), { recursive: true });
@@ -110,7 +111,12 @@ describe("a run of the visual tests", () => {
 
   function run() {
     const vitest = join(import.meta.dirname, "../node_modules/.bin/vitest");
-    const { status, stdout, stderr } = spawnSync(vitest, ["run"], { cwd: root, encoding: "utf8" });
+    const { status, stdout, stderr } = spawnSync(vitest, ["run"], {
+      cwd: root,
+      encoding: "utf8",
+      // The limit of the test cannot stop this call. Without its own it could wait forever.
+      timeout: 25_000,
+    });
     return { status, output: stdout + stderr };
   }
 

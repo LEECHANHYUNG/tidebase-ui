@@ -5,12 +5,14 @@ import {
   type Ref,
   useEffect,
   useImperativeHandle,
+  useLayoutEffect,
   useRef,
 } from "react";
 import { isComposing } from "./composition.ts";
 import { useFieldControl } from "./field-control.ts";
 import { type Keeper, useKept } from "./use-kept.ts";
 import type { ErrorMessages } from "./validation.ts";
+import { showToReact, watchReset } from "./watch-reset.ts";
 
 type Tag = HTMLInputElement | HTMLTextAreaElement;
 
@@ -69,10 +71,11 @@ export function useTextControl<Element extends Tag, Given extends Props<Element>
   // The list keeps a `ref` that stays the same from running again every time this draws.
   useImperativeHandle(ref, () => node.current as Element, []);
   const { value } = props as { value?: unknown };
-  const [shown, keeper] = useKept<unknown>(
+  const [shown, valueKeeper] = useKept<unknown>(
     value ?? undefined,
     () => (node.current as Element).value,
   );
+  const keeper = ownKeeper ?? valueKeeper;
   // biome-ignore lint/correctness/useExhaustiveDependencies: only about the moment React arrives.
   useEffect(() => {
     // The user can type before React arrives. React leaves that in the field but tells nobody,
@@ -84,18 +87,23 @@ export function useTextControl<Element extends Tag, Given extends Props<Element>
     untouched.value = String(value);
     if (node.current.value !== untouched.value) onValueChange?.(node.current.value);
   }, []);
+  const isHeld = value != null;
+  useLayoutEffect(() => {
+    const tag = node.current;
+    if (isHeld && tag) return watchReset(tag, () => showToReact(tag));
+  }, [isHeld]);
   const link = useFieldControl({
     component,
     input: node,
     validate: validate && (() => validate((node.current as Element).value)),
     errorMessages,
-    keeper: ownKeeper ?? keeper,
+    keeper,
     own: props,
   });
 
   return {
     ...props,
-    ...(value != null && { value: shown as string }),
+    ...(isHeld && { value: shown as string }),
     ...link,
     ref: node,
     "data-disabled": props.disabled ? "" : undefined,
@@ -108,6 +116,7 @@ export function useTextControl<Element extends Tag, Given extends Props<Element>
         ? (event: ChangeEvent<Element, Element>) => {
             // A product that sends the form in `onChange` can bring the old value back.
             const { value } = event.currentTarget;
+            keeper.letGo();
             onChange?.(event);
             onValueChange?.(value);
           }

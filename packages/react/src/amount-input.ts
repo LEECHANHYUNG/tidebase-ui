@@ -12,6 +12,8 @@ export interface AmountRules {
    * amount yet, or hold another one.
    */
   onSettled: () => void;
+  /** Runs when the text has followed a reset. Like in any other field, nobody is told of it. */
+  onReset: () => void;
 }
 
 interface Range {
@@ -55,13 +57,23 @@ export class AmountInput {
     this.#shown = this.#text;
   }
 
+  /** The amount that shows, also right after a reset. */
   get amount(): number | null {
+    this.#followReset();
     return toAmount(this.#shown);
   }
 
   /** Is there text that still has to be put right? The product may not know of it yet. */
   get isOpen(): boolean {
     return this.#isOpen;
+  }
+
+  /**
+   * Shows an amount of the product while an `<Activity>` hides the field. Nobody sees it, but the
+   * browser goes on checking whether there is any text.
+   */
+  showWhileAway(text: string): void {
+    if (this.#life?.aborted) this.#node.value = text;
   }
 
   /** Can run again after what it returns, for the same field. */
@@ -130,6 +142,13 @@ export class AmountInput {
     if (event.defaultPrevented) return;
     this.#isOpen = false;
     this.#accept(this.#node.value);
+    if (this.#isComposing) {
+      // Chromium drops the character and never says that it is over. If another browser goes on
+      // with it, that happens at the caret.
+      this.#isComposing = false;
+      this.#range = this.#selection();
+    }
+    this.#rules.onReset();
   }
 
   /** The user can type before React is there, and a form can be reset while nobody listens. */
@@ -145,9 +164,9 @@ export class AmountInput {
 
   #onBeforeInput(event: InputEvent): void {
     const { inputType, data } = event;
-    if (this.#isOwn || this.#isComposing || event.isComposing) return;
-    if (inputType.startsWith("history")) return;
+    if (this.#isOwn) return;
     this.#followReset();
+    if (this.#isComposing || event.isComposing || inputType.startsWith("history")) return;
     if (this.#isOpen) this.#settle();
     const range = this.#selection();
     this.#range = range;
@@ -206,6 +225,7 @@ export class AmountInput {
   }
 
   #onCompositionStart(): void {
+    this.#followReset();
     this.#isComposing = true;
     // After a character that is not put right yet, the range from before it still counts.
     if (!this.#isOpen) this.#range = this.#selection();

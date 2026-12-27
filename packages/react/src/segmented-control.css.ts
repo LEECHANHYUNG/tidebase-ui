@@ -28,5 +28,5 @@ export const input = style([
   },
 ]);
 
-/** The only one inside. Browsers give it some space, and most resets take that away. */
+/** Browsers give an option some space, and most resets take that away. */
 export const option = style({ padding: 0 });

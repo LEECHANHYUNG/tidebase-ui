@@ -41,6 +41,8 @@ interface Group {
   add(item: HTMLInputElement): () => void;
   /** The values that are on right now. */
   read(): string[];
+  /** From `useKept`. The checkboxes themselves keep nothing. */
+  keeper: Keeper;
   /** The user has turned one on or off, and these are on now. */
   changed(value: string[]): void;
 }
@@ -73,7 +75,7 @@ export function Checkbox({ className, style, hidden, ...props }: CheckboxProps) 
   const { ref, ...input } = useCheckControl(
     "Checkbox",
     group ? joinGroup(group, props) : props,
-    group && LEFT_TO_GROUP,
+    group && { keep: () => false, letGo: group.keeper.letGo },
   );
 
   const add = group?.add;
@@ -115,8 +117,6 @@ export function Checkbox({ className, style, hidden, ...props }: CheckboxProps) 
     </span>
   );
 }
-
-const LEFT_TO_GROUP: Keeper = { keep: () => false, letGo() {} };
 
 function joinGroup(group: Group, props: CheckboxProps): CheckboxProps {
   const value = props.value as string;
@@ -390,6 +390,7 @@ export function CheckboxGroup({
             errorId: field?.isInvalid ? field.errorId : undefined,
             add,
             read,
+            keeper,
             changed(next) {
               // The event came from a tag that the `Field` does not know.
               field?.changed();
