@@ -124,7 +124,7 @@ export function ProgressBar({
     // The name may come from another place, which is on the page by now.
     const ids = nameId?.split(/\s+/) ?? [];
     const root = track.current?.getRootNode() as Document | ShadowRoot | undefined;
-    if (ids.some((id) => root?.getElementById(id)?.textContent?.trim())) return;
+    if (ids.some((id) => hasName(root?.getElementById(id)))) return;
     console.error(
       "<ProgressBar>: it has no name for screen readers. Give it a `label`, or an `aria-labelledby` with the `id` of the text that names it.",
     );
@@ -171,6 +171,11 @@ export function ProgressBar({
     </div>
   );
 }
+
+/** Whether it has a text, or a picture that says something, such as an `<Icon label>`. */
+const hasName = (element: Element | null | undefined) =>
+  !!element?.textContent?.trim() || !!element?.matches(`:is(${NAMED}), :has(${NAMED})`);
+const NAMED = '[aria-label]:not([aria-label=""]), img[alt]:not([alt=""])';
 
 /**
  * Where `value` is between `min` (0) and `max` (1), and past them. `Infinity` is something out of

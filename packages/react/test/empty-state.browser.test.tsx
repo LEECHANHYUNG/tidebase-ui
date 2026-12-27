@@ -36,6 +36,24 @@ test("the title is an <h2>, or the heading that the product picks, in the same s
   expect(look(title(4).element())).toEqual(before);
 });
 
+test("the title wins over the text in `render`, but only if there is one", async () => {
+  const problems = watchProblems();
+  const title = () => container.querySelector("h3")?.textContent;
+  render(<EmptyState render={<h3>Of the heading</h3>}>Its own</EmptyState>);
+  await expect.poll(title).toBe("Its own");
+  for (const nothing of [false, null, undefined, ""]) {
+    render(
+      <EmptyState key={String(nothing)} render={<h3>Of the heading</h3>}>
+        {nothing}
+      </EmptyState>,
+    );
+    await expect.poll(title).toBe("Of the heading");
+  }
+  render(<EmptyState render={<h3>Of the heading</h3>}>{0}</EmptyState>);
+  await expect.poll(title).toBe("0");
+  expect(problems).toEqual([]);
+});
+
 test("the button works, and the icon is not read", async () => {
   const onClick = vi.fn();
   render(

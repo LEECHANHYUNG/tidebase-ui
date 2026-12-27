@@ -56,7 +56,8 @@ export function EmptyState({
     node: title,
     props: {
       className: styles.title,
-      children: children ?? (element?.props.children as ReactNode),
+      // Not only `??`: `condition && "…"` can be `false`.
+      children: children || children === 0 ? children : (element?.props.children as ReactNode),
     },
   });
 

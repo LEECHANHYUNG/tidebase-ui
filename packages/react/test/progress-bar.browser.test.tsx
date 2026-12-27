@@ -1,4 +1,4 @@
-import { koMessages, MessagesProvider, ProgressBar } from "@tidebase-ui/react";
+import { Icon, koMessages, MessagesProvider, ProgressBar } from "@tidebase-ui/react";
 import { type ComponentProps, createRef } from "react";
 import { afterEach, expect, test } from "vitest";
 import { commands, page } from "vitest/browser";
@@ -174,6 +174,32 @@ test("without a label only the bar is drawn, named by another text on the page",
   await expect.element(meter).toHaveAttribute("aria-valuetext", "79%");
   expect(meter.element().textContent).toBe("");
   expect(problems).toEqual([]);
+});
+
+test("a picture that says something is a name as well", async () => {
+  const problems = watchProblems();
+  render(
+    <>
+      <h2 id="icon">
+        <Icon label="Spent">
+          <svg viewBox="0 0 24 24" />
+        </Icon>
+      </h2>
+      <img id="picture" alt="Saved" />
+      <span id="empty">
+        <img alt="" />
+      </span>
+      <ProgressBar kind="meter" aria-labelledby="icon" value={79} />
+      <ProgressBar kind="meter" aria-labelledby="picture" value={79} />
+    </>,
+  );
+  await expect.element(page.getByRole("meter", { name: "Spent" })).toBeInTheDocument();
+  await expect.element(page.getByRole("meter", { name: "Saved" })).toBeInTheDocument();
+  // The bar looks for its name a moment after it is drawn.
+  await new Promise((done) => setTimeout(done, 50));
+  expect(problems).toEqual([]);
+  render(<ProgressBar kind="meter" aria-labelledby="empty" value={79} />);
+  await expect.poll(() => problems.join()).toContain("<ProgressBar>: it has no name");
 });
 
 test.each([
