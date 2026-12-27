@@ -62,6 +62,9 @@ export interface Control {
 /** Every control on the page, in no order. */
 const controls = new Set<Control>();
 
+/** A reset whose errors are not taken back yet, and what was checked since then. */
+let lastReset: { event: Event; checked: Set<Control> } | undefined;
+
 /** Hears of every control that goes away while `checkAll` draws, right before it does. */
 let onLeave: ((control: Control) => void) | undefined;
 
@@ -158,6 +161,10 @@ function checkAll(find: () => Control[]): Control | undefined {
     // Those that show come first: focus can only go to one of them.
     const errors = new Map(find().map((it) => [it, findError(it)]));
     for (const [control, check] of hidden) errors.set(control, check());
+    // While the event is still on its way, the values from before are there.
+    if (lastReset?.event.eventPhase === Event.NONE) {
+      for (const control of errors.keys()) lastReset.checked.add(control);
+    }
     const draw = () => {
       for (const [control, error] of errors) show(control, error);
     };
@@ -166,10 +173,12 @@ function checkAll(find: () => Control[]): Control | undefined {
     else draw();
     return first;
   } finally {
-    // The browser reads the form right after this, and the product can take the value until
-    // its function is over. This runs after both, and before anyone sees the page.
+    // Everyone who reads the form does that before the browser starts another task: the product
+    // in `onSubmit`, React for an action, and the browser itself, which reads it last. A microtask
+    // is too early. If the user has pressed the button, they run after every single listener, and
+    // this one is the first. No event can tell either, as the product can stop each of them.
     if (kept.length > 0) {
-      queueMicrotask(() =>
+      setTimeout(() =>
         flushSync(() => {
           for (const control of kept) control.letGo();
         }),
@@ -324,9 +333,14 @@ function onReset(event: Event): void {
   // answer of the server arrives. That answer has to stay. A control outside of the form
   // cannot know what it is waiting for, so there it stays in any case.
   const old = all.filter((it) => form.contains(it.input) && !it.isWaiting());
+  // The product can send the form right after this. An error of that is about the value that
+  // is back, and without it nobody would know why the form was not sent.
+  const checked = new Set<Control>();
+  lastReset = { event, checked };
   setTimeout(() => {
+    if (lastReset?.event === event) lastReset = undefined;
     if (event.defaultPrevented) return;
-    for (const control of all) show(control, undefined);
+    for (const control of all) if (!checked.has(control)) show(control, undefined);
     for (const control of old) control.changed();
   });
 }

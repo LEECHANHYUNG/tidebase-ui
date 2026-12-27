@@ -5,6 +5,7 @@ import {
   type Ref,
   useId,
   useImperativeHandle,
+  useInsertionEffect,
   useLayoutEffect,
   useReducer,
   useRef,
@@ -19,6 +20,7 @@ import { useMessages } from "./messages.tsx";
 import { useKept } from "./use-kept.ts";
 import { useTextControl } from "./use-text-control.ts";
 import type { ErrorMessages } from "./validation.ts";
+import { showToReact } from "./watch-reset.ts";
 
 /** What makes no sense for an amount, or would see its commas. */
 type LeftOut =
@@ -160,6 +162,11 @@ export function AmountField({
     markers: () => markersOf(currency, unit),
     onAmount: () => write(sent.current, editor.current?.amount),
     onSettled: tell,
+    onReset: () => {
+      if (isHeld && node.current) showToReact(node.current);
+      known.current = editor.current?.amount ?? null;
+      correct(sent.current, known.current);
+    },
   };
   // It also runs when an `<Activity>` shows the field again. The editor still knows everything.
   // biome-ignore lint/correctness/useExhaustiveDependencies: the effect below passes on the rest.
@@ -169,6 +176,9 @@ export function AmountField({
       editor.current = new AmountInput(tag, rules);
       // React wrote this text as if someone had typed it. It stays when `defaultValue` changes.
       if (isReady && text !== "") write(sent.current, toAmount(text));
+    } else if (isHeld) {
+      // There may have been a reset while nobody was listening.
+      showToReact(tag);
     }
     const own = editor.current;
     known.current = own.amount;
@@ -179,15 +189,16 @@ export function AmountField({
   useLayoutEffect(() => {
     const own = editor.current as AmountInput;
     const isOther = own.update(rules, shown);
-    // Only if it has to. From then on it no longer follows a new `defaultValue`. After going back
-    // to a page, Safari may have chosen neither option, and the form would leave the amount out.
-    const chosen = sent.current?.selectedOptions[0];
-    if (chosen?.value !== toSent(own.amount)) write(sent.current, own.amount);
+    correct(sent.current, own.amount);
     // The product hears of that change once the text is put right.
     if (own.isOpen) return;
     if (isOther && !isHeld) tell();
     else known.current = own.amount;
   });
+  // This kind of effect also runs while an `<Activity>` hides the field.
+  useInsertionEffect(() => {
+    if (isHeld) editor.current?.showWhileAway(text);
+  }, [isHeld, text]);
 
   const given = isHeld ? value : defaultValue;
   const isWrong = given != null && !isShowable(given, decimals);
@@ -255,6 +266,15 @@ function write(tag: HTMLSelectElement | null, amount: number | null | undefined)
   if (!typed) return;
   typed.value = toSent(amount);
   typed.selected = true;
+}
+
+/**
+ * Writes only if it has to. From then on the tag no longer follows a new `defaultValue`. After
+ * going back to a page, Safari may have chosen neither option, and the form would leave the
+ * amount out.
+ */
+function correct(tag: HTMLSelectElement | null, amount: number | null): void {
+  if (tag?.selectedOptions[0]?.value !== toSent(amount)) write(tag, amount);
 }
 
 function roomFor(unit: string): 1 | 2 | 3 | 4 {

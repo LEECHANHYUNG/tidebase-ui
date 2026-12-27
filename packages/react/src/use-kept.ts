@@ -4,7 +4,10 @@ import { useState } from "react";
 export interface Keeper {
   /** Call it right before React draws. Returns whether there is anything to keep. */
   keep(): boolean;
-  /** From here on the page shows the value of the product again. */
+  /**
+   * From here on the page shows the value of the product again. Also call it when the user makes
+   * another change: what was kept is an old value by then.
+   */
   letGo(): void;
 }
 
@@ -27,6 +30,8 @@ export function useKept<Value>(
 ): [Value | undefined, Keeper] {
   const [kept, setKept] = useState<{ now: Value; before: Value }>();
   const isKept = kept && value !== undefined && isSame(value, kept.before);
+  // The product has answered. Should it go back to the value from before, it means that one.
+  if (kept && !isKept) setKept(undefined);
   return [
     isKept ? kept.now : value,
     {
@@ -34,9 +39,10 @@ export function useKept<Value>(
         if (value === undefined) return false;
         const now = read();
         // The product has drawn this value, and React shows no other one once an event is over.
-        if (isSame(now, value)) return false;
-        setKept({ now, before: value });
-        return true;
+        // Something can be left from the last time, if the user has gone back since then.
+        const isOwn = isSame(now, value);
+        setKept(isOwn ? undefined : { now, before: value });
+        return !isOwn;
       },
       letGo: () => setKept(undefined),
     },

@@ -83,10 +83,11 @@ export function useCheckControl(
   const known = useRef<HTMLInputElement>(null);
   // The list keeps a `ref` that stays the same from running again every time this draws.
   useImperativeHandle(ref, () => node.current as HTMLInputElement, []);
-  const [checked, keeper] = useKept(
+  const [checked, ownKeeper] = useKept(
     props.checked,
     () => (node.current as HTMLInputElement).checked,
   );
+  const keeper = groupKeeper ?? ownKeeper;
 
   const isNew = useRef(true);
   useLayoutEffect(() => {
@@ -143,7 +144,7 @@ export function useCheckControl(
         ? () => validate((node.current as HTMLInputElement).checked)
         : undefined,
     errorMessages,
-    keeper: groupKeeper ?? keeper,
+    keeper,
     own: props,
   });
 
@@ -177,6 +178,7 @@ export function useCheckControl(
             const { currentTarget: tag } = event;
             // A product that sends the form in `onChange` can bring the old value back.
             const { checked } = tag;
+            keeper.letGo();
             onChange?.(event);
             onCheckedChange?.(checked);
             // The browser ends it with every press. Here it lasts as long as the product says.
