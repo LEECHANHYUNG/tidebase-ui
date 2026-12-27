@@ -27,8 +27,8 @@ export const content = style({
   borderRadius: vars.radius.menu,
   overflowX: "hidden",
   overflowY: "auto",
-  // The page below stays where it is at the end of a long menu.
-  overscrollBehavior: "contain",
+  // No `overscroll-behavior`: on a page that is zoomed in the menu can fill the screen, and then a
+  // finger on it has to be able to move on.
   outline: "none",
   backgroundColor: bg.raised.default,
   boxShadow: vars.shadow.high,
