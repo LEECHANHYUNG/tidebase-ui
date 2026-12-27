@@ -3,6 +3,7 @@
   "vcs": { "enabled": true, "clientKind": "git", "useIgnoreFile": true },
   "files": { "includes": ["**", "!**/*.md", "!pnpm-lock.yaml"] },
   "formatter": { "indentStyle": "space", "lineWidth": 100 },
+  "css": { "parser": { "tailwindDirectives": true } },
   "linter": {
     "rules": {
       "preset": "recommended",
@@ -28,6 +29,7 @@
       "path": "./tools/lint/no-raw-color.grit",
       "includes": [
         "packages/**",
+        "apps/docs/**",
         "apps/storybook/**",
         "!packages/tokens/src/primitives.ts",
         "!**/test/**"
@@ -35,7 +37,7 @@
     },
     {
       "path": "./tools/lint/no-raw-color-css.grit",
-      "includes": ["packages/**", "apps/storybook/**", "!**/test/**"]
+      "includes": ["packages/**", "apps/{docs,storybook}/**", "!**/test/**"]
     }
   ],
   "overrides": [

@@ -70,3 +70,42 @@ iOS 18.3 전의 Safari는 popover의 바깥을 눌러도 닫지 않는 문제([W
 | 두 화면 | **VoiceOver로** 아이콘 버튼에 차례로 초점을 둔다 | "더하기, 버튼", "내역, 링크"처럼 이름을 읽고 아이콘을 따로 읽지 않는다 | 확인 안 함 |
 | 두 화면 | **VoiceOver로** 맨 끝의 음식 아이콘에 초점을 둔다 | "식비, 이미지"라고 읽는다 | 확인 안 함 |
 | 두 화면 | **Windows의 실제 고대비 모드에서** 아이콘 버튼을 보고 `Tab`으로 옮겨 다닌다 | 버튼 테두리, 아이콘, 초점 테두리가 모두 보이고 `못 지움`은 색이 다르다 | 확인 안 함 |
+
+## 문서 사이트와 Storybook (#6)
+
+**아직 공개 주소가 없다.** 관리자가 Vercel을 연결하고 GitHub Pages를 켜야 생긴다. `main`에 합친 뒤 아래 순서로 한다.
+
+### Storybook: GitHub Pages 켜기
+
+1. 저장소의 Settings > Pages를 연다.
+2. Build and deployment의 Source를 `GitHub Actions`로 고른다. `Deploy from a branch`를 고르면 워크플로가 실패하면서 바꾸라고 알린다.
+3. Actions > Storybook > Run workflow를 누르고 `main`에서 돌린다. 다음부터는 `main`에 합칠 때마다 저절로 올라간다.
+4. 끝난 실행의 `Deploy`에 나온 주소를 휴대폰에서 연다.
+
+켜기 전에는 `main`에 합칠 때마다 워크플로가 "Pages가 꺼져 있어 건너뜀"을 남기고 성공으로 끝난다.
+
+### 문서 사이트: Vercel 연결하기
+
+1. Vercel에서 Add New > Project를 누르고 이 저장소를 고른다.
+2. **Root Directory를 `apps/docs`로 바꾼다.** 저장소의 파일로는 정할 수 없는 값이다. 프레임워크와 빌드 명령은 `apps/docs/vercel.json`에, Node.js 버전은 `apps/docs/package.json`에 있으니 그대로 둔다. `Include files outside the root directory in the Build Step`은 켜 둔다.
+3. Environment Variables에 `ENABLE_EXPERIMENTAL_COREPACK`을 `1`로 넣는다. Vercel이 `package.json`에 적힌 pnpm 버전을 쓰게 한다.
+4. Deploy를 누르고, 나온 주소를 휴대폰에서 연다.
+
+2번과 3번은 Vercel 문서를 보고 적었고 실제 계정에서 해 보지 않았다.
+
+### 확인할 것
+
+iOS 27.3 시뮬레이터의 Safari에서는 내 컴퓨터에서 켠 문서 사이트와 Storybook이 열렸고, 테마와 `/checks/csp`도 정상이었다. `버튼` 글의 `눌러서 저장`은 손가락 대신 스크립트로 눌러 봤다. 실제 iPhone과 공개 주소에서는 확인하지 않았다.
+
+| 화면 | 할 일 | 정상일 때 | 상태 |
+| --- | --- | --- | --- |
+| Vercel | 위의 4번까지 한다 | 배포가 끝나고 주소가 나온다 | 확인 안 함 |
+| 두 공개 주소 | 휴대폰에서 연다 | 문서 사이트의 첫 글과 Storybook이 열린다 | 확인 안 함 |
+| 문서 사이트의 `버튼` | `눌러서 저장`을 누른다 | 도는 표시가 나오고 횟수가 1 늘어난다. 글과 예제가 화면 밖으로 넘치지 않는다 | 확인 안 함 |
+| 문서 사이트의 `테마` | `어둡게`를 누르고 새로 고친다 | 처음부터 어둡다. 흰 화면이 번쩍이지 않는다 | 확인 안 함 |
+| 문서 사이트의 `/checks/csp` | `허용하지 않은 스크립트 넣기`를 누른다 | 버튼이 눌린다. 화면의 "실행되지 않았습니다"는 보지 않는다 | 확인 안 함 |
+| 문서 사이트 | **VoiceOver로** `버튼` 글의 `눌러서 저장`을 두 번 탭한다 | 잠시 뒤 한국어로 "처리 중"이라고 읽는다 | 확인 안 함 |
+| 문서 사이트 | **실제 한글 입력기로** 검색에 `버튼`을 친다 | 글자를 조합하는 동안에도 결과가 나온다 | 확인 안 함 |
+| Storybook | 휴대폰에서 메뉴를 열어 `Button`의 `Pending After Press`를 고르고 누른다 | 도는 표시가 나온다 | 확인 안 함 |
+
+**`/checks/csp`의 글로는 CSP가 켜졌는지 알 수 없다.** CSP가 없어서 스크립트가 실행돼도, React가 시작하면서 글을 "실행되지 않았습니다"로 되돌린다. CSP가 켜졌는지는 자동 테스트(`pnpm test:docs`)가 응답 헤더와 브라우저의 위반 기록으로 본다. 공개 주소에서는 `curl -sI <주소>/checks/csp`에 `content-security-policy`가 나오는지 본다.

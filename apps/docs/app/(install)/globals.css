@@ -1,0 +1,26 @@
+/* #region styles */
+@import "@tidebase-ui/react/styles.css";
+/* #endregion styles */
+
+/* #region reset */
+@layer tidebase.reset {
+  * {
+    box-sizing: border-box;
+  }
+  body {
+    margin: 0;
+    padding: var(--tide-space-page);
+    background: var(--tide-color-bg-page);
+    color: var(--tide-color-text-neutral);
+    font: var(--tide-font-body-size) / var(--tide-font-body-line-height) var(--tide-font-family);
+    word-break: keep-all;
+  }
+  button {
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+  }
+}
+/* #endregion reset */

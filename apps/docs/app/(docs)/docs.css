@@ -1,0 +1,65 @@
+/* #region layers */
+@layer theme, base, components, tidebase, utilities;
+@import "tailwindcss";
+@import "@tidebase-ui/react/styles.css";
+/* #endregion layers */
+@import "fumadocs-ui/css/neutral.css";
+@import "fumadocs-ui/css/preset.css";
+
+/* Fumadocs looks for a `dark` class. Here the theme is the attribute that tidebase sets. */
+@custom-variant dark {
+  &:where([data-theme="dark"], [data-theme="dark"] *) {
+    @slot;
+  }
+  @media (prefers-color-scheme: dark) {
+    &:where([data-theme="system"], [data-theme="system"] *) {
+      @slot;
+    }
+  }
+}
+
+/* The colors of Fumadocs are tokens too, so they follow the theme without rules for the dark one. */
+:root {
+  --default-font-family: var(--tide-font-family);
+  --color-fd-background: var(--tide-color-bg-page);
+  --color-fd-foreground: var(--tide-color-text-neutral);
+  --color-fd-muted: var(--tide-color-bg-inset);
+  --color-fd-muted-foreground: var(--tide-color-text-neutral-subtle);
+  --color-fd-popover: var(--tide-color-bg-raised);
+  --color-fd-popover-foreground: var(--tide-color-text-neutral);
+  --color-fd-card: var(--tide-color-bg-card);
+  --color-fd-card-foreground: var(--tide-color-text-neutral);
+  --color-fd-border: color-mix(in oklab, var(--tide-color-border-neutral) 35%, transparent);
+  --color-fd-primary: var(--tide-color-text-brand);
+  --color-fd-primary-foreground: var(--tide-color-text-on-bold);
+  --color-fd-secondary: var(--tide-color-bg-neutral-subtle);
+  --color-fd-secondary-foreground: var(--tide-color-text-neutral);
+  --color-fd-accent: var(--tide-color-bg-neutral-subtle);
+  --color-fd-accent-foreground: var(--tide-color-text-neutral);
+  --color-fd-ring: var(--tide-color-border-focus);
+}
+
+/* `color-scheme` comes with the theme, so this follows `system` as well. */
+.shiki:not(.not-fumadocs-codeblock *) code span,
+code.shiki:not(.not-fumadocs-code *) span {
+  color: light-dark(var(--shiki-light), var(--shiki-dark));
+}
+
+body {
+  word-break: keep-all;
+  overflow-wrap: break-word;
+}
+
+/* Only the frame around an example. What is inside gets its look from tidebase alone. */
+.example {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 16px;
+  margin-block: 1.5rem 0.5rem;
+  padding: 24px;
+  border: 1px solid var(--color-fd-border);
+  border-radius: var(--tide-radius-card);
+  background: var(--tide-color-bg-page);
+  color: var(--tide-color-text-neutral);
+}

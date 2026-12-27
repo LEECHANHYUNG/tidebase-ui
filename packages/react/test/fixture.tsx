@@ -1,4 +1,4 @@
-import { Button, Icon, IconButton } from "@tidebase-ui/react";
+import { Button, Icon, IconButton, koMessages, MessagesProvider } from "@tidebase-ui/react";
 import { Menu, MenuContent, MenuItem, MenuTrigger } from "@tidebase-ui/react/experimental";
 import { Plus } from "lucide-react";
 
@@ -88,10 +88,18 @@ export function Icons() {
   );
 }
 
+/** Built-in words that the product replaced. */
+export const Messages = () => (
+  <MessagesProvider messages={koMessages}>
+    <Button pending>저장</Button>
+  </MessagesProvider>
+);
+
 /** What the server can be asked to render. */
 export const fixtures = {
   menus: <TwoMenus />,
   buttons: <Buttons />,
   iconButtons: <IconButtons />,
   icons: <Icons />,
+  messages: <Messages />,
 };

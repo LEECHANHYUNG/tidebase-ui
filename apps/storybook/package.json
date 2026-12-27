@@ -6,7 +6,8 @@
     "clean": "rm -rf storybook-static",
     "build": "storybook build --quiet",
     "dev": "storybook dev -p 6006 --no-open",
-    "typecheck": "tsc -p ."
+    "typecheck": "tsc -p .",
+    "test": "vitest run"
   },
   "dependencies": {
     "@tidebase-ui/react": "workspace:*",
@@ -17,10 +18,13 @@
   "devDependencies": {
     "@storybook/addon-a11y": "^11.1.0",
     "@storybook/react-vite": "^11.1.0",
+    "@types/node": "catalog:",
     "@types/react": "catalog:",
     "@types/react-dom": "catalog:",
+    "playwright": "catalog:",
     "storybook": "^11.1.0",
     "typescript": "catalog:",
-    "vite": "catalog:"
+    "vite": "catalog:",
+    "vitest": "catalog:"
   }
 }

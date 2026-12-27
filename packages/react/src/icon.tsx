@@ -25,6 +25,7 @@ export interface IconProps
   "aria-label"?: never;
   /** Use `label`. */
   "aria-labelledby"?: never;
+  /** Receives the `<span>` around the icon. */
   ref?: Ref<HTMLSpanElement> | undefined;
 }
 
