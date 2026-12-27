@@ -962,6 +962,26 @@ describe("a submenu", () => {
   });
 });
 
+test("a long item breaks into lines where the page around the menu does not allow it", async () => {
+  await show(
+    <div style={{ whiteSpace: "nowrap" }}>
+      <Menu>
+        <MenuTrigger render={<Button>Edit</Button>} />
+        <MenuContent>
+          <MenuGroup label={"The title of a group ".repeat(4)}>
+            <MenuItem onSelect={() => {}}>{"A shop with a long name ".repeat(4)}</MenuItem>
+          </MenuGroup>
+        </MenuContent>
+      </Menu>
+    </div>,
+  );
+  await trigger().click();
+  await expect.element(menu()).toBeVisible();
+  // The menu cuts off what sticks out of it, so nothing may.
+  const { clientWidth, scrollWidth } = menu().element();
+  expect(scrollWidth).toBe(clientWidth);
+});
+
 test("lies above everything else on the page", async () => {
   await show(
     <div style={{ position: "relative", zIndex: 0, overflow: "hidden", height: 60 }}>

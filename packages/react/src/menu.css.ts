@@ -35,6 +35,8 @@ export const content = style({
   color: text.neutral.default,
   fontFamily: vars.font.family,
   textAlign: "start",
+  // It lies next to its trigger, so also in a table or a toolbar that keeps its text on one line.
+  whiteSpace: "normal",
   animation: `${appear} ${vars.duration.menu} ease-out`,
   selectors: {
     // It has focus itself while there is no item.
@@ -137,6 +139,7 @@ export const tick = style([
 export const chevron = style([mark, { selectors: { "&:dir(rtl)": { scale: "-1 1" } } }]);
 
 export const separator = style({
+  boxSizing: "border-box",
   height: 0,
   margin: 0,
   marginBlock: vars.space.menu,
@@ -146,6 +149,7 @@ export const separator = style({
 });
 
 export const title = style({
+  boxSizing: "border-box",
   paddingBlock: "8px 4px",
   paddingInline: space,
   color: text.neutral.subtle.default,
