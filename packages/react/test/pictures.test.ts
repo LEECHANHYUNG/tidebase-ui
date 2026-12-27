@@ -23,8 +23,8 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-/** The menu has no look of its own yet: ticket 17 takes it out. The provider never has one. */
-const WITHOUT_PICTURE = ["Menu", "MenuContent", "MenuItem", "MenuTrigger", "MessagesProvider"];
+/** The menu has no look of its own yet: ticket 17 takes it out. */
+const WITHOUT_PICTURE = ["Menu", "MenuContent", "MenuItem", "MenuTrigger"];
 
 /** The components of `names` that no code draws. Being named in a comment is not enough. */
 function findMissing(names: string[], code: string): string[] {

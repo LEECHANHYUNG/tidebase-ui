@@ -1,4 +1,9 @@
 import type { ComponentType } from "react";
+import AmountFieldBasic from "./amount-field/basic";
+import AmountFieldCurrency from "./amount-field/currency";
+import AmountFieldLimits from "./amount-field/limits";
+import AmountFieldStates from "./amount-field/states";
+import AmountFieldValue from "./amount-field/value";
 import ButtonDisabled from "./button/disabled";
 import ButtonLink from "./button/link";
 import ButtonLooks from "./button/looks";
@@ -37,6 +42,11 @@ export const examples = {
   "text-field/value": TextFieldValue,
   "text-field/states": TextFieldStates,
   "textarea/basic": TextareaBasic,
+  "amount-field/basic": AmountFieldBasic,
+  "amount-field/currency": AmountFieldCurrency,
+  "amount-field/limits": AmountFieldLimits,
+  "amount-field/value": AmountFieldValue,
+  "amount-field/states": AmountFieldStates,
   "theme/picker": ThemePicker,
 } satisfies Record<string, ComponentType>;
 

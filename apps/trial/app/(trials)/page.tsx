@@ -11,6 +11,7 @@ export default function Page() {
         <Link href="/keyboard">입력창 옆</Link>
         <Link href="/button">버튼</Link>
         <Link href="/form">입력창</Link>
+        <Link href="/amount">금액 입력창</Link>
         <Link href="/theme/server">테마: 서버 페이지</Link>
         <Link href="/theme/static">테마: 정적 페이지</Link>
       </nav>

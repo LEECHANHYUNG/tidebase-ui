@@ -1,4 +1,5 @@
 import { describe } from "vitest";
+import { checkAmounts } from "./amounts";
 import { checkForms } from "./forms";
 import { checkPages } from "./pages";
 import { checkThemes } from "./themes";
@@ -7,3 +8,4 @@ import { checkThemes } from "./themes";
 describe("pages", () => checkPages("dev"));
 describe("themes", () => checkThemes("dev"));
 describe("forms", () => checkForms("dev"));
+describe("amounts", () => checkAmounts("dev"));

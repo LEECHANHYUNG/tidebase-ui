@@ -62,7 +62,7 @@
 - **버튼이 이름표에 이어지면** 이름표를 누를 때 버튼도 눌린다. 선택 상자와 날짜 선택은 열린다. HTML이 원래 하는 일이다.
 - **묶음:** `role="group"`인 태그에 속성을 펼친다. 이름은 `aria-labelledby`로 이어진다. 이름표를 눌러도 포커스는 옮겨지지 않는다. 오류가 났을 때 포커스를 받을 수 있게 `tabIndex={-1}`을 적거나 `target`을 첫 번째 버튼으로 한다. 안쪽은 `<FieldContext value={undefined}>`로 감싼다. 감싸지 않으면 안쪽 체크박스가 묶음의 이름과 `id`를 받는다.
 - **라디오 묶음:** 첫 라디오만 `input`으로 넘기지 않는다. 다른 라디오를 골라도 서버의 오류가 남고, 첫 라디오가 비활성이면 `validate`가 돌지 않은 채 폼이 보내진다. 묶음의 값을 담은 숨긴 태그를 `input`으로 한다.
-- **보이는 글자와 보내는 값이 다르면** 보이는 `<input>`을 `input`으로 하고 `name`은 적지 않는다. 보내는 값은 `name`이 있는 `type="hidden"`에 따로 둔다. **검색형 선택 상자는 다르다.** 보이는 칸은 비어 있어도 고른 값이 있을 수 있으니, 고른 값을 담은 숨긴 `<select>`를 `input`으로, 보이는 칸을 `target`으로 한다. `useTextControl`은 둘을 나누지 못하므로 `useFieldControl`을 부르고, 조합 중의 `Enter`는 `composition.ts`로 막는다.
+- **보이는 글자와 보내는 값이 다르면** 보이는 `<input>`을 `input`으로 하고 `name`은 적지 않는다. 보내는 값은 `name`이 있는 숨긴 태그에 따로 둔다. **`type="hidden"`은 쓰지 않는다.** React가 다시 그릴 때마다 처음 값을 써 넣고 폼을 초기화해도 비지 않는다. 효과로 되돌려도 `<Activity>`로 숨긴 동안에는 효과가 돌지 않아 틀린 값이 간다. 본보기는 `amount-field.tsx`의 숨긴 `<select>`다. **검색형 선택 상자는 다르다.** 보이는 칸은 비어 있어도 고른 값이 있을 수 있으니, 고른 값을 담은 숨긴 `<select>`를 `input`으로, 보이는 칸을 `target`으로 한다. `useTextControl`은 둘을 나누지 못하므로 `useFieldControl`을 부르고, 조합 중의 `Enter`는 `composition.ts`로 막는다.
 - **상태:** 돌려받은 속성을 펼친 그 태그에 `data-required`와 `data-disabled`를 붙인다. `Field`가 이것을 보고 "필수"를 보여 주고 이름표의 색을 바꾼다. 안쪽의 항목에 붙인 것은 보지 않으니, 비활성인 항목이나 날짜는 이름표를 흐리게 하지 않는다. `<fieldset disabled>`는 저절로 알아차린다. 묶음은 `role`이 `group`이나 `radiogroup`일 때만 그렇다.
 - **`input` 이벤트 없이 값이 바뀌면** 서버의 오류가 저절로 사라지지 않는다. 값을 바꾸는 곳에서 `FieldContext`의 `changed()`를 부른다.
 - **글자 크기:** 글을 치는 칸은 `max(16px, …)`로 적는다. 더 작으면 iPhone의 Safari가 화면을 키운다.

@@ -1,4 +1,5 @@
 import {
+  AmountField,
   Button,
   Field,
   Icon,
@@ -10,7 +11,7 @@ import {
 } from "@tidebase-ui/react";
 import { Menu, MenuContent, MenuItem, MenuTrigger } from "@tidebase-ui/react/experimental";
 import { Plus } from "lucide-react";
-import { type ReactNode, useState } from "react";
+import { type ComponentProps, type ReactNode, useState } from "react";
 
 export function TwoMenus({ onAction = () => {} }: { onAction?: (action: string) => void }) {
   return (
@@ -198,6 +199,58 @@ export function FilledFields({ onValue = () => {} }: { onValue?: (value: string)
   );
 }
 
+/** The states of the field for amounts, by name. */
+export const amountStates = {
+  empty: { placeholder: "0" },
+  filled: { defaultValue: 18500 },
+  dollars: { currency: "USD", defaultValue: 1234.5 },
+  "long unit": { currency: "TWD", defaultValue: 1234 },
+  required: { required: true },
+  "read-only": { readOnly: true, defaultValue: 18500 },
+  disabled: { disabled: true, defaultValue: 18500 },
+  invalid: { defaultValue: 18500 },
+} satisfies Record<string, ComponentProps<typeof AmountField>>;
+
+/** Every state of the field for amounts, on a card like in the design. */
+export const AmountFields = () => (
+  <Card>
+    {Object.entries(amountStates).map(([name, state]) => (
+      <Field key={name} label={name} error={name === "invalid" ? "No such amount." : undefined}>
+        <AmountField {...state} />
+      </Field>
+    ))}
+  </Card>
+);
+
+/** Amounts as a server component would write them, and one that the product holds. */
+export function AmountsFromServer({ onValue = () => {} }: { onValue?: (value: unknown) => void }) {
+  const [held, setHeld] = useState<number | null>(1000);
+  return (
+    <MessagesProvider messages={koMessages}>
+      <form>
+        <Field label="금액">
+          <AmountField name="amount" defaultValue={12000} />
+        </Field>
+        <Field label="여행">
+          <AmountField name="trip" currency="USD" defaultValue={12.5} />
+        </Field>
+        <Field label="빈칸">
+          <AmountField name="empty" />
+        </Field>
+        <Field label="직접">
+          <AmountField
+            value={held}
+            onValueChange={(value) => {
+              setHeld(value);
+              onValue(value);
+            }}
+          />
+        </Field>
+      </form>
+    </MessagesProvider>
+  );
+}
+
 /** Dates that the product holds. The browser writes the first one in a shorter way. */
 export function Dates({ onValue = () => {} }: { onValue?: (name: string, value: string) => void }) {
   const [values, setValues] = useState<Record<string, string>>({
@@ -235,5 +288,6 @@ export const fixtures = {
   messages: <Messages />,
   fields: <FieldsFromServer />,
   filledFields: <FilledFields />,
+  amounts: <AmountsFromServer />,
   dates: <Dates />,
 };
