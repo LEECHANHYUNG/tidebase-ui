@@ -16,7 +16,7 @@ useBrowser();
 
 /** The parts in all the JavaScript that a browser loads for a page. */
 async function partsOf(path: string) {
-  const { page, problems, readScripts, close } = await open(url + path);
+  const { page, problems, readScripts, settle, close } = await open(url + path);
   // Next.js could hold something back until someone does something.
   for (const button of await page
     .locator('main button:not(:disabled, [aria-disabled="true"])')
@@ -24,7 +24,7 @@ async function partsOf(path: string) {
     // The one that closes a banner goes away with it.
     if (await button.evaluate((it) => it.isConnected)) await button.click();
   }
-  await page.waitForLoadState("networkidle");
+  await settle();
   const code = await readScripts();
   expect(problems).toEqual([]);
   await close();
