@@ -93,6 +93,23 @@ test("every command that tests something runs for a pull request", () => {
   expect(commands).toEqual(expect.arrayContaining(tests.map((name) => `pnpm ${name}`)));
 });
 
+test.each([
+  ["trial", "apps/trial"],
+  ["docs", "apps/docs"],
+])("the job `%s` installs every browser that the tests in %s open", (name, folder) => {
+  const opened = globSync("test/**/*.ts", { cwd: join(repository, folder) }).flatMap((file) => {
+    const code = read(join(folder, file));
+    const [, names = ""] = /import \{([^}]*)\} from "playwright"/.exec(code) ?? [];
+    return names.match(/\b(chromium|firefox|webkit)\b/g) ?? [];
+  });
+  const installed = (jobs[name]?.steps ?? []).flatMap(({ run = "", with: inputs }) => {
+    const [, names = ""] = /playwright install (.+)/.exec(run) ?? [];
+    return [inputs?.browser, ...names.split(" ")];
+  });
+  expect(opened).toContain("chromium");
+  expect(installed).toEqual(expect.arrayContaining([...new Set(opened)]));
+});
+
 describe("the job that compares pictures", () => {
   const steps = jobs.visual?.steps ?? [];
   const compares = steps.findIndex(({ run }) => run === "pnpm test:visual");

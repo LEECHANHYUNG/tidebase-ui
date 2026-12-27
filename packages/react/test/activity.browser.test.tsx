@@ -11,6 +11,8 @@ import { Activity, useState } from "react";
 import { describe, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { container, render, watchProblems } from "./render.tsx";
+// Without it, what only screen readers get takes up room and moves everything below it.
+import "@tidebase-ui/react/styles.css";
 
 /**
  * Forms with several steps, where the step before is hidden and not gone. React runs no
@@ -193,6 +195,20 @@ describe.each([
     await expect.element(page.getByText("Not this one either.")).not.toBeInTheDocument();
   });
 
+  test("a press reaches the item while a screen reader is told of the error", async () => {
+    render(<Steps isHeld={isHeld} isLeaving error="Not that one." />);
+    const region = () => document.querySelector("[data-tide-announcer]");
+    await expect.poll(() => region()?.textContent).toBe("Kind: Not that one.");
+    // Where it is for everything that is drawn after the first message. The words go as soon
+    // as focus arrives, in the middle of the press. If they took up room, the item would move
+    // away before the mouse is let go, and there would be no click on it.
+    document.body.prepend(region()!);
+    await radio("in").click();
+    await expect.poll(() => dataOf().kind).toBe("in");
+    await press("Back");
+    expect(chosen()).toEqual(["in"]);
+  });
+
   test("an item that goes away meanwhile takes its value along, and brings it back", async () => {
     watchProblems();
     render(<Steps isHeld={isHeld} />);
@@ -270,18 +286,20 @@ test("a step that starts hidden sends its first value", async () => {
 
 test.each(["visible", "hidden"] as const)("nothing listens once it is gone, %s", async (mode) => {
   const listening = new Set<unknown>();
-  const add = window.addEventListener.bind(window);
-  const remove = window.removeEventListener.bind(window);
-  vi.spyOn(window, "addEventListener").mockImplementation((...args: Parameters<typeof add>) => {
-    if (args[0] === "reset") listening.add(args[1]);
-    add(...args);
-  });
-  vi.spyOn(window, "removeEventListener").mockImplementation(
-    (...args: Parameters<typeof remove>) => {
-      if (args[0] === "reset") listening.delete(args[1]);
-      remove(...args);
-    },
-  );
+  for (const place of [window, document] as EventTarget[]) {
+    const add = place.addEventListener.bind(place);
+    const remove = place.removeEventListener.bind(place);
+    vi.spyOn(place, "addEventListener").mockImplementation((...args: Parameters<typeof add>) => {
+      if (args[0] === "reset") listening.add(args[1]);
+      add(...args);
+    });
+    vi.spyOn(place, "removeEventListener").mockImplementation(
+      (...args: Parameters<typeof remove>) => {
+        if (args[0] === "reset") listening.delete(args[1]);
+        remove(...args);
+      },
+    );
+  }
   const step = (mode: "visible" | "hidden") => (
     <form>
       <Activity mode={mode}>

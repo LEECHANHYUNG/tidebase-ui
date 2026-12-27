@@ -16,6 +16,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { createRoot } from "react-dom/client";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { commands, page, userEvent } from "vitest/browser";
 import "@tidebase-ui/react/styles.css";
@@ -477,6 +478,25 @@ describe("what screen readers are told", () => {
     expect(heard).toEqual([]);
   });
 
+  test("an error of an item that the product does not take is not said once that is gone", async () => {
+    const validate = vi.fn((value: string) => (value === "in" ? "Not today." : undefined));
+    const onValueChange = () => container.querySelector("form")!.requestSubmit();
+    render(
+      <form onSubmit={(event) => event.preventDefault()}>
+        {inField({ value: "out", onValueChange, validate })}
+      </form>,
+    );
+    await expect.element(group()).toBeVisible();
+    const heard = listen();
+    (radio("Out").element() as HTMLElement).focus();
+    await userEvent.keyboard("{ArrowRight}");
+    await wait();
+    expect(validate).toHaveBeenCalledWith("in");
+    expect([chosen(), errorOf()]).toEqual(["Out", ""]);
+    expect(heard).toEqual([]);
+    expect(document.querySelector("[data-tide-announcer]")?.textContent ?? "").toBe("");
+  });
+
   test("what the server said is not said on top of the focus that the product moves there", async () => {
     function Answered({ error, moves }: { error?: string; moves: boolean }) {
       useEffect(() => {
@@ -596,6 +616,25 @@ describe("in a form", () => {
     await settle();
     expect(chosen()).toBe("In");
     expect(dataOf()).toEqual([["kind", "in"]]);
+  });
+
+  test("a reset inside of a shadow root, which the event does not leave", async () => {
+    const shadow = container.attachShadow({ mode: "open" });
+    const root = createRoot(shadow.appendChild(document.createElement("div")));
+    try {
+      root.render(<form>{inField({ name: "kind" })}</form>);
+      const shown = () => shadow.querySelector('[aria-checked="true"]')?.textContent;
+      await expect.poll(shown).toBe("Out");
+      const form = shadow.querySelector("form")!;
+      await userEvent.click(shadow.querySelectorAll("[role=radio]")[1]!);
+      await expect.poll(shown).toBe("In");
+      expect(new FormData(form).get("kind")).toBe("in");
+      form.reset();
+      await expect.poll(shown).toBe("Out");
+      expect(new FormData(form).get("kind")).toBe("out");
+    } finally {
+      root.unmount();
+    }
   });
 
   test("a reset of another form changes nothing", async () => {
@@ -782,22 +821,64 @@ describe("a form that is read or sent from inside `onValueChange`", () => {
 
   test("a value that is sent before it is accepted is the one that is checked", async () => {
     const onSent = vi.fn();
+    const validate = vi.fn(forbidden);
     render(
       <Instant
         isHeld
         keeps={() => undefined}
         onChoose={send}
         onSent={onSent}
-        validate={forbidden}
+        validate={validate}
       />,
     );
     await radio("In").click();
-    await expect.poll(errorOf).toBe("No income.");
+    await settle();
+    expect(validate.mock.calls[0]).toEqual(["in"]);
     expect(onSent).not.toHaveBeenCalled();
+    // The item from before is back, and nothing is wrong with that one.
+    expect(chosen()).toBe("Out");
+    expect(dataOf()).toEqual([["kind", "out"]]);
+    expect(errorOf()).toBe("");
+    await expect.element(group()).not.toHaveAttribute("aria-invalid");
+    await expect.element(group()).not.toHaveAttribute("data-invalid");
     await radio("Moved").click();
     expect(onSent.mock.calls).toEqual([["moved"]]);
     await settle();
     expect(dataOf()).toEqual([["kind", "out"]]);
+  });
+
+  test("if the item from before is wrong as well, what is wrong with that one shows", async () => {
+    const onSent = vi.fn();
+    const validate = (value: string) => `Not ${value}.`;
+    const props = { keeps: () => undefined, onChoose: send, onSent, validate };
+    render(<Instant isHeld {...props} />);
+    await radio("In").click();
+    await settle();
+    expect(onSent).not.toHaveBeenCalled();
+    expect([chosen(), errorOf()]).toEqual(["Out", "Not out."]);
+    await expect.element(group()).toHaveAttribute("aria-invalid", "true");
+  });
+
+  test("what the server said about the item from before is there again", async () => {
+    const onSent = vi.fn();
+    const Answered = () => {
+      const form = useRef<HTMLFormElement>(null);
+      const onValueChange = () => form.current!.requestSubmit();
+      return (
+        <form ref={form} onSubmit={(event) => [event.preventDefault(), onSent()]}>
+          {inField(
+            { value: "out", onValueChange, validate: forbidden },
+            { error: "Not that one." },
+          )}
+        </form>
+      );
+    };
+    render(<Answered />);
+    await expect.poll(errorOf).toBe("Not that one.");
+    await radio("In").click();
+    await settle();
+    expect(onSent).not.toHaveBeenCalled();
+    expect([chosen(), errorOf()]).toEqual(["Out", "Not that one."]);
   });
 
   test("drawing something else meanwhile does not put the old value back", async () => {
@@ -835,14 +916,19 @@ describe("a form that is read or sent from inside `onValueChange`", () => {
   });
 
   test("a value that is accepted later gets there then", async () => {
+    const onValueChange = vi.fn();
+    let accept!: (value: string) => void;
     function Late() {
       const [value, setValue] = useState("out");
-      const onValueChange = (next: string) => void setTimeout(() => setValue(next), 30);
+      accept = setValue;
       return <form>{inField({ name: "kind", value, onValueChange })}</form>;
     }
     render(<Late />);
     await radio("In").click();
+    expect(onValueChange.mock.calls).toEqual([["in"]]);
     expect(dataOf()).toEqual([["kind", "out"]]);
+    expect(chosen()).toBe("Out");
+    accept("in");
     await expect.poll(dataOf).toEqual([["kind", "in"]]);
     expect(chosen()).toBe("In");
   });

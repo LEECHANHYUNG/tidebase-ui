@@ -21,6 +21,7 @@ import { FieldContext, useFieldControl } from "./field-control.ts";
 import { join } from "./join.ts";
 import * as styles from "./segmented-control.css.ts";
 import type { ErrorMessages } from "./validation.ts";
+import { watchReset } from "./watch-reset.ts";
 
 interface Options {
   value: string | undefined;
@@ -191,6 +192,8 @@ function createEntry() {
   let drawn: Drawn | undefined;
   let isAsking = false;
   let observer: MutationObserver | undefined;
+  let checkAgain = () => {};
+  let stopListening: (() => void) | undefined;
 
   function put(value: string, isChosen: boolean) {
     const option = select.current?.options[0];
@@ -215,19 +218,22 @@ function createEntry() {
     put(value, isChosen);
   }
 
-  function onReset(event: Event) {
-    if (!select.current || event.target !== select.current.form) return;
-    // Another listener can still stop the reset.
-    setTimeout(() => {
-      if (event.defaultPrevented || !drawn) return;
-      const { selection, initial } = drawn;
-      const before = selection.value();
-      if (initial !== undefined) selection.update({ value: initial });
-      // Hidden, nobody draws the items again. Otherwise that settles it.
-      if (selection.value() !== before) put(selection.value(), true);
-      // The browser has chosen the only <option> again, also if no item shows it.
-      else settle();
-    });
+  /** The same, for when the form had another value until now, and that may show an error. */
+  function settleAndCheck() {
+    const before = select.current?.value;
+    settle();
+    if (select.current?.value !== before) checkAgain();
+  }
+
+  function onReset() {
+    if (!drawn) return;
+    const { selection, initial } = drawn;
+    const before = selection.value();
+    if (initial !== undefined) selection.update({ value: initial });
+    // Hidden, nobody draws the items again. Otherwise that settles it.
+    if (selection.value() !== before) put(selection.value(), true);
+    // The browser has chosen the only <option> again, also if no item shows it.
+    else settle();
   }
 
   return {
@@ -239,20 +245,20 @@ function createEntry() {
     draw(next: Drawn) {
       drawn = next;
     },
-    /** Hears of a reset on the way down. Returns a function that stops it. */
+    /** Hears of every reset from now on, until `stop`. It needs the tag to be on the page. */
     listen() {
-      window.addEventListener("reset", onReset, true);
-      return () => window.removeEventListener("reset", onReset, true);
+      if (select.current) stopListening ??= watchReset(select.current, onReset);
+    },
+    stop() {
+      stopListening?.();
+      stopListening = undefined;
     },
     /** An item can come and go without the control being drawn. The observer ends with the tag. */
     watchItems(onChange: () => void) {
+      checkAgain = onChange;
       const group = select.current?.parentElement;
       if (observer || !group) return;
-      observer = new MutationObserver(() => {
-        const before = select.current?.selectedIndex;
-        settle();
-        if (select.current?.selectedIndex !== before) onChange();
-      });
+      observer = new MutationObserver(settleAndCheck);
       const attributeFilter = ["aria-checked"];
       observer.observe(group, { childList: true, subtree: true, attributeFilter });
     },
@@ -264,10 +270,11 @@ function createEntry() {
         tell();
       } finally {
         // React draws in a microtask that is ahead of this one. If it has drawn nothing, the
-        // product did not accept the value, or not yet.
+        // product did not accept the value, or not yet. It can have sent the form with it, and
+        // then what was wrong with that value must not stay with the one from before.
         queueMicrotask(() => {
           isAsking = false;
-          settle();
+          settleAndCheck();
         });
       }
     },
@@ -313,7 +320,9 @@ function Radios({
   }));
   // An effect of this kind is the only one that also runs while it is hidden.
   useInsertionEffect(() => entry.draw({ selection, held, initial }));
-  useInsertionEffect(() => entry.listen(), [entry]);
+  // It is taken back only when the control is gone for good, so what began goes on until then.
+  useInsertionEffect(() => () => entry.stop(), [entry]);
+  useLayoutEffect(() => entry.listen(), [entry]);
   // Choosing can hide the control before it is drawn. The `Field` hears of it now: once it shows
   // again, that would take back an answer that came in between. `changed` is always the same
   // function, so the first `field` is enough.
