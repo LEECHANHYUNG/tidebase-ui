@@ -51,21 +51,37 @@ test.each(articles)("%s on a wide screen: axe finds nothing", async (path) => {
 
 test("no link in an article or in the menu leads nowhere", async () => {
   const links = new Set<string>();
-  for (const path of articles) {
-    const { page, close } = await open(url + path, { viewport: DESKTOP });
-    const found = await page.evaluate(() =>
-      [...document.querySelectorAll("a[href]")].map((it) => (it as HTMLAnchorElement).href),
-    );
-    for (const link of found) if (link.startsWith(url)) links.add(link);
-    await close();
-  }
+  const waiting = articles.values();
+  const collectLinks = async () => {
+    for (const path of waiting) {
+      const { page, close } = await open(url + path, { viewport: DESKTOP });
+      const found = await page.evaluate(() =>
+        [...document.querySelectorAll("a[href]")].map((it) => (it as HTMLAnchorElement).href),
+      );
+      for (const link of found) if (link.startsWith(url)) links.add(link);
+      await close();
+    }
+  };
+  // Most of the time is spent waiting until the network of a page is quiet, so four are open at
+  // once. Not all of them, because the other test files need the processor too.
+  await Promise.all(Array.from({ length: 4 }, collectLinks));
   expect(links.size).toBeGreaterThan(articles.length);
+
+  const pages = new Map<string, { status: number; html: string }>();
+  const broken: string[] = [];
   for (const link of links) {
-    const response = await fetch(link);
-    expect(response.status, link).toBe(200);
+    const address = link.replace(/#.*/, "");
+    let target = pages.get(address);
+    if (!target) {
+      const response = await fetch(address);
+      target = { status: response.status, html: await response.text() };
+      pages.set(address, target);
+    }
     const id = decodeURIComponent(new URL(link).hash.slice(1));
-    if (id) expect(await response.text(), link).toContain(`id="${id}"`);
+    if (target.status !== 200) broken.push(`${link} answers ${target.status}`);
+    else if (id && !target.html.includes(`id="${id}"`)) broken.push(`${link} has no such id`);
   }
+  expect(broken).toEqual([]);
 });
 
 test("the tables in the built page are what the code says", async () => {
