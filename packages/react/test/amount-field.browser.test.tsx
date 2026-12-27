@@ -1302,6 +1302,44 @@ describe("a form", () => {
     },
   );
 
+  // More orders, and the other components: save-again.browser.test.tsx.
+  test.each(["onSubmit", "action"])(
+    "saved with the button and emptied by the product, by %s: the same is pasted and saved again",
+    async (by) => {
+      const saved = vi.fn();
+      function Page() {
+        const [value, setValue] = useState<number | null>(null);
+        const save = (data: FormData) => {
+          saved(data.get("amount"), tag().value, value);
+          setValue(null);
+        };
+        const onSubmit = (event: React.FormEvent<HTMLFormElement>) => {
+          event.preventDefault();
+          save(new FormData(event.currentTarget));
+          event.currentTarget.reset();
+        };
+        return (
+          <form {...(by === "action" ? { action: save } : { onSubmit })}>
+            <Field label="Amount">
+              <AmountField name="amount" required min={1} value={value} onValueChange={setValue} />
+            </Field>
+            <button>Save</button>
+          </form>
+        );
+      }
+      render(<Page />);
+      for (const times of [1, 2, 3]) {
+        await put("|");
+        await paste("8500");
+        await expect.element(box()).toHaveValue("8,500");
+        await page.getByRole("button", { name: "Save" }).click();
+        await settle();
+        expect(saved.mock.calls).toEqual(Array(times).fill(["8500", "8,500", 8500]));
+        expect([tag().value, sent()]).toEqual(["", ""]);
+      }
+    },
+  );
+
   test("a product that resets the form before the field hears of a deleted word", async () => {
     let isArmed = false;
     const onInputCapture = () => {

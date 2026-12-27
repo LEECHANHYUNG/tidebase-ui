@@ -62,7 +62,10 @@
   - **왜:** 폼을 보내면 `validation.ts`의 `checkAll`이 제품이 넣은 값을 먼저 그리고, 그 값을 검사해 보낸다. 제품이 `onValueChange`에서 새 값을 받기 전에 폼을 보내면, 이때 제품의 옛 값이 그려져 옛 값이 보내진다. `useKept`는 제품이 답할 때까지 사용자의 값을 돌려준다.
   - **어떻게:** 제품의 `value`와, 화면의 값을 읽는 함수를 넘긴다. 그리는 곳에는 모두 `value` 대신 돌려받은 값을 쓰고, 함께 나온 `keeper`를 `useFieldControl`에 넘긴다. 배열처럼 그릴 때마다 새로 만들어지는 값은 셋째 인자로 비교하는 함수를 넘긴다. 묶음은 안쪽 항목이 아니라 묶음이 한 번만 쓴다.
   - `useTextControl`과 `useCheckControl`은 이미 쓴다. 보이는 글자와 값이 달라 `useTextControl`에 `value`를 넘기지 않으면 `keeper`를 직접 넘긴다. 본보기는 `amount-field.tsx`다.
+  - 사용자가 값을 바꾸면 제품에 알리기 전에 `keeper.letGo()`를 부른다. 부르지 않으면 앞에 지킨 옛 값이 다음 저장에 섞일 수 있다.
+  - 폼을 초기화하면 React가 기억한 값도 화면에 맞춘다. 맞추지 않으면 같은 값을 다시 넣어도 `onChange`가 오지 않는다. 글은 `watch-reset.ts`의 `showToReact`를 쓴다.
   - 새 컴포넌트를 `send-while-setting.browser.test.tsx`의 `kinds`에 더한다. 값을 넣고 보내기, 보내고 받기, 끝내 받지 않기, 숨기며 보내기를 모두 본다.
+  - `save-again.browser.test.tsx`의 `kinds`에도 더한다. **저장 버튼은 테스트 도구로 진짜로 누른다.** `requestSubmit()`이나 `element.click()`으로는 폼을 읽기 전에 옛 값이 그려지는 문제가 보이지 않는다.
 - **버튼 안에 값을 보여 주면** 돌려받은 `aria-labelledby` 뒤에 값의 `id`를 붙인다. `aria-labelledby`가 버튼 안의 글을 덮어서, 붙이지 않으면 날짜를 골라도 스크린리더는 이름표만 읽는다. `role="combobox"`인 버튼은 값이 따로 읽혀 붙이지 않아도 된다.
 - **버튼이 이름표에 이어지면** 이름표를 누를 때 버튼도 눌린다. 선택 상자와 날짜 선택은 열린다. HTML이 원래 하는 일이다.
 - **묶음:** `role="group"`인 태그에 속성을 펼친다. 이름은 `aria-labelledby`로 이어진다. 이름표를 눌러도 포커스는 옮겨지지 않는다. 오류가 났을 때 포커스를 받을 수 있게 `tabIndex={-1}`을 적거나 `target`을 첫 번째 버튼으로 한다. 안쪽은 `<FieldContext value={undefined}>`로 감싼다. 감싸지 않으면 안쪽 체크박스가 묶음의 이름과 `id`를 받는다. 본보기는 `checkbox.tsx`의 `CheckboxGroup`이다. `target`이 안쪽 태그이면 묶음의 오류가 함께 읽히도록 그 태그의 `aria-describedby`에도 오류의 `id`를 넣고, `isGroup`을 켠 뒤 묶음에 이름이 있는지 직접 확인한다.

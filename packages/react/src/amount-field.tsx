@@ -19,6 +19,7 @@ import { useMessages } from "./messages.tsx";
 import { useKept } from "./use-kept.ts";
 import { useTextControl } from "./use-text-control.ts";
 import type { ErrorMessages } from "./validation.ts";
+import { showToReact } from "./watch-reset.ts";
 
 /** What makes no sense for an amount, or would see its commas. */
 type LeftOut =
@@ -161,6 +162,7 @@ export function AmountField({
     onAmount: () => write(sent.current, editor.current?.amount),
     onSettled: tell,
     onReset: () => {
+      if (isHeld && node.current) showToReact(node.current);
       known.current = editor.current?.amount ?? null;
       correct(sent.current, known.current);
     },
@@ -173,6 +175,9 @@ export function AmountField({
       editor.current = new AmountInput(tag, rules);
       // React wrote this text as if someone had typed it. It stays when `defaultValue` changes.
       if (isReady && text !== "") write(sent.current, toAmount(text));
+    } else if (isHeld) {
+      // There may have been a reset while nobody was listening.
+      showToReact(tag);
     }
     const own = editor.current;
     known.current = own.amount;

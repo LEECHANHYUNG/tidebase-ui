@@ -166,10 +166,12 @@ function checkAll(find: () => Control[]): Control | undefined {
     else draw();
     return first;
   } finally {
-    // The browser reads the form right after this, and the product can take the value until
-    // its function is over. This runs after both, and before anyone sees the page.
+    // Everyone who reads the form does that before the browser starts another task: the product
+    // in `onSubmit`, React for an action, and the browser itself, which reads it last. A microtask
+    // is too early. If the user has pressed the button, they run after every single listener, and
+    // this one is the first. No event can tell either, as the product can stop each of them.
     if (kept.length > 0) {
-      queueMicrotask(() =>
+      setTimeout(() =>
         flushSync(() => {
           for (const control of kept) control.letGo();
         }),
