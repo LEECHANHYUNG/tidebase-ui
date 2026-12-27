@@ -14,7 +14,7 @@ export interface PartAttributes {
   "aria-controls"?: string;
   "aria-label"?: string | undefined;
   "aria-labelledby"?: string | undefined;
-  "aria-checked"?: boolean;
+  "aria-checked"?: boolean | undefined;
   "aria-pressed"?: boolean;
   "aria-disabled"?: true | undefined;
   "aria-readonly"?: true | undefined;

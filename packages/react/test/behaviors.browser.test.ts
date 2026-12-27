@@ -64,10 +64,14 @@ test("createPopup opens and closes, and says so to assistive technology", async 
   await expect.element(page.getByRole("menu", { name: "fruit" })).not.toBeInTheDocument();
 });
 
-test("a popup without content on the page says what is missing", () => {
+test("a popup without content on the page says what is missing", async () => {
+  const problems = vi.spyOn(console, "error").mockImplementation(() => {});
   const { popup, content } = buildMenu("fruit", ["Apple"]);
   content.unmount();
-  expect(() => popup.open()).toThrow("both its trigger and its content");
+  popup.open();
+  expect(isShown(content)).toBe(false);
+  popup.close();
+  await vi.waitFor(() => expect(String(problems.mock.calls)).toContain("its `content` part"));
 });
 
 test("createRovingFocus follows the order on the page, not the order of mounting", async () => {
@@ -166,7 +170,7 @@ test("arrow keys enter the popup from a text field that kept focus", async () =>
   const input = document.body.appendChild(document.createElement("input"));
   const { popup, items } = buildMenu("fruit", ["Apple", "Pear"]);
   input.focus();
-  popup.open("keep");
+  popup.open("program", { focus: "keep" });
   await userEvent.keyboard("{ArrowDown}");
   expect(document.activeElement).toBe(items[0]?.element);
 });
@@ -215,7 +219,7 @@ describe("focus after closing", () => {
     expect(popup.isOpen()).toBe(false);
     expect(document.activeElement).toBe(input);
 
-    popup.open("keep");
+    popup.open("program", { focus: "keep" });
     await userEvent.keyboard("{Escape}");
     expect(popup.isOpen()).toBe(false);
     expect(document.activeElement).toBe(input);
@@ -231,7 +235,7 @@ describe("focus after closing", () => {
 
   test("does not go to the trigger if it was never in the popup", async () => {
     const { popup } = buildMenu("fruit", ["Apple"]);
-    popup.open("keep");
+    popup.open("program", { focus: "keep" });
     await userEvent.keyboard("{Escape}");
     expect(popup.isOpen()).toBe(false);
     expect(document.activeElement).toBe(document.body);

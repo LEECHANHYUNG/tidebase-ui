@@ -6,10 +6,12 @@ import {
   type HTMLAttributes,
   type ReactNode,
   type Ref,
+  type RefObject,
   use,
   useCallback,
   useId,
   useLayoutEffect,
+  useReducer,
   useRef,
   useState,
   useSyncExternalStore,
@@ -55,6 +57,20 @@ type WrittenOf<It> = It extends { attributes(options: never): infer Attributes }
   ? keyof Attributes & keyof PartAttributes
   : never;
 
+/** For a part that is more than a tag with attributes, such as one with a `render` prop. */
+export interface PartDrawing<Extra> {
+  /** What the part works on: a selector. On anything else it does nothing. */
+  selector?: string;
+  /**
+   * Draws the part. It is a hook, gets every prop that belongs on the tag, and those of `Extra`.
+   * `node` has to receive the tag. That can be another one later.
+   */
+  useDrawing(
+    props: Record<string, unknown> & Extra,
+    node: RefObject<HTMLElement | null>,
+  ): ReactNode;
+}
+
 export interface ReactParts<Behavior extends Assembly, Options> {
   /** Holds one assembly for the parts inside. Renders no element. */
   Root(props: RootProps<Options>): ReactNode;
@@ -69,6 +85,20 @@ export interface ReactParts<Behavior extends Assembly, Options> {
   ): (
     props: PartProps<Tag, WrittenOf<Behavior["parts"][Name]>> &
       WithOptions<OptionsOf<Behavior["parts"][Name]>>,
+  ) => ReactNode;
+  /** The same, but drawn by the caller. `Extra` are the props that it adds. */
+  part<
+    Name extends keyof Behavior["parts"] & string,
+    Tag extends keyof HTMLElementTagNameMap,
+    Extra extends object,
+  >(
+    name: Name,
+    tag: Tag,
+    drawing: PartDrawing<Extra>,
+  ): (
+    props: PartProps<Tag, WrittenOf<Behavior["parts"][Name]>> &
+      WithOptions<OptionsOf<Behavior["parts"][Name]>> &
+      Extra,
   ) => ReactNode;
   /**
    * Reads something from the assembly around it, and draws again when that changes. `read`
@@ -113,29 +143,43 @@ export function createReactParts<Behavior extends Assembly, Options = void>(
     return useSyncExternalStore(assembly.subscribe, snapshot, snapshot);
   }
 
-  function part(partName: string, tag: keyof HTMLElementTagNameMap) {
-    // biome-ignore lint/correctness/noComponentHookFactories: called once per part, when its module loads.
-    function PartComponent({
-      ref,
-      options,
-      ...props
-    }: { ref?: Ref<HTMLElement>; options?: unknown } & Record<string, unknown>) {
-      const assembly = check(use(Context), `The "${partName}" part`);
-      const current = assembly.parts[partName] as Part<unknown>;
-      // Compared by value, so a part renders again when its own attributes change
-      // and not on every notification.
-      const snapshot = () => JSON.stringify(current.attributes(options));
-      useSyncExternalStore(assembly.subscribe, snapshot, snapshot);
+  /** Connects the element to the part around it, and returns what belongs on the element. */
+  // biome-ignore lint/correctness/noComponentHookFactories: called once per component, when its module loads.
+  function usePart(
+    partName: string,
+    options: unknown,
+    element: RefObject<HTMLElement | null>,
+    /** Changes when `element` is another one. */
+    version = 0,
+    selector = "*",
+  ) {
+    const assembly = check(use(Context), `The "${partName}" part`);
+    const current = assembly.parts[partName] as Part<unknown>;
+    // Compared by value, so a part renders again when its own attributes change
+    // and not on every notification.
+    const snapshot = () => JSON.stringify(current.attributes(options));
+    useSyncExternalStore(assembly.subscribe, snapshot, snapshot);
 
+    const optionsKey = JSON.stringify(options);
+    // Not done in the ref: a caller's inline ref changes on every render, and
+    // mounting again would close the menu.
+    // biome-ignore lint/correctness/useExhaustiveDependencies: `options` is a new object every time, so its content decides.
+    useLayoutEffect(
+      () =>
+        element.current?.matches(selector) ? current.mount(element.current, options) : undefined,
+      [current, optionsKey, version, selector],
+    );
+    const { tabindex, ...attributes } = current.attributes(options);
+    return { ...attributes, tabIndex: tabindex };
+  }
+
+  type Given = { ref?: Ref<HTMLElement>; options?: unknown } & Record<string, unknown>;
+
+  function part(partName: string, tag: keyof HTMLElementTagNameMap, drawing?: PartDrawing<object>) {
+    // biome-ignore lint/correctness/noComponentHookFactories: called once per part, when its module loads.
+    function PartComponent({ ref, options, ...props }: Given) {
       const element = useRef<HTMLElement | null>(null);
-      const optionsKey = JSON.stringify(options);
-      // Not done in the ref: a caller's inline ref changes on every render, and
-      // mounting again would close the menu.
-      // biome-ignore lint/correctness/useExhaustiveDependencies: `options` is a new object every time, so its content decides.
-      useLayoutEffect(
-        () => (element.current ? current.mount(element.current, options) : undefined),
-        [current, optionsKey],
-      );
+      const attributes = usePart(partName, options, element);
       const setElement = useCallback(
         (node: HTMLElement | null) => {
           element.current = node;
@@ -144,18 +188,39 @@ export function createReactParts<Behavior extends Assembly, Options = void>(
         },
         [ref],
       );
-
-      const { tabindex, ...attributes } = current.attributes(options);
-      return createElement(tag, {
-        ...props,
-        ...attributes,
-        tabIndex: tabindex,
-        ref: setElement,
-      });
+      return createElement(tag, { ...props, ...attributes, ref: setElement });
     }
-    PartComponent.displayName = `${name}.${partName}`;
-    return PartComponent;
+
+    // biome-ignore lint/correctness/noComponentHookFactories: called once per part, when its module loads.
+    function DrawnPart({ options, ...props }: Given) {
+      const { selector, useDrawing } = drawing as PartDrawing<object>;
+      const [version, changeVersion] = useReducer((it: number) => it + 1, 0);
+      const [node] = useState(() => watchNode(changeVersion));
+      const attributes = usePart(partName, options, node, version, selector);
+      return useDrawing({ ...props, ...attributes }, node);
+    }
+
+    return Object.assign(drawing ? DrawnPart : PartComponent, {
+      displayName: `${name}.${partName}`,
+    });
   }
 
   return { Root, part, useBehavior } as ReactParts<Behavior, Options>;
+}
+
+/** A ref that says when it receives another tag than before. */
+function watchNode(onChange: () => void): RefObject<HTMLElement | null> {
+  let current: HTMLElement | null = null;
+  let last: HTMLElement | null = null;
+  return {
+    get current() {
+      return current;
+    },
+    set current(node) {
+      current = node;
+      if (!node || node === last) return;
+      if (last) onChange();
+      last = node;
+    },
+  };
 }

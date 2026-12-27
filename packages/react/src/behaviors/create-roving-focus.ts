@@ -1,4 +1,5 @@
 import { createCheck } from "./create-check.ts";
+import { isRightToLeft } from "./elements.ts";
 import type { Optional, Part } from "./part.ts";
 
 export interface RovingFocusOptions<ItemRole extends string> {
@@ -50,6 +51,10 @@ export interface RovingFocus<ItemRole extends string = string> {
   setCurrent(value: string | undefined): void;
   /** The item an event happened in, if any. */
   itemOf(event: Event): HTMLElement | undefined;
+  /** The items that can have focus, in the order on the page. */
+  elements(): HTMLElement[];
+  /** Changes what is given and leaves the rest. */
+  update(changes: Pick<RovingFocusOptions<ItemRole>, "wrap">): void;
   /**
    * Listens for keys on the element that holds the items. `onMove` runs after a key has
    * moved focus, with the value of the item that has it now.
@@ -58,6 +63,9 @@ export interface RovingFocus<ItemRole extends string = string> {
   /** Runs when Tab goes to another item than before. Returns a function that unsubscribes. */
   subscribe(listener: () => void): () => void;
 }
+
+/** Keys that a group has used already. One around it, as with a submenu, leaves them alone. */
+const used = new WeakSet<Event>();
 
 interface Mounted {
   element: HTMLElement;
@@ -69,7 +77,8 @@ interface Mounted {
 export function createRovingFocus<const ItemRole extends string>(
   options: RovingFocusOptions<ItemRole>,
 ): RovingFocus<ItemRole> {
-  const { itemRole, keys = "vertical", wrap = true, homeAndEnd = true } = options;
+  const { itemRole, keys = "vertical", homeAndEnd = true } = options;
+  let { wrap = true } = options;
   const skipsDisabled = options.disabledItems === "skip";
   const isInTabOrder = !itemRole.startsWith("menuitem");
   const items = new Set<Mounted>();
@@ -188,6 +197,13 @@ export function createRovingFocus<const ItemRole extends string>(
       if (isInTabOrder) tabStop = findTabStop();
     },
     itemOf: (event) => mountedOf(event)?.element,
+    elements: () =>
+      inOrder()
+        .filter(canHaveFocus)
+        .map(({ element }) => element),
+    update(changes) {
+      wrap = changes.wrap ?? wrap;
+    },
     subscribe(listener) {
       listeners.add(listener);
       return () => {
@@ -202,9 +218,10 @@ export function createRovingFocus<const ItemRole extends string>(
       container.addEventListener(
         "keydown",
         (event) => {
-          if (event.ctrlKey || event.metaKey || event.altKey) return;
+          if (used.has(event) || event.ctrlKey || event.metaKey || event.altKey) return;
           const target = targetOf(event, container);
           if (!target) return;
+          used.add(event);
           // Also at the end of a list that does not wrap, or the page would scroll.
           event.preventDefault();
           if (target === "none") return;
@@ -253,8 +270,7 @@ function stepOf(
     if (key === "ArrowUp") return -1;
   }
   if (keys !== "vertical" && (key === "ArrowRight" || key === "ArrowLeft")) {
-    const isRightToLeft = getComputedStyle(container).direction === "rtl";
-    return (key === "ArrowRight") === isRightToLeft ? -1 : 1;
+    return (key === "ArrowRight") === isRightToLeft(container) ? -1 : 1;
   }
   return undefined;
 }
