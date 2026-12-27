@@ -87,6 +87,16 @@ export function Checkbox({ className, style, hidden, ...props }: CheckboxProps) 
     );
   }, [isLost]);
 
+  const ignored = (["checked", "defaultChecked", "name"] as const).find(
+    (it) => group !== undefined && props[it] !== undefined,
+  );
+  useEffect(() => {
+    if (process.env.NODE_ENV === "production" || !ignored) return;
+    console.error(
+      `<Checkbox>: its \`${ignored}\` has no effect, because the <CheckboxGroup> around it decides that. Leave it out, and give it to the group.`,
+    );
+  }, [ignored]);
+
   return (
     <span className={join(styles.root, className)} style={style} hidden={hidden}>
       <input

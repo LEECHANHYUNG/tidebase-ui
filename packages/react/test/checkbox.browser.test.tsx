@@ -615,7 +615,7 @@ describe("a group", () => {
     }
   });
 
-  test.each([
+  test.each<[string, string, ReactNode]>([
     ["without a name", "no name for screen readers", <CheckboxGroup>{null}</CheckboxGroup>],
     [
       "with a checkbox that it cannot know of",
@@ -624,6 +624,15 @@ describe("a group", () => {
         <Checkbox aria-label="Monday" />
       </CheckboxGroup>,
     ],
+    ...[{ checked: true }, { defaultChecked: true }, { name: "monday" }].map(
+      (props): [string, string, ReactNode] => [
+        `with a checkbox that has its own ${Object.keys(props)}`,
+        `\`${Object.keys(props)}\` has no effect`,
+        <CheckboxGroup key="0" aria-label="Days">
+          <Checkbox aria-label="Monday" value="Monday" {...props} />
+        </CheckboxGroup>,
+      ],
+    ),
   ])("warns %s", async (_name, warning, ui) => {
     const problems = watchProblems();
     render(ui);
