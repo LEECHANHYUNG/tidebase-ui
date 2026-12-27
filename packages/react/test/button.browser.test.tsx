@@ -31,7 +31,9 @@ afterEach(() => {
   document.querySelector("[data-tide-announcer]")?.remove();
   document.documentElement.removeAttribute("style");
   document.documentElement.removeAttribute("data-theme");
-  history.replaceState(null, "", location.pathname + location.search);
+  // Only after a test that followed a link. WebKit refuses more than 100 calls in 10 seconds,
+  // and the test files share a page, so a call after every test adds up to too many.
+  if (location.hash) history.replaceState(null, "", location.pathname + location.search);
 });
 
 describe("accessibility", () => {
