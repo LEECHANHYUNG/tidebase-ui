@@ -1,0 +1,103 @@
+name: Checks
+
+on:
+  # Without a list of branches, because pull requests are stacked on one another.
+  pull_request:
+  # Leaves a cache behind that every pull request can read.
+  push:
+    branches: [main]
+
+# Code from a fork runs here as well. It must find nothing to steal and nothing to change.
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  static:
+    name: Lint, types and changeset
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          # The changeset check compares with the branch below, which may not be main.
+          fetch-depth: 0
+      - uses: ./.github/actions/setup
+      - name: Look for a changeset
+        if: github.event_name == 'pull_request'
+        run: pnpm check-changeset "origin/$BASE_REF"
+        env:
+          BASE_REF: ${{ github.base_ref }}
+      - run: pnpm lint
+      - run: pnpm typecheck
+
+  build:
+    name: Build and sizes
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      # Before the build, so that it still meets the cache of an earlier run.
+      - run: pnpm compare-builds
+      - run: pnpm build
+      # Only this job saves the cache, and it runs builds only. Tests and type checks are
+      # never in there, so the other jobs cannot repeat an old "passed".
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .turbo/cache
+          key: turbo-${{ runner.os }}-${{ runner.arch }}-${{ github.run_id }}-${{ github.run_attempt }}
+      - run: pnpm size
+
+  browsers:
+    name: Tests in ${{ matrix.browser }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { browser: chromium, script: test }
+          - { browser: firefox, script: "test:firefox" }
+          - { browser: webkit, script: "test:webkit" }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+        with:
+          browser: ${{ matrix.browser }}
+      - run: pnpm ${{ matrix.script }}
+
+  trial:
+    name: Trial app
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+        with:
+          browser: chromium
+      - run: pnpm test:trial
+
+  # The one check to require before merging. GitHub counts a required check that was
+  # skipped as passed, so this one always runs and accepts nothing but success.
+  all-checks:
+    if: always()
+    needs: [static, build, browsers, trial]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - run: |
+          jq 'map_values(.result)' <<< "$NEEDS"
+          jq --exit-status 'all(.[]; .result == "success")' <<< "$NEEDS"
+        env:
+          NEEDS: ${{ toJSON(needs) }}

@@ -1,14 +1,20 @@
 {
   "$schema": "./node_modules/turbo/schema.json",
   // Files outside a package that change what its tasks produce.
-  "globalDependencies": ["tsconfig.base.json"],
-  "globalEnv": ["NODE_ENV"],
+  "globalDependencies": [".node-version", "pnpm-workspace.yaml", "tsconfig.base.json"],
+  // Turborepo hands CI and NODE_OPTIONS to every task whether or not they are listed here.
+  "globalEnv": ["CI", "NODE_ENV", "NODE_OPTIONS"],
   // By default every worktree writes to the cache of the main one.
   "cacheDir": ".turbo/cache",
+  // CI hands the cache on from run to run, so it would only ever grow.
+  "cacheMaxSize": "500MB",
   "remoteCache": { "enabled": false },
   "tasks": {
+    // The cache puts files back but never takes any away, so what a deleted source file
+    // left behind would stay and be published.
+    "clean": { "cache": false },
     "build": {
-      "dependsOn": ["^build"],
+      "dependsOn": ["^build", "clean"],
       "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/tools/build/{src/**,package.json}"],
       "outputs": ["dist/**"]
     },
@@ -17,24 +23,39 @@
     "typecheck": { "dependsOn": ["^build", "build"] },
     "test": {
       "dependsOn": ["^build", "build"],
-      "env": ["CI", "TEST_BROWSER"],
+      "env": ["TEST_BROWSER"],
       "passThroughEnv": ["PLAYWRIGHT_BROWSERS_PATH"]
     },
     "test:firefox": {
       "dependsOn": ["^build", "build"],
-      "env": ["CI"],
       "passThroughEnv": ["PLAYWRIGHT_BROWSERS_PATH"]
     },
     "test:webkit": {
       "dependsOn": ["^build", "build"],
-      "env": ["CI"],
       "passThroughEnv": ["PLAYWRIGHT_BROWSERS_PATH"]
     },
     "@tidebase-ui/lint#test": {
       "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/biome.json", "$TURBO_ROOT$/.gitignore"]
     },
+    // It tests the settings of the repository itself, runs the real build, and looks for tests
+    // that never run. Inputs do not follow .gitignore, so what that hides is taken out again.
+    "@tidebase-ui/ci#test": {
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/turbo.json",
+        "$TURBO_ROOT$/.gitignore",
+        "$TURBO_ROOT$/pnpm-lock.yaml",
+        "$TURBO_ROOT$/.changeset/config.json",
+        "$TURBO_ROOT$/.github/**",
+        "$TURBO_ROOT$/{packages,apps,tools}/*/package.json",
+        "$TURBO_ROOT$/{packages,apps,tools}/*/vitest.config.ts",
+        "$TURBO_ROOT$/{packages,apps,tools}/**/*{[tT]est,[sS]pec}*",
+        "$TURBO_ROOT$/tools/build/src/**",
+        "!$TURBO_ROOT$/**/{node_modules,dist,storybook-static,.next,.turbo,.tmp}/**"
+      ]
+    },
     "storybook-app#build": {
-      "dependsOn": ["^build"],
+      "dependsOn": ["^build", "clean"],
       "outputs": ["storybook-static/**"],
       "env": ["STORYBOOK_*"]
     },
@@ -47,12 +68,12 @@
     },
     "trial#build": {
       "dependsOn": ["^build"],
-      "outputs": [".next/**", "!.next/cache/**", "!.next/dev/**"]
+      "outputs": [".next/**", "!.next/cache/**", "!.next/dev/**"],
+      "env": ["NEXT_*"]
     },
     // The build, the type check and the tests all write to .next, so they take turns.
     "trial#test": {
       "dependsOn": ["build", "typecheck"],
-      "env": ["CI"],
       "passThroughEnv": ["PLAYWRIGHT_BROWSERS_PATH"]
     }
   }

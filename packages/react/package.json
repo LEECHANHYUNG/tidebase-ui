@@ -26,6 +26,7 @@
     "**/*.css"
   ],
   "scripts": {
+    "clean": "rm -rf dist",
     "build": "tsdown",
     "dev": "tsdown --watch",
     "typecheck": "tsc -p .",
@@ -50,7 +51,6 @@
     "react-dom": "catalog:",
     "tsdown": "catalog:",
     "typescript": "catalog:",
-    "vite": "catalog:",
     "vitest": "catalog:"
   }
 }

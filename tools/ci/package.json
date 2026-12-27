@@ -1,0 +1,20 @@
+{
+  "name": "@tidebase-ui/ci",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc -p .",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@tidebase-ui/build": "workspace:*",
+    "turbo": "^2.11.17",
+    "vite": "catalog:"
+  },
+  "devDependencies": {
+    "@types/node": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:",
+    "yaml": "^2.9.1"
+  }
+}

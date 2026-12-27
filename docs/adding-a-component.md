@@ -11,6 +11,8 @@
 5. **테스트.** `packages/react/test/<이름>.browser.test.tsx`에서 공개 주소로 불러와 사용자가 하는 대로 누르고 친다. 상태마다 `expectAccessible`로 axe를 돌리고, 서버 렌더링할 모습은 `fixture.tsx`에 더한다. 포커스를 옮길 때는 `keys.ts`의 `TAB`을 쓴다.
 6. **Storybook.** `apps/storybook/src/<이름>.stories.tsx`에 모든 모양과 상태를 넣는다. 두 테마는 저절로 함께 나온다.
 7. **시험 앱.** 서버 컴포넌트, 화면 키보드, 터치처럼 진짜 Next.js나 휴대폰에서 달라질 것이 있으면 `apps/trial`에 화면과 테스트를 더한다. 사람만 확인할 수 있는 것은 [직접 확인할 것](./manual-checks.md)에 적는다.
+8. **변경 설명 파일.** `pnpm changeset`을 실행해 어느 패키지가 어떻게 달라지는지 적고 함께 커밋한다. 이 글이 배포할 때 변경 기록이 된다. 패키지를 쓰는 사람에게 달라지는 것이 없으면 `pnpm changeset --empty`로 빈 파일을 만든다.
+9. **용량.** `pnpm size`로 새 컴포넌트가 표에 나오는지, 다른 컴포넌트가 뜻하지 않게 커지지 않았는지 본다. 표의 한 줄은 `src/index.ts`나 `src/experimental.ts`가 내보내는 파일 하나다. 부품이 여럿이면 한 파일에서 내보내야 한 줄로 나온다.
 
 ## 명령
 
@@ -18,13 +20,19 @@
 
 | 명령 | 하는 일 |
 | --- | --- |
-| `pnpm test` | 토큰, 빌드 검사, 린트 규칙, 컴포넌트 테스트와 axe(Chromium) |
+| `pnpm test` | 토큰, 빌드 검사, 린트 규칙, PR 검사 도구, 컴포넌트 테스트와 axe(Chromium) |
 | `pnpm test:firefox`, `pnpm test:webkit` | 컴포넌트 테스트를 다른 브라우저로 |
 | `pnpm test:trial` | Next.js의 개발 서버와 배포용 서버에서 시험 앱 확인 |
 | `pnpm lint`, `pnpm format` | Biome 검사, 고치기 |
 | `pnpm typecheck` | 타입 검사 |
 | `pnpm build` | 패키지, 시험 앱, Storybook 빌드 |
 | `pnpm storybook` | Storybook을 열어 두고 고치면서 보기 |
+| `pnpm changeset` | 변경 설명 파일 만들기 |
+| `pnpm size` | 컴포넌트마다의 JavaScript와 `styles.css`의 용량 표 |
+| `pnpm check-changeset <base 브랜치>` | 변경 설명 파일이 빠졌는지 보기 |
+| `pnpm compare-builds` | 캐시를 쓴 빌드와 새로 만든 빌드가 같은지 보기 |
+
+빌드가 필요한 명령은 먼저 `dist`를 지운다. 같은 폴더에서 두 명령을 동시에 돌리면 한쪽이 파일을 찾지 못할 수 있으니 차례로 돌린다.
 
 브라우저가 없다는 오류가 나면 `pnpm --filter @tidebase-ui/react exec playwright install chromium firefox webkit`을 한 번 돌린다.
 
@@ -36,3 +44,16 @@
 - **`sideEffects`:** `package.json`의 `sideEffects`에는 CSS만 적는다.
 - **`Use a color token instead of a raw color`:** 색을 직접 적었다. 1번으로 돌아가 토큰을 더한다.
 - **`isn't specified in ... package.json`:** 쓰는 패키지의 `package.json`에 없는 의존성이다. 그 패키지에 적는다. 여러 패키지가 쓰는 버전은 `pnpm-workspace.yaml`의 `catalog`에 있다.
+
+## PR 검사가 막을 때
+
+PR을 열면 GitHub Actions가 위의 명령을 돌린다(`.github/workflows/checks.yml`). `all-checks`는 나머지 검사가 모두 성공했는지만 본다. 이것이 실패하면 함께 실패한 다른 검사를 연다.
+
+- **한 브라우저에서만 실패한다:** 같은 이름의 명령을 내 컴퓨터에서 돌린다. 내 컴퓨터에서는 통과하면 운영체제 차이일 수 있다. PR 검사는 Linux에서 돈다.
+- **`캐시를 쓴 빌드와 새로 만든 빌드가 다릅니다`:** 빌드가 읽는 파일이나 환경 변수가 `turbo.json`에 없다. 그 task의 `inputs`나 `env`에 적는다.
+- **`변경 설명 파일이 없습니다`:** 경고일 뿐 막지 않는다. 8번을 한다.
+- **`Changesets failed`:** 변경 설명 파일이나 `.changeset/config.json`을 읽지 못했다. 함께 나온 글을 본다.
+- **`cannot be told apart`:** 공개 파일이 무언가를 직접 만들거나 다른 패키지를 `export *`로 내보낸다. 만드는 코드는 `src/<이름>.tsx`로 옮기고, 공개 파일에는 `export { ... } from "./<이름>.tsx"`만 적는다. 컴포넌트 수만큼 여러 줄이어도 되고 `as`로 이름을 바꿔도 된다.
+- **`is a test that never runs`:** 테스트 파일의 이름이 그 패키지의 `vitest.config.ts`가 찾는 이름과 달라 실행되지 않는다. 5번의 이름으로 바꾼다.
+- **`has no "typecheck" script`, `has tests but no "test" script`, `has browser tests but no "test:firefox" script`:** 그 패키지의 `package.json`에 스크립트가 없어 검사가 말없이 빠진다. `packages/react`의 것을 보고 더한다.
+- **검사를 새로 더했다:** `all-checks`의 `needs`에도 적는다. 빠뜨리면 `tools/ci`의 테스트가 실패한다.
