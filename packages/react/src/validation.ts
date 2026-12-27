@@ -62,6 +62,12 @@ export interface Control {
 /** Every control on the page, in no order. */
 const controls = new Set<Control>();
 
+/**
+ * What these show is only kept because another form is sent. The product may never take it, so
+ * no error comes or goes with it.
+ */
+const borrowed = new Set<Control>();
+
 /** A reset whose errors are not taken back yet, and what was checked since then. */
 let lastReset: { event: Event; checked: Set<Control> } | undefined;
 
@@ -103,7 +109,7 @@ export function watch(control: Control): () => void {
  * now, so it must neither take the page down nor keep other fields from being checked.
  */
 export function recheck(control: Control): void {
-  if (control.error === undefined) return;
+  if (control.error === undefined || borrowed.has(control)) return;
   let error: string | undefined;
   try {
     error = findError(control);
@@ -178,11 +184,14 @@ function checkAll(find: () => Control[]): Control | undefined {
     // is too early. If the user has pressed the button, they run after every single listener, and
     // this one is the first. No event can tell either, as the product can stop each of them.
     if (kept.length > 0) {
-      setTimeout(() =>
+      setTimeout(() => {
+        const waiting = kept.filter((it) => borrowed.delete(it));
         flushSync(() => {
           for (const control of kept) control.letGo();
-        }),
-      );
+        });
+        // If the product has taken it, letting go has drawn nothing.
+        for (const control of waiting) if (controls.has(control)) recheck(control);
+      });
     }
   }
 }
@@ -204,7 +213,12 @@ function drawNow(all: Control[], kept: Control[]) {
   };
   try {
     flushSync(() => {
-      kept.push(...all.filter((it) => it.keep()));
+      // This draws the other forms of the page as well, and they are not to lose anything.
+      for (const control of controls) {
+        if (!control.keep()) continue;
+        kept.push(control);
+        if (!all.includes(control)) borrowed.add(control);
+      }
       some?.probe(() => {
         hasDrawn = true;
       });
