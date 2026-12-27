@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { Footer } from "@/components/landing";
 import { components } from "@/components/mdx";
+import { SectionLinks } from "@/components/section-links";
 import { sharedLayout } from "@/lib/shared-layout";
 import { source } from "@/lib/source";
 
@@ -32,6 +33,7 @@ export default async function Page() {
   const { body: Content } = await find().data.load();
   return (
     <>
+      <SectionLinks />
       <HomeLayout {...sharedLayout} links={links} className="[--fd-layout-width:1200px]">
         <div className="landing prose">
           <Content components={components} />
