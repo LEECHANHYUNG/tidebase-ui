@@ -14,7 +14,7 @@ import { ReceiptText } from "lucide-react";
 import Link from "next/link";
 import { connection } from "next/server";
 import { Suspense } from "react";
-import { LoadTrial, SaveTrial } from "./status-trial";
+import { HiddenTrial, LoadTrial, SaveTrial } from "./status-trial";
 
 /** Stays a server component: only what appears later is not. */
 export default async function Page({ searchParams }: PageProps<"/status">) {
@@ -52,6 +52,7 @@ export default async function Page({ searchParams }: PageProps<"/status">) {
             <LastMonth />
           </Suspense>
           <LoadTrial />
+          <HiddenTrial />
           <Card>
             <EmptyState
               icon={<ReceiptText />}

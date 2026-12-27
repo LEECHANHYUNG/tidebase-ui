@@ -74,6 +74,40 @@ export function checkStatuses(mode: "dev" | "start") {
     },
   );
 
+  test("what opens later is told once, and the arrows change nothing after a banner closes", async () => {
+    const context = await browser.newContext({ viewport: { width: 320, height: 664 } });
+    const page = await context.newPage();
+    const problems: string[] = [];
+    page.on("pageerror", (error) => problems.push(error.message));
+    await page.goto(`${server.url}/status`, { waitUntil: "networkidle" });
+    const said = (where: string) =>
+      page.locator(`${where} > [data-tide-announcer]`).allTextContents();
+
+    await page.getByText("접힌 곳의 새 소식이에요.").waitFor({ state: "attached" });
+    await page.waitForTimeout(300);
+    expect((await said("body")).join("")).toBe("");
+    await page.getByText("접힌 안내").click();
+    await expect.poll(() => said("body")).toEqual(["성공 접힌 곳의 새 소식이에요."]);
+
+    await page.getByRole("button", { name: "대화상자 열기" }).click();
+    await expect
+      .poll(async () => (await said("dialog")).join())
+      .toBe("영수증 불러오는 중성공 영수증을 받았어요.");
+    await page.getByRole("button", { name: "대화상자 닫기" }).click();
+
+    const banner = page.locator("form > div", { hasText: "종류를 확인해 주세요." });
+    await banner.getByRole("button", { name: "닫기" }).focus();
+    await page.keyboard.press("Enter");
+    await expect.poll(() => banner.count()).toBe(0);
+    await page.keyboard.press("ArrowDown");
+    await page.waitForTimeout(100);
+    const kind = page.getByRole("radiogroup", { name: "종류" });
+    expect(await kind.locator("select").inputValue()).toBe("in");
+    expect(await page.evaluate(() => document.activeElement?.localName)).toBe("p");
+    expect(problems).toEqual([]);
+    await context.close();
+  });
+
   test("the bars have the right length without any script", async () => {
     const context = await browser.newContext({ javaScriptEnabled: false });
     const page = await context.newPage();
