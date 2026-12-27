@@ -133,10 +133,30 @@ test("nobody knows how much is left: there is no value, and something moves", as
   await expect.element(page.getByText("In progress")).toBeVisible();
   expect(bar().hasAttribute("aria-valuenow")).toBe(false);
   expect(bar().getAttribute("aria-valuetext")).toBe("In progress");
+  expect(bar().hasAttribute("data-indeterminate")).toBe(true);
   expect(container.textContent).not.toContain("40%");
   const left = () => bar().querySelector("rect")!.getBoundingClientRect().left;
   const before = left();
   await expect.poll(left).not.toBe(before);
+});
+
+test("what is being done can be said also while nobody knows how much is left", async () => {
+  const ui = (indeterminate: boolean) => (
+    <ProgressBar
+      kind="progress"
+      label="Upload"
+      value={40}
+      valueText="Reading the receipt"
+      indeterminate={indeterminate}
+    />
+  );
+  render(ui(true));
+  await expect.element(page.getByText("Reading the receipt")).toBeVisible();
+  expect(bar().getAttribute("aria-valuetext")).toBe("Reading the receipt");
+  expect(container.textContent).not.toContain("In progress");
+  render(ui(false));
+  await expect.poll(() => bar().getAttribute("aria-valuenow")).toBe("40");
+  expect(bar().hasAttribute("data-indeterminate")).toBe(false);
 });
 
 test("with less motion nothing slides, and it does not look like a value", async () => {

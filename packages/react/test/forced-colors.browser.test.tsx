@@ -538,6 +538,8 @@ describe.skipIf(server.browser === "webkit")("high contrast mode", () => {
         for (const bar of drawing.querySelectorAll("rect")) {
           const { fill } = getComputedStyle(bar);
           expect([...invisible(), track.backgroundColor]).not.toContain(fill);
+          // One of the colors that the user has picked, and not the green of the brand.
+          expect(fill).toBe(read("CanvasText"));
         }
       }
     });

@@ -759,6 +759,37 @@ describe("closing", () => {
     expect(focused()).toBe(target.current);
   });
 
+  test("where the product moves focus in an effect of its own, it stays too", async () => {
+    function Page() {
+      const [isOpen, setOpen] = useState(true);
+      const target = useRef<HTMLInputElement>(null);
+      useEffect(() => {
+        if (!isOpen) target.current!.focus();
+      }, [isOpen]);
+      return (
+        <main>
+          <Banner open={isOpen} onOpenChange={setOpen}>
+            Saved
+          </Banner>
+          <p>After</p>
+          <input ref={target} />
+        </main>
+      );
+    }
+    render(<Page />);
+    await expect.element(close()).toBeVisible();
+    // Everything that had focus after the press, also for a moment.
+    const seen: string[] = [];
+    const onFocusIn = ({ target }: FocusEvent) => seen.push((target as Element).localName);
+    (close().element() as HTMLElement).focus();
+    document.addEventListener("focusin", onFocusIn);
+    onTestFinished(() => document.removeEventListener("focusin", onFocusIn));
+    await userEvent.keyboard("{Enter}");
+    await expect.poll(() => container.textContent).toBe("After");
+    await wait(50);
+    expect(seen).toEqual(["input"]);
+  });
+
   test("focus that is elsewhere stays there", async () => {
     const ui = (open: boolean) => (
       <main>

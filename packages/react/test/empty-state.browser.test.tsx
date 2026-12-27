@@ -80,11 +80,12 @@ test.each([
   await expect.element(page.getByText("Nothing yet")).toBeVisible();
   const before = root().getBoundingClientRect().height;
   render(
-    <EmptyState icon={part} description={part} action={part}>
+    <EmptyState icon={part} description={part} action={part} data-again="">
       Nothing yet
     </EmptyState>,
   );
-  await expect.poll(() => root().children.length).toBe(1);
+  await expect.poll(() => root().hasAttribute("data-again")).toBe(true);
+  expect(root().children).toHaveLength(1);
   expect(root().getBoundingClientRect().height).toBe(before);
   expect(root().textContent).toBe("Nothing yet");
 });
