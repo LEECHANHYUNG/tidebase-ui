@@ -57,7 +57,9 @@ export class AmountInput {
     this.#shown = this.#text;
   }
 
+  /** The amount that shows, also right after a reset. */
   get amount(): number | null {
+    this.#followReset();
     return toAmount(this.#shown);
   }
 

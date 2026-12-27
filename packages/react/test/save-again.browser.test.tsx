@@ -620,3 +620,65 @@ describe.each(Object.keys(kinds))("%s, and the product does not hear of the user
     });
   });
 });
+
+describe.each(Object.keys(kinds))("%s: the product resets the form and sends it", (name) => {
+  const kind = kinds[name]!;
+  const [first] = Object.keys(kind.ways) as [string];
+  const none = kind.sent(kind.none);
+  const full = kind.sent(kind.full);
+  type Do = "reset" | "send" | "draw";
+
+  function Page({ steps, onReset }: { steps: Do[]; onReset: string }) {
+    const [count, setCount] = useState(0);
+    const product = {
+      reset: () => formTag().reset(),
+      send: () => formTag().requestSubmit(),
+      draw: () => setCount((it) => it + 1),
+    };
+    return (
+      <form
+        data-count={count}
+        onReset={(event) => {
+          if (onReset === "sends") product.send();
+          if (onReset === "stops it") event.preventDefault();
+        }}
+        onSubmit={(event) => {
+          event.preventDefault();
+          sent({
+            form: inForm(new FormData(event.currentTarget)),
+            shown: kind.shown(),
+            known: none,
+          });
+        }}
+      >
+        <kind.View
+          value={kind.none}
+          onValue={() => {
+            for (const it of steps) product[it]();
+          }}
+          validate={() => undefined}
+        />
+      </form>
+    );
+  }
+
+  // It never takes the value, so its own one shows in the end. Until the reset has happened,
+  // what the user did still shows.
+  test.each<[string, Do[], string, string]>([
+    ["at once", ["reset", "send"], "lets it", none],
+    ["after a change of its own", ["draw", "reset", "send"], "lets it", none],
+    ["in `onReset`, when nothing is reset yet", ["reset"], "sends", full],
+    ["after it has stopped the reset", ["reset", "send"], "stops it", full],
+  ])("%s", async (_name, steps, onReset, value) => {
+    render(<Page steps={steps} onReset={onReset} />);
+    await isReady();
+    for (const times of [1, 2]) {
+      await kind.ways[first]!();
+      await settle();
+      expect(sent.mock.calls.flat()).toEqual(
+        Array(times).fill({ form: value, shown: value, known: none }),
+      );
+      expect([kind.shown(), inForm()]).toEqual([none, none]);
+    }
+  });
+});
