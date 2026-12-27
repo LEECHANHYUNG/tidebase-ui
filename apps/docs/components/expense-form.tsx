@@ -3,6 +3,8 @@
 import { AmountField, Button, Field, TextField } from "@tidebase-ui/react";
 import { useState } from "react";
 
+const noShop = "가게 이름을 적어 주세요.";
+
 /** A small screen that works, for the introduction. */
 export function ExpenseForm() {
   const [saved, setSaved] = useState("");
@@ -16,11 +18,13 @@ export function ExpenseForm() {
         background: "var(--tide-color-bg-card)",
         boxShadow: "var(--tide-shadow-low)",
       }}
+      // What was saved is not what the fields say from here on.
+      onInput={() => setSaved("")}
       onSubmit={(event) => {
         event.preventDefault();
         const data = new FormData(event.currentTarget);
         const amount = Number(data.get("amount")).toLocaleString("ko");
-        setSaved(`${data.get("shop")}에서 쓴 ${amount}원을 저장했어요.`);
+        setSaved(`${String(data.get("shop")).trim()}에서 쓴 ${amount}원을 저장했어요.`);
       }}
     >
       <Field label="금액">
@@ -35,7 +39,8 @@ export function ExpenseForm() {
         <TextField
           name="shop"
           required
-          errorMessages={{ valueMissing: "가게 이름을 적어 주세요." }}
+          errorMessages={{ valueMissing: noShop }}
+          validate={(shop) => (shop.trim() ? undefined : noShop)}
         />
       </Field>
       <div>
