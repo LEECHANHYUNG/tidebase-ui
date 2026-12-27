@@ -8,12 +8,27 @@ function dedent(lines: string[], by: number): string[] | undefined {
   return lines.map((line) => line.slice(by));
 }
 
+/** Does text in backticks start on this line and end on another? */
+function leavesTextOpen(line: string): boolean {
+  // The backticks and braces that are open. Code in `${}` can have text in backticks again.
+  const open: string[] = [];
+  for (const [mark] of line.matchAll(/\\.|\$\{|[`{}]/g)) {
+    const isInText = open.at(-1) === "`";
+    if (mark === "`" && !isInText) open.push(mark);
+    else if (mark === "`" || (mark === "}" && !isInText)) open.pop();
+    else if (mark === "${" || (mark === "{" && !isInText)) open.push(mark);
+  }
+  return open.includes("`");
+}
+
 /**
  * The JSX that an example returns, without the function around it. It goes by the indents that
- * Biome writes, so it finds nothing where the example returns something other than JSX.
+ * Biome writes, so it finds nothing where the example returns something other than JSX. Biome
+ * leaves the lines of text in backticks alone, so a file that has some is not cut either.
  */
-function cutJsx(file: string): string | undefined {
+export function cutJsx(file: string): string | undefined {
   const lines = file.split("\n");
+  if (lines.some(leavesTextOpen)) return;
   const component = lines.slice(lines.findIndex((it) => it.startsWith("export default function ")));
   const body = component.slice(0, component.indexOf("}"));
   const start = body.findIndex((it) => it.startsWith("  return"));
