@@ -233,6 +233,8 @@ export class AmountInput {
       this.#settle();
       this.#rules.onSettled();
     }
+    // Only the window lost focus. The user comes back to `12.` and goes on with the cents.
+    if (this.#hasFocus()) return;
     // `12.` and `007` are fine while typing. Afterwards it looks like any other amount.
     const text = toText(this.amount, this.#rules.decimals);
     if (text !== this.#text) this.#put(text);

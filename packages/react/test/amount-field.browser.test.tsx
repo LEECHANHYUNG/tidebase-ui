@@ -172,6 +172,20 @@ describe("typing", () => {
     }
   });
 
+  // Then the window loses focus, but the field is still where the user types.
+  test("on going to another window and back, an unfinished amount can be finished", async () => {
+    render(inForm({ currency: "USD" }));
+    await box().click();
+    await userEvent.keyboard("12.");
+    tag().dispatchEvent(new FocusEvent("blur"));
+    expect([look(), sent()]).toEqual(["12.|", "12"]);
+    tag().dispatchEvent(new FocusEvent("focus"));
+    await userEvent.keyboard("5");
+    expect([look(), sent()]).toEqual(["12.5|", "12.5"]);
+    tag().blur();
+    expect([tag().value, sent()]).toEqual(["12.50", "12.5"]);
+  });
+
   test("a digit too many does nothing, up to the largest amount that a number keeps", async () => {
     render(
       <>
