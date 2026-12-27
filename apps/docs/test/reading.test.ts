@@ -177,19 +177,23 @@ test("the card of a component opens its article wherever it is pressed", async (
 test("the screen in the introduction works", async () => {
   const { page, close } = await open(url);
   const form = page.getByRole("main").locator("form");
+  // The button saves nothing until React is there.
+  await form.locator("[type=submit]").waitFor();
   await form.getByRole("button", { name: "저장" }).click();
   expect(await form.innerText()).toContain("가게 이름을 적어 주세요.");
   await form.getByLabel("가게").fill("모퉁이 식당");
   await form.getByRole("button", { name: "저장" }).click();
   await expect
     .poll(() => form.getByRole("status").textContent())
-    .toBe("모퉁이 식당에서 쓴 18,500원을 저장했어요.");
+    .toBe("모퉁이 식당에서 쓴 18,500원을 저장했어요. 이번 달 쓴 돈은 1,087,800원이에요.");
   await close();
 });
 
 test("the screen in the introduction never says that it saved something next to an error", async () => {
   const { page, close } = await open(url);
   const form = page.getByRole("main").locator("form");
+  // The button saves nothing until React is there.
+  await form.locator("[type=submit]").waitFor();
   const status = form.getByRole("status");
   const save = () => form.getByRole("button", { name: "저장" }).click();
   for (const { label, good, bad, error } of [
@@ -216,7 +220,10 @@ test("the screen in the introduction never says that it saved something next to 
   await save();
   await form.getByLabel("금액").fill("   ");
   expect(await form.getByLabel("금액").inputValue()).toBe("7,000");
-  expect(await status.textContent()).toBe("서점에서 쓴 7,000원을 저장했어요.");
+  // After 18,500원 twice and 7,000원 twice.
+  expect(await status.textContent()).toBe(
+    "서점에서 쓴 7,000원을 저장했어요. 이번 달 쓴 돈은 1,120,300원이에요.",
+  );
   await close();
 });
 
