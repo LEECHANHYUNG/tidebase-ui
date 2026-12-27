@@ -29,7 +29,10 @@ export type PartProps<
   Tag extends keyof HTMLElementTagNameMap,
   Written extends keyof PartAttributes = keyof PartAttributes,
 > = Omit<HTMLAttributes<HTMLElementTagNameMap[Tag]>, Written | "tabIndex"> &
-  Forbidden<Written> & { ref?: Ref<HTMLElementTagNameMap[Tag]> | undefined };
+  Forbidden<Written> & {
+    /** Receives the element that is drawn. */
+    ref?: Ref<HTMLElementTagNameMap[Tag]> | undefined;
+  };
 
 /**
  * In JSX any name with a hyphen passes, also one that is not in the type, so leaving those out
