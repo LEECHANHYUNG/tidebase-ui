@@ -106,9 +106,10 @@ export function AmountField({
   const unit = currencyLabel ?? symbol;
   const isHeld = value !== undefined;
   const text = toText(isHeld ? value : defaultValue, decimals);
+  const first = toSent(toAmount(text));
 
   const node = useRef<HTMLInputElement>(null);
-  const sent = useRef<HTMLInputElement>(null);
+  const sent = useRef<HTMLSelectElement>(null);
   const editor = useRef<AmountInput>(undefined);
   /** The amount that the product knows of, or that it was told last. */
   const known = useRef<number | null>(null);
@@ -147,41 +148,36 @@ export function AmountField({
   );
   useImperativeHandle(ref, () => node.current as HTMLInputElement, []);
 
+  // Until React is there, nobody passes on what the user types, and the form would send the old
+  // amount. So the browser must not send it when the text is another one.
+  const isReady = useSyncExternalStore(subscribe, isInBrowser, isOnServer);
+
   const rules = {
     decimals,
     markers: () => markersOf(currency, unit),
     onAmount: () => write(sent.current, editor.current?.amount),
-    onSettled: redraw,
+    onSettled: tell,
   };
+  // It also runs when an `<Activity>` shows the field again. The editor still knows everything.
   // biome-ignore lint/correctness/useExhaustiveDependencies: the effect below passes on the rest.
   useLayoutEffect(() => {
     const tag = node.current as HTMLInputElement;
-    const own = new AmountInput(tag, rules);
-    editor.current = own;
+    if (!editor.current) {
+      editor.current = new AmountInput(tag, rules);
+      // React wrote this text as if someone had typed it. It stays when `defaultValue` changes.
+      if (isReady && text !== "") write(sent.current, toAmount(text));
+    }
+    const own = editor.current;
     known.current = own.amount;
     const stop = own.start();
-    if (isHeld) tell();
-    const { ownerDocument } = tag;
-    const onReset = (event: Event) => {
-      if (event.target !== tag.form) return;
-      // It arrives before the browser changes the text, and someone may read the form at once.
-      write(sent.current, toAmount(tag.defaultValue));
-      setTimeout(() => {
-        own.reset();
-        known.current = own.amount;
-        write(sent.current, own.amount);
-      });
-    };
-    ownerDocument.addEventListener("reset", onReset, true);
-    return () => {
-      stop();
-      ownerDocument.removeEventListener("reset", onReset, true);
-    };
+    if (isHeld && !isReady) tell();
+    return stop;
   }, []);
   useLayoutEffect(() => {
     const own = editor.current as AmountInput;
     const isOther = own.update(rules, value);
-    write(sent.current, own.amount);
+    // Only if it has to. From then on it no longer follows a new `defaultValue`.
+    if (sent.current?.value !== toSent(own.amount)) write(sent.current, own.amount);
     if (isOther && !isHeld) tell();
     else known.current = own.amount;
   });
@@ -195,9 +191,6 @@ export function AmountField({
     );
   }, [isWrong, given]);
 
-  // Until React is there, nobody passes on what the user types, and the form would send the old
-  // amount. So the browser must not send it when the text is another one.
-  const isReady = useSyncExternalStore(subscribe, isInBrowser, isOnServer);
   const guard = !isReady &&
     name !== undefined && {
       required: props.required || text !== "",
@@ -221,14 +214,25 @@ export function AmountField({
         {currencyLabel ?? (currency === "KRW" ? symbol : currency)}
       </span>
       {name !== undefined && (
-        <input
-          ref={sent}
-          type="hidden"
-          name={name}
-          form={props.form}
-          disabled={props.disabled}
-          defaultValue={toSent(toAmount(text))}
-        />
+        // Not `type="hidden"`: React writes the first amount into that whenever it draws, and no
+        // reset empties it. An `<Activity>` that hides the field takes away everything that could
+        // put it right. Of two options the browser takes the first, also after a reset, and the
+        // second is out of the reach of React. The tag around them is for products that give
+        // every `<select>` a `display`.
+        <span hidden>
+          <select
+            ref={sent}
+            name={name}
+            form={props.form}
+            disabled={props.disabled}
+            // After a reload the browser would choose the second one again, which is empty.
+            autoComplete="off"
+            {...(isHeld && { value: first, onChange: () => {} })}
+          >
+            <option value={first} />
+            <option value="" />
+          </select>
+        </span>
       )}
     </span>
   );
@@ -240,8 +244,12 @@ const isOnServer = () => false;
 
 const toSent = (amount: number | null | undefined) => (amount == null ? "" : String(amount));
 
-function write(tag: HTMLInputElement | null, amount: number | null | undefined): void {
-  if (tag) tag.value = toSent(amount);
+/** Puts another amount than the first one into the tag that the form sends. */
+function write(tag: HTMLSelectElement | null, amount: number | null | undefined): void {
+  const typed = tag?.options[1];
+  if (!typed) return;
+  typed.value = toSent(amount);
+  typed.selected = true;
 }
 
 function roomFor(unit: string): 1 | 2 | 3 | 4 {

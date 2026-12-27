@@ -6,7 +6,19 @@ import {
   MessagesProvider,
   TextField,
 } from "@tidebase-ui/react";
-import { type ComponentProps, createRef, useActionState, useState } from "react";
+import {
+  Activity,
+  type ComponentProps,
+  createRef,
+  type ReactNode,
+  startTransition,
+  useActionState,
+  useLayoutEffect,
+  useState,
+} from "react";
+import { flushSync } from "react-dom";
+import { createRoot } from "react-dom/client";
+import { renderToString } from "react-dom/server";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { commands, page, server, userEvent } from "vitest/browser";
 import "@tidebase-ui/react/styles.css";
@@ -28,6 +40,34 @@ const form = () => container.querySelector("form") as HTMLFormElement;
 const sent = () => new FormData(form()).get("amount");
 /** Longer than anything here waits before it does something. */
 const settle = () => new Promise((done) => setTimeout(done, 100));
+/** Changes the text like the browser, around React. */
+const setText = (text: string, node = tag()) =>
+  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(node, text);
+
+/**
+ * A change that the browser makes by itself, and only then tells of. `sign` is the text and the
+ * caret after it. Phones do this for every key, and then nobody can stop it.
+ */
+function change(inputType: string, sign: string, { cancelable = false, data = "" } = {}): void {
+  const node = tag();
+  const event = { inputType, bubbles: true, data: data || null };
+  node.dispatchEvent(new InputEvent("beforeinput", { ...event, cancelable }));
+  setText(sign.replace("|", ""));
+  node.setSelectionRange(sign.indexOf("|"), sign.indexOf("|"));
+  node.dispatchEvent(new InputEvent("input", event));
+}
+
+/** What `text` is, while a character of it is still being put together. */
+function composeMadeUp(text: string): void {
+  const event = { bubbles: true, isComposing: true, inputType: "insertCompositionText" };
+  tag().dispatchEvent(new CompositionEvent("compositionstart", { bubbles: true }));
+  setText(text);
+  tag().dispatchEvent(new InputEvent("input", event));
+}
+
+const wordMod = server.platform === "darwin" ? "Alt" : "Control";
+/** Deletes a word. How much that is, only the browser knows. */
+const wordKey = (key: "Backspace" | "Delete") => `{${wordMod}>}{${key}}{/${wordMod}}`;
 
 afterEach(() => {
   document.querySelector("[data-tide-announcer]")?.remove();
@@ -320,10 +360,9 @@ describe("undo and redo", () => {
 
   // The browser decides how much that is, so the field can only put it right afterwards.
   test("a word that the browser deletes by itself comes back whole", async () => {
-    const mod = server.platform === "darwin" ? "Alt" : "Control";
     render(inForm({ defaultValue: 1234567 }));
     await put("1,234,5|67");
-    await userEvent.keyboard(`{${mod}>}{Backspace}{/${mod}}`);
+    await userEvent.keyboard(wordKey("Backspace"));
     const deleted = sent();
     await expect.poll(() => tag().value.replaceAll(",", "")).toBe(deleted);
     await settle();
@@ -421,7 +460,7 @@ test("what the browser fills in is read as a whole, also after a key that did no
   const onValueChange = vi.fn();
   render(inForm({ defaultValue: 1234, onValueChange }));
   const fill = (text: string) => {
-    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(tag(), text);
+    setText(text);
     tag().dispatchEvent(new InputEvent("input", { bubbles: true }));
   };
   await put("1,234|");
@@ -565,8 +604,6 @@ describe("keyboards that put characters together", () => {
     render(inForm({ onValueChange, defaultValue: 12 }));
     await put("12|");
     const node = tag();
-    const setText = (text: string) =>
-      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(node, text);
     const input = (isComposing: boolean) =>
       node.dispatchEvent(
         new InputEvent("input", { bubbles: true, isComposing, inputType: "insertCompositionText" }),
@@ -590,7 +627,7 @@ describe("keyboards that put characters together", () => {
     render(inForm({ defaultValue: 12 }));
     await put("12|");
     tag().dispatchEvent(new CompositionEvent("compositionstart", { bubbles: true }));
-    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(tag(), "12ㅎ");
+    setText("12ㅎ");
     tag().dispatchEvent(new InputEvent("input", { bubbles: true, isComposing: true }));
     tag().blur();
     expect([tag().value, sent()]).toEqual(["12", "12"]);
@@ -786,6 +823,117 @@ describe("a form", () => {
     expect([tag().value, sent()]).toEqual(["12,003", "12003"]);
   });
 
+  test("whoever reads the form at an odd moment gets what shows", async () => {
+    const read: unknown[] = [];
+    const now = () => [tag().value, sent()];
+    /** Comes before the amount, so its effect runs before those of the amount. */
+    function Before({ children }: { children: number }) {
+      useLayoutEffect(() => {
+        if (children > 0) read.push(now());
+      });
+      return null;
+    }
+    const draft = (count: number) => (
+      <form onReset={() => read.push(now())}>
+        <Before>{count}</Before>
+        <Amount name="amount" defaultValue={1200} />
+      </form>
+    );
+    render(draft(0));
+    await put("1,200|");
+    await userEvent.keyboard("3");
+    flushSync(() => render(draft(1)));
+    await settle();
+    expect(read.length).toBeGreaterThan(0);
+    form().reset();
+    expect(new Set(read.map(String))).toEqual(new Set(["12,003,12003"]));
+    expect(now()).toEqual(["1,200", "1200"]);
+  });
+
+  test("Enter sends a form without a button, and nothing but the amount shows", async () => {
+    const onSubmit = vi.fn((event: { preventDefault(): void }) => event.preventDefault());
+    const style = document.head.appendChild(document.createElement("style"));
+    // Something a product may well have.
+    style.textContent = "input, select, textarea, option { display: block; }";
+    try {
+      render(<form onSubmit={onSubmit}>{<Amount name="amount" />}</form>);
+      await box().click();
+      await userEvent.keyboard("5{Enter}");
+      expect(onSubmit).toHaveBeenCalledTimes(1);
+      const others = [...form().querySelectorAll("select, option")];
+      expect(others.map((it) => it.checkVisibility())).toEqual([false, false, false]);
+    } finally {
+      style.remove();
+    }
+  });
+
+  test("a reset that the product stops leaves a character that is not complete", async () => {
+    render(
+      <form onReset={(event) => event.preventDefault()}>
+        <Amount name="amount" defaultValue={1200} />
+      </form>,
+    );
+    await settle();
+    await put("1,200|");
+    composeMadeUp("1,200３ㅎ");
+    form().reset();
+    await settle();
+    expect([tag().value, sent()]).toEqual(["1,200３ㅎ", "1200"]);
+    composeMadeUp("1,200３");
+    form().reset();
+    await settle();
+    expect([tag().value, sent()]).toEqual(["1,200３", "12003"]);
+  });
+
+  test("whatever comes right after a reset finds the first amount", async () => {
+    const field = (count = 0) => (
+      <form data-count={count}>
+        <Amount name="amount" defaultValue={1200} />
+      </form>
+    );
+    render(field());
+    await settle();
+    await put("1,200|");
+    await userEvent.keyboard("34");
+    form().reset();
+    change("insertText", "1,2009|", { data: "9", cancelable: true });
+    expect([look(), sent()]).toEqual(["12,009|", "12009"]);
+    await settle();
+    expect([look(), sent()]).toEqual(["12,009|", "12009"]);
+
+    // The product draws before the field hears that the text is another one.
+    composeMadeUp("12,009３");
+    expect(sent()).toBe("120093");
+    form().reset();
+    flushSync(() => render(field(1)));
+    expect([tag().value, sent()]).toEqual(["1,200", "1200"]);
+    await settle();
+    expect([tag().value, sent()]).toEqual(["1,200", "1200"]);
+  });
+
+  test("a product that draws while it hears of the reset", async () => {
+    function Page() {
+      const [count, setCount] = useState(0);
+      return (
+        <form onReset={() => flushSync(() => setCount(count + 1))}>
+          <Amount name="amount" defaultValue={1200} />
+          <button type="reset">Reset</button>
+          <output>{count}</output>
+        </form>
+      );
+    }
+    render(<Page />);
+    await settle();
+    await put("1,200|");
+    await userEvent.keyboard("34");
+    await page.getByRole("button", { name: "Reset" }).click();
+    await expect.element(page.getByRole("status")).toHaveTextContent("1");
+    expect([tag().value, sent()]).toEqual(["1,200", "1200"]);
+    await put("1,200|");
+    await userEvent.keyboard("5");
+    expect([look(), sent()]).toEqual(["12,005|", "12005"]);
+  });
+
   test("a reset leaves an amount that the product holds", async () => {
     function Held() {
       const [value, setValue] = useState<number | null>(1200);
@@ -851,6 +999,352 @@ describe("a form", () => {
     expect(onSubmit).not.toHaveBeenCalled();
     await userEvent.keyboard("{Enter}");
     expect(onSubmit).toHaveBeenCalledTimes(1);
+  });
+});
+
+/**
+ * The first of several steps, which React hides and draws no effects of. Next to the amount is a
+ * field for text with the same digits: what is right for one is right for the other.
+ */
+describe("a step that is hidden", () => {
+  type Mode = "visible" | "hidden";
+  const input = (name: string) =>
+    container.querySelector(`input[aria-label="${name}"]`) as HTMLInputElement;
+  const shown = () => input("Amount").value;
+  /** What the form sends, and what the field for text says about it. */
+  const entries = () => [...new FormData(form()).values()].map(String);
+  const both = (amount: string) => [amount, amount];
+  const fields = (props: Props = {}, plain: ComponentProps<typeof TextField> = {}) => (
+    <>
+      <Amount name="amount" defaultValue={1200} {...props} />
+      <TextField aria-label="Plain" name="plain" defaultValue="1200" {...plain} />
+    </>
+  );
+  const steps = (
+    mode: Mode,
+    children: ReactNode,
+    action?: (data: FormData) => void | Promise<void>,
+  ) => (
+    <form action={action}>
+      <Activity mode={mode}>{children}</Activity>
+      <button>Save</button>
+    </form>
+  );
+  const isHidden = () => expect.poll(() => input("Amount").checkVisibility()).toBe(false);
+  const isShown = () => expect.poll(() => input("Amount").checkVisibility()).toBe(true);
+  async function type(text: string): Promise<void> {
+    for (const name of ["Plain", "Amount"]) {
+      const node = input(name);
+      node.focus();
+      node.setSelectionRange(node.value.length, node.value.length);
+      await userEvent.keyboard(text);
+    }
+  }
+
+  // Whoever writes the steps in one component draws the fields again with every step. React does
+  // that later than the rest of the page, so this waits.
+  for (const draws of [true, false]) {
+    describe(draws ? "and drawn again" : "and not drawn again", () => {
+      const onValueChange = vi.fn();
+      afterEach(() => onValueChange.mockClear());
+      const make = () => {
+        const first = fields({ onValueChange });
+        return () => (draws ? fields({ onValueChange }) : first);
+      };
+
+      test("it is sent as it was typed, and after that it is empty like the rest", async () => {
+        const got: string[][] = [];
+        const save = (data: FormData) => void got.push([...data.values()].map(String));
+        const first = make();
+        render(steps("visible", first(), save));
+        await isShown();
+        await type("34");
+        expect(entries()).toEqual(both("120034"));
+        render(steps("hidden", first(), save));
+        await isHidden();
+        await settle();
+        for (let count = 1; count <= 2; count++) {
+          await page.getByRole("button", { name: "Save" }).click();
+          await expect.poll(() => got.length).toBe(count);
+          await settle();
+        }
+        expect(got).toEqual([both("120034"), both("1200")]);
+        expect([shown(), entries()]).toEqual(["1,200", both("1200")]);
+        onValueChange.mockClear();
+        render(steps("visible", first(), save));
+        await isShown();
+        expect([shown(), entries()]).toEqual(["1,200", both("1200")]);
+        await type("5");
+        expect([look(), entries()]).toEqual(["12,005|", both("12005")]);
+        expect(onValueChange.mock.calls).toEqual([[12005]]);
+      });
+
+      test("a reset empties it at once", async () => {
+        const first = make();
+        render(steps("visible", first()));
+        await isShown();
+        await type("34");
+        render(steps("hidden", first()));
+        await isHidden();
+        await settle();
+        expect([shown(), entries()]).toEqual(["120,034", both("120034")]);
+        form().reset();
+        expect([shown(), entries()]).toEqual(["1,200", both("1200")]);
+        render(steps("visible", first()));
+        await isShown();
+        await settle();
+        expect([shown(), entries()]).toEqual(["1,200", both("1200")]);
+        // The last amount that was told is the same one, but in between there was another.
+        await type("34");
+        expect(onValueChange.mock.calls).toEqual([[12003], [120034], [12003], [120034]]);
+      });
+
+      test("back again, the user can go on", async () => {
+        const first = make();
+        render(steps("visible", first()));
+        await isShown();
+        await type("34");
+        render(steps("hidden", first()));
+        await isHidden();
+        await settle();
+        onValueChange.mockClear();
+        render(steps("visible", first()));
+        await isShown();
+        expect([shown(), entries()]).toEqual(["120,034", both("120034")]);
+        expect(onValueChange).not.toHaveBeenCalled();
+        await type("5");
+        expect([look(), entries()]).toEqual(["1,200,345|", both("1200345")]);
+        expect(onValueChange.mock.calls).toEqual([[1200345]]);
+      });
+    });
+  }
+
+  test("the product holds the amount, and changes it in the meantime", async () => {
+    const heard: unknown[] = [];
+    let set: (amount: number) => void = () => {};
+    function Held({ mode }: { mode: Mode }) {
+      const [value, setValue] = useState<number | null>(1200);
+      set = (it) => flushSync(() => setValue(it));
+      const onValueChange = (it: number | null) => {
+        heard.push(it);
+        setValue(it);
+      };
+      return steps(
+        mode,
+        fields(
+          { value, onValueChange, defaultValue: undefined },
+          {
+            value: String(value ?? ""),
+            defaultValue: undefined,
+            onChange: () => {},
+          },
+        ),
+      );
+    }
+    render(<Held mode="visible" />);
+    await isShown();
+    await put("1,200|");
+    await userEvent.keyboard("34");
+    render(<Held mode="hidden" />);
+    await isHidden();
+    await settle();
+    expect(entries()).toEqual(both("120034"));
+    set(5000);
+    await settle();
+    expect(entries()).toEqual(both("5000"));
+    form().reset();
+    await settle();
+    expect(entries()).toEqual(both("5000"));
+    render(<Held mode="visible" />);
+    await isShown();
+    await settle();
+    expect([shown(), entries()]).toEqual(["5,000", both("5000")]);
+    expect(heard).toEqual([12003, 120034]);
+  });
+
+  test("another currency in the meantime rounds the amount once it shows again", async () => {
+    const onValueChange = vi.fn();
+    const first = (currency: string) =>
+      fields({ currency, defaultValue: undefined, onValueChange });
+    render(steps("visible", first("USD")));
+    await isShown();
+    await settle();
+    await put("|");
+    await userEvent.keyboard("12.70");
+    render(steps("hidden", first("USD")));
+    await isHidden();
+    render(steps("hidden", first("KRW")));
+    await settle();
+    expect([shown(), entries()[0]]).toEqual(["12.70", "12.7"]);
+    onValueChange.mockClear();
+    render(steps("visible", first("KRW")));
+    await isShown();
+    await settle();
+    expect([shown(), entries()[0]]).toEqual(["13", "13"]);
+    expect(onValueChange.mock.calls).toEqual([[13]]);
+  });
+
+  test("a step that nobody has seen yet sends its first amount, also when that changes", async () => {
+    const onValueChange = vi.fn();
+    const held = (mode: Mode, value: number) =>
+      steps(
+        mode,
+        fields(
+          { value, onValueChange, defaultValue: undefined },
+          { value: String(value), defaultValue: undefined, onChange: () => {} },
+        ),
+      );
+    render(held("hidden", 1200));
+    await settle();
+    expect(entries()).toEqual(both("1200"));
+    render(held("hidden", 5000));
+    await settle();
+    expect(entries()).toEqual(both("5000"));
+    render(held("visible", 5000));
+    await isShown();
+    await settle();
+    expect([shown(), entries()]).toEqual(["5,000", both("5000")]);
+    expect(onValueChange).not.toHaveBeenCalled();
+  });
+
+  test.each([
+    ["there was none", null],
+    ["there was one", 1200],
+  ])("another `defaultValue`, and nobody has typed: %s", async (_name, defaultValue) => {
+    const first = (amount: number | null) =>
+      fields({ defaultValue: amount }, { defaultValue: String(amount ?? "") });
+    render(steps("visible", first(defaultValue)));
+    await isShown();
+    render(steps("hidden", first(defaultValue)));
+    await isHidden();
+    render(steps("hidden", first(7000)));
+    await settle();
+    expect(shown().replace(",", "")).toBe(entries()[0]);
+    expect(entries()[0]).toBe(entries()[1]);
+  });
+
+  test("the same in a page of the server", async () => {
+    const first = (amount: number) =>
+      fields({ defaultValue: amount }, { defaultValue: String(amount) });
+    let go: (mode: Mode, amount: number) => void = () => {};
+    function Page() {
+      const [[mode, amount], set] = useState<[Mode, number]>(["visible", 1200]);
+      go = (...next) => set(next);
+      return steps(mode, first(amount));
+    }
+    expect(await hydrateFully(renderToString(<Page />), <Page />)).toEqual([]);
+    await settle();
+    go("hidden", 1200);
+    await isHidden();
+    go("hidden", 7000);
+    await settle();
+    expect([shown(), entries()]).toEqual(["7,000", both("7000")]);
+    form().reset();
+    expect([shown(), entries()]).toEqual(["7,000", both("7000")]);
+  });
+
+  test.each<[string, () => void]>([
+    ["a word that is gone", () => change("deleteWordBackward", "12,345,|67", { cancelable: true })],
+    ["a character that is not complete", () => composeMadeUp("1234567")],
+  ])("it is hidden before %s is put right", async (_name, act) => {
+    const heard: unknown[] = [];
+    const first = () => fields({ defaultValue: 12345867, onValueChange: (it) => heard.push(it) });
+    render(steps("visible", first()));
+    await isShown();
+    await put("12,345,8|67");
+    window.addEventListener(
+      "input",
+      () => queueMicrotask(() => flushSync(() => render(steps("hidden", first())))),
+      { capture: true, once: true },
+    );
+    act();
+    await isHidden();
+    await settle();
+    expect([shown(), entries()[0], heard]).toEqual(["1,234,567", "1234567", [1234567]]);
+    render(steps("visible", first()));
+    await isShown();
+    await settle();
+    expect([shown(), entries()[0], heard]).toEqual(["1,234,567", "1234567", [1234567]]);
+    await put("1,234,567|");
+    await userEvent.keyboard("8");
+    expect([look(), entries()[0], heard.at(-1)]).toEqual(["12,345,678|", "12345678", 12345678]);
+  });
+
+  test("it is reset and hidden in the same moment, with an unfinished amount in it", async () => {
+    render(steps("visible", fields()));
+    await isShown();
+    await settle();
+    await put("1|,200");
+    await userEvent.keyboard("{Backspace}");
+    expect(shown()).toBe("200");
+    await put("2|00");
+    await userEvent.keyboard("{Backspace}");
+    expect(shown()).toBe("00");
+    form().reset();
+    flushSync(() => render(steps("hidden", fields())));
+    expect([shown(), entries()]).toEqual(["1,200", both("1200")]);
+    await settle();
+    expect([shown(), entries()]).toEqual(["1,200", both("1200")]);
+  });
+
+  test("nothing listens any more, neither while it is hidden nor once it is gone", async () => {
+    type Listening = [string, EventListener, AddEventListenerOptions?];
+    const listening = new Set<unknown>();
+    const stop = (listener: unknown) => () => listening.delete(listener);
+    const { addEventListener, removeEventListener } = document;
+    vi.spyOn(document, "addEventListener").mockImplementation((...args) => {
+      if (args[0] === "reset") {
+        listening.add(args[1]);
+        (args as Listening)[2]?.signal?.addEventListener("abort", stop(args[1]));
+      }
+      addEventListener.apply(document, args as Listening);
+    });
+    vi.spyOn(document, "removeEventListener").mockImplementation((...args) => {
+      if (args[0] === "reset") listening.delete(args[1]);
+      removeEventListener.apply(document, args);
+    });
+    render(steps("visible", fields()));
+    await isShown();
+    expect(listening.size).toBe(1);
+    render(steps("hidden", fields()));
+    await isHidden();
+    await settle();
+    expect(listening.size).toBe(0);
+    render(steps("hidden", null));
+    await expect.poll(() => input("Amount")).toBe(null);
+    await settle();
+    expect(listening.size).toBe(0);
+  });
+});
+
+describe("in a shadow root", () => {
+  test("a reset brings back what is sent", async () => {
+    const host = document.body.appendChild(document.createElement("div"));
+    const shadow = host.attachShadow({ mode: "open" });
+    const root = createRoot(shadow);
+    try {
+      const onValueChange = vi.fn();
+      root.render(inForm({ defaultValue: 1200, onValueChange }));
+      await expect.poll(() => shadow.querySelector("input")).not.toBe(null);
+      const own = shadow.querySelector("form") as HTMLFormElement;
+      const node = shadow.querySelector("input") as HTMLInputElement;
+      const now = () => [node.value, new FormData(own).get("amount")];
+      node.focus();
+      node.setSelectionRange(5, 5);
+      await userEvent.keyboard("34");
+      expect(now()).toEqual(["120,034", "120034"]);
+      own.reset();
+      expect(now()).toEqual(["1,200", "1200"]);
+      await settle();
+      expect(now()).toEqual(["1,200", "1200"]);
+      node.setSelectionRange(5, 5);
+      await userEvent.keyboard("34");
+      expect(now()).toEqual(["120,034", "120034"]);
+      expect(onValueChange.mock.calls).toEqual([[12003], [120034], [12003], [120034]]);
+    } finally {
+      root.unmount();
+      host.remove();
+    }
   });
 });
 

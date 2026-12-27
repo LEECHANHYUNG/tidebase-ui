@@ -30,7 +30,7 @@ const looksOf = (page: Page, name: string) =>
   page.locator(`[data-example="${name}"]`).evaluate((example) => {
     const looks: Record<string, Look> = {};
     // Nothing ever draws a hidden field, so what it inherits says nothing about the look.
-    [...example.querySelectorAll("*:not([type=hidden])")].forEach((element, index) => {
+    [...example.querySelectorAll("*:not([type=hidden], [hidden] *)")].forEach((element, index) => {
       for (const part of ["", "::before", "::after"]) {
         const style = getComputedStyle(element, part);
         // Custom properties are names for values. They matter where a property uses them.
