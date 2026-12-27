@@ -42,6 +42,7 @@ export function Skeleton({ variant = "text", className, ref, ...props }: Skeleto
       {...props}
       ref={merged}
       aria-hidden="true"
+      data-tide-skeleton=""
       className={join(styles.variants[variant], className)}
     />
   );

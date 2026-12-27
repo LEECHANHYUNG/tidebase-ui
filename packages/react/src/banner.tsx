@@ -15,6 +15,7 @@ import { announce as say } from "./announce.ts";
 import * as styles from "./banner.css.ts";
 import { Icon } from "./icon.tsx";
 import { IconButton } from "./icon-button.tsx";
+import { isPageEmpty } from "./is-page-empty.ts";
 import { join } from "./join.ts";
 import { useMessages } from "./messages.tsx";
 import { useMergedRefs } from "./render.ts";
@@ -49,11 +50,14 @@ export interface BannerProps extends HTMLAttributes<HTMLDivElement> {
    */
   onOpenChange?: ((open: boolean, details: { reason: "close-button" }) => void) | undefined;
   /**
-   * Whether screen readers are told of it when it appears. They are never told of one that is
-   * in the HTML of the server, or on the page from its first moment. In the browser nobody can
-   * tell a new message from one that belongs to a page or a tab that has just been opened: say
-   * `false` for the latter. Say it also for one on the first screen of an app without a server
-   * whose HTML shows something before that, such as "Loading": that looks like a page too.
+   * Whether screen readers are told of it when it appears, or when what it is in opens, such as
+   * a dialog. They are never told of one that is in the HTML of the server, or on the page from
+   * its first moment. In the browser nobody can tell a new message from one that belongs to a page
+   * or a tab that has just been opened: say `false` for the latter. Say it also for one on the
+   * first screen of an app without a server whose HTML shows something before that, such as
+   * "Loading" or a picture: that looks like a page too. An empty tag that only CSS draws, without
+   * a role such as `status`, does not. If nothing else was there before the banner, they are not
+   * told of it.
    * @default true
    */
   announce?: boolean | undefined;
@@ -71,12 +75,6 @@ export interface BannerProps extends HTMLAttributes<HTMLDivElement> {
 const SAID = 5000;
 
 const never = () => () => {};
-
-/** Nothing is on it yet: the browser draws the first screen of an app without a server. */
-const isPageEmpty = () =>
-  // biome-ignore lint/performance/useDomNodeTextContent: `textContent` has scripts and what is hidden.
-  document.body.innerText.trim() === "" &&
-  !document.body.querySelector("a, button, img, input, select, textarea");
 
 /** Has to outlive the tag of the banner, to know why that goes away. */
 interface Life {

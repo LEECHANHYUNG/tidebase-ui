@@ -1,5 +1,28 @@
-import { Banner, Button, koMessages, MessagesProvider } from "@tidebase-ui/react";
-import { Activity, createRef, type ReactNode, Suspense, use, useState } from "react";
+import {
+  Banner,
+  Button,
+  Card,
+  Checkbox,
+  CheckboxGroup,
+  FilterChips,
+  FilterChipsItem,
+  koMessages,
+  MessagesProvider,
+  ProgressBar,
+  SegmentedControl,
+  SegmentedControlItem,
+  Skeleton,
+} from "@tidebase-ui/react";
+import {
+  Activity,
+  createRef,
+  type ReactNode,
+  Suspense,
+  use,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import { createPortal } from "react-dom";
 import { afterEach, describe, expect, onTestFinished, test, vi } from "vitest";
 import { commands, page, userEvent } from "vitest/browser";
@@ -137,6 +160,103 @@ describe("whether it is news", () => {
       </main>,
     );
     await expectSilence();
+  });
+
+  /** An app in a shadow root, with nothing outside of it. */
+  function addShadowRoot() {
+    const host = document.body.appendChild(document.createElement("div"));
+    onTestFinished(() => host.remove());
+    return host.attachShadow({ mode: "open" });
+  }
+
+  const add = (html: string) => {
+    const box = document.body.appendChild(document.createElement("div"));
+    onTestFinished(() => box.remove());
+    box.innerHTML = html;
+  };
+
+  test.each<[string, () => void]>([
+    ["a root as high as the screen", () => container.style.setProperty("min-height", "100vh")],
+    ["empty tags in each other", () => add("<div><div><section></section></div></div>")],
+    ["an empty <main>", () => add('<div role="main" style="height: 300px"></div>')],
+    ["only code", () => add("<script>1</script><style>p{}</style><noscript>Turn it on</noscript>")],
+    [
+      "a shadow root with styles only",
+      () => {
+        addShadowRoot().innerHTML = "<style>p { color: red }</style><div></div>";
+      },
+    ],
+    [
+      "pictures that do not show",
+      () =>
+        add(
+          '<svg width="0" height="0"><symbol id="a"></symbol></svg><svg style="display: none"></svg><img alt="" width="1" height="1"><p hidden>Hidden</p>',
+        ),
+    ],
+  ])("after a page with nothing but %s, it is the first screen", async (_name, prepare) => {
+    prepare();
+    render(
+      <main>
+        <h1>Budget</h1>
+        {both}
+      </main>,
+    );
+    await expectSilence();
+  });
+
+  test("the first screen in a shadow root is no news either, and what comes later is", async () => {
+    const shadow = addShadowRoot();
+    const ui = (banners: ReactNode) =>
+      createPortal(
+        <main>
+          <h1>Budget</h1>
+          {banners}
+        </main>,
+        shadow,
+      );
+    render(ui(<div key="first">{both}</div>));
+    await expect.poll(() => shadow.querySelectorAll("button")).toHaveLength(2);
+    await wait(250);
+    expect(shadow.querySelectorAll('[role="alert"]')).toHaveLength(0);
+    expect(said()).toBe("");
+    render(ui(<div key="later">{both}</div>));
+    await expect.poll(said).toBe("Info New version");
+    expect(shadow.querySelectorAll('[role="alert"]')).toHaveLength(1);
+  });
+
+  // What an app without a server shows before it knows that loading has failed.
+  test.each<[string, ReactNode]>([
+    ["a bar without a label", <ProgressBar kind="progress" indeterminate aria-label="Loading" />],
+    [
+      "a drawing",
+      <svg width="24" height="24" aria-hidden="true">
+        <circle cx="12" cy="12" r="9" />
+      </svg>,
+    ],
+    [
+      "a role that CSS draws",
+      <div role="status" aria-label="Loading" style={{ width: 24, height: 24 }} />,
+    ],
+    ["a line that is loading", <Skeleton />],
+    ["a box that is loading", <Skeleton variant="box" />],
+  ])("after a screen with only %s, a banner is news", async (_name, loading) => {
+    watchProblems();
+    render(<main key="loading">{loading}</main>);
+    await expect.poll(() => container.querySelector("main")?.childElementCount).toBe(1);
+    render(<main key="failed">{both}</main>);
+    await expect.poll(said).toBe("Info New version");
+    expect(alerts()).toEqual(["Important Over budget"]);
+  });
+
+  test("what is said politely is what shows, with a space between paragraphs", async () => {
+    await comeLater(
+      <Banner tone="success">
+        <p>Saved.</p>
+        <p>Check it.</p>
+        <span hidden>secret</span>
+      </Banner>,
+    );
+    await expect.poll(said).toBe("Success Saved. Check it.");
   });
 
   // The browser does not tell it from a page of the app. The article says what to do about it.
