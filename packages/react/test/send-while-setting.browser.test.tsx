@@ -3,6 +3,8 @@ import {
   Checkbox,
   CheckboxGroup,
   Field,
+  SegmentedControl,
+  SegmentedControlItem,
   Switch,
   Textarea,
   TextField,
@@ -107,6 +109,25 @@ const kinds: Record<string, Kind<any>> = {
         <Switch name="it" checked={value} onCheckedChange={onValue} validate={validate} />
       </Field>
     ),
+  },
+  SegmentedControl: {
+    View: ({ value, onValue, validate }: ControlProps<string>) => (
+      <Field label="Kind">
+        <SegmentedControl name="it" value={value} onValueChange={onValue} validate={validate}>
+          {["one", "It", "three"].map((it) => (
+            <SegmentedControlItem key={it} value={it}>
+              {it}
+            </SegmentedControlItem>
+          ))}
+        </SegmentedControl>
+      </Field>
+    ),
+    start: "one",
+    next: "It",
+    other: "three",
+    act: () => page.getByRole("radio", { name: "It", exact: true }).click(),
+    sent: (value: string) => value,
+    shown: () => container.querySelector("[aria-checked=true]")?.textContent ?? "",
   },
   CheckboxGroup: {
     // A new list every time, as from a product that puts it together while drawing.
@@ -342,6 +363,24 @@ describe.each(Object.keys(kinds))("%s", (name) => {
       }
     },
   );
+
+  test("the product sends, and takes a wrong one a moment later: it is checked with the next try", async () => {
+    render(
+      <Form
+        kind={kind}
+        start={start}
+        forbidden={next}
+        onValue={(value, { take, send }) => [send(), setTimeout(() => take(value), 30)]}
+      />,
+    );
+    await kind.act();
+    await settle();
+    const wrong = kind.sent(next);
+    expect(result()).toEqual({ sent: [], shown: wrong, form: wrong, error: "" });
+    await press("Save");
+    await settle();
+    expect(result()).toEqual({ sent: [], shown: wrong, form: wrong, error: "Taken." });
+  });
 });
 
 describe("the product hides the field in the same function", () => {

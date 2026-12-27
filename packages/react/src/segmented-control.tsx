@@ -191,6 +191,7 @@ function createEntry() {
   let drawn: Drawn | undefined;
   let isAsking = false;
   let observer: MutationObserver | undefined;
+  let checkAgain = () => {};
 
   function put(value: string, isChosen: boolean) {
     const option = select.current?.options[0];
@@ -213,6 +214,13 @@ function createEntry() {
       value !== known ||
       items.some((it) => it.getAttribute("aria-checked") === "true");
     put(value, isChosen);
+  }
+
+  /** The same, for when the form had another value until now, and that may show an error. */
+  function settleAndCheck() {
+    const before = select.current?.value;
+    settle();
+    if (select.current?.value !== before) checkAgain();
   }
 
   function onReset(event: Event) {
@@ -246,13 +254,10 @@ function createEntry() {
     },
     /** An item can come and go without the control being drawn. The observer ends with the tag. */
     watchItems(onChange: () => void) {
+      checkAgain = onChange;
       const group = select.current?.parentElement;
       if (observer || !group) return;
-      observer = new MutationObserver(() => {
-        const before = select.current?.selectedIndex;
-        settle();
-        if (select.current?.selectedIndex !== before) onChange();
-      });
+      observer = new MutationObserver(settleAndCheck);
       const attributeFilter = ["aria-checked"];
       observer.observe(group, { childList: true, subtree: true, attributeFilter });
     },
@@ -264,10 +269,11 @@ function createEntry() {
         tell();
       } finally {
         // React draws in a microtask that is ahead of this one. If it has drawn nothing, the
-        // product did not accept the value, or not yet.
+        // product did not accept the value, or not yet. It can have sent the form with it, and
+        // then what was wrong with that value must not stay with the one from before.
         queueMicrotask(() => {
           isAsking = false;
-          settle();
+          settleAndCheck();
         });
       }
     },
