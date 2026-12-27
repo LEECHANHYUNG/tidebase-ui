@@ -53,6 +53,12 @@ export const track = style([
             borderColor: "SelectedItem",
             backgroundColor: "SelectedItem",
           },
+          // As long as the one for the red background, or that would win. The thicker border
+          // needs a color of its own to be seen.
+          [`${input}[data-invalid]${isOnNow} + &`]: {
+            borderColor: "CanvasText",
+            backgroundColor: "SelectedItem",
+          },
           [`${input}:disabled + &`]: { borderColor: "GrayText", backgroundColor: "Canvas" },
         },
       },
@@ -93,6 +99,11 @@ export const thumb = style([
           [`${input}${isOnNow} ~ &`]: {
             backgroundColor: "SelectedItemText",
             color: "SelectedItem",
+          },
+          [`${input}[data-invalid]${isOnNow} ~ &`]: { color: "SelectedItem" },
+          [`${input}[data-readonly]${isOn}:not(:disabled) ~ &`]: {
+            backgroundColor: "CanvasText",
+            color: "Canvas",
           },
           [`${input}:disabled ~ &`]: { backgroundColor: "GrayText", color: "Canvas" },
         },

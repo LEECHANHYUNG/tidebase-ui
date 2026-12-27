@@ -2,6 +2,7 @@ import {
   AmountField,
   Button,
   Checkbox,
+  CheckboxGroup,
   Field,
   IconButton,
   Switch,
@@ -194,6 +195,8 @@ describe.skipIf(server.browser === "webkit")("high contrast mode", () => {
   });
 
   describe("checkboxes and switches", () => {
+    /** What shows through where there is no color. */
+    const seen = (color: string) => (color === "rgba(0, 0, 0, 0)" ? read("Canvas") : color);
     /** Everything there is to see of one, in the colors that the browser draws. */
     function look(name: string) {
       const [box, inner] = [...find(name).parentElement!.children].slice(1);
@@ -204,10 +207,12 @@ describe.skipIf(server.browser === "webkit")("high contrast mode", () => {
         border: frame.borderColor,
         width: Number.parseFloat(frame.borderWidth),
         style: frame.borderStyle,
-        background: frame.backgroundColor,
+        background: seen(frame.backgroundColor),
         marks: marks.map((it) => it.checkVisibility()),
-        mark: getComputedStyle(marks[0]!.firstElementChild!).stroke,
-        thumb: thumb && { color: thumb.backgroundColor, at: thumb.left },
+        mark: getComputedStyle(
+          (marks.find((it) => it.checkVisibility()) ?? marks[0])!.firstElementChild!,
+        ).stroke,
+        thumb: thumb && { color: seen(thumb.backgroundColor), at: thumb.left },
       };
     }
     const ui = (
@@ -269,6 +274,70 @@ describe.skipIf(server.browser === "webkit")("high contrast mode", () => {
       expect(look("checkbox mixed").background).toBe(read("SelectedItem"));
       expect(look("checkbox disabled mixed").marks).toEqual([false, true]);
       expect(look("checkbox disabled mixed").border).toBe(read("GrayText"));
+    });
+
+    test("an error takes nothing away: on, mixed and off still look different", async () => {
+      const boxes = (error?: string) => {
+        const id = (name: string) => named(error ? `${name} invalid` : name);
+        return (
+          <div key={error ?? ""}>
+            <Field label="all" error={error}>
+              <CheckboxGroup defaultValue={["on"]}>
+                <Field label="off">
+                  <Checkbox value="off" {...id("group off")} />
+                </Field>
+                <Field label="on">
+                  <Checkbox value="on" {...id("group on")} />
+                </Field>
+                <Field label="mixed">
+                  <Checkbox value="mixed" indeterminate {...id("group mixed")} />
+                </Field>
+              </CheckboxGroup>
+            </Field>
+            {[
+              <Checkbox key="0" {...id("off")} />,
+              <Checkbox key="1" defaultChecked {...id("on")} />,
+              <Checkbox key="2" indeterminate {...id("mixed")} />,
+              <Checkbox key="3" readOnly defaultChecked {...id("read-only")} />,
+              <Switch key="4" {...id("switch off")} />,
+              <Switch key="5" defaultChecked {...id("switch on")} />,
+              <Switch key="6" readOnly defaultChecked {...id("switch read-only")} />,
+            ].map((it) => (
+              <Field key={it.key} label={String(it.key)} error={error}>
+                {it}
+              </Field>
+            ))}
+          </div>
+        );
+      };
+      render([boxes(), boxes("Not now.")]);
+      await expect.element(page.getByTestId("switch on invalid")).toBeInTheDocument();
+      // The colors fade in.
+      await expect.poll(() => look("switch on").background).toBe(read("SelectedItem"));
+      await new Promise((done) => setTimeout(done, 300));
+      const names = [
+        ...["group off", "group on", "group mixed", "off", "on", "mixed", "read-only"],
+        ...["switch off", "switch on", "switch read-only"],
+      ];
+      for (const name of names) {
+        const fine = look(name);
+        const wrong = look(`${name} invalid`);
+        for (const it of [fine, wrong]) {
+          if (it.thumb) expect(it.thumb.color, name).not.toBe(it.background);
+          if (it.marks.includes(true)) {
+            expect(it.mark, name).not.toBe(it.thumb?.color ?? it.background);
+          }
+        }
+        // Everything is as without the error, except for the border around it.
+        const { border: _, width: __, ...rest } = wrong;
+        expect(fine, name).toMatchObject(rest);
+        expect(wrong.width, name).toBeGreaterThan(fine.width);
+        // A thicker border shows only if it has another color than what is on either side.
+        expect([wrong.background, read("Canvas")], name).not.toContain(wrong.border);
+      }
+      for (const name of ["on", "mixed", "group on", "group mixed", "switch on"]) {
+        expect(look(`${name} invalid`).background, name).toBe(read("SelectedItem"));
+      }
     });
 
     test("the focus ring shows", async () => {
