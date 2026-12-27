@@ -119,6 +119,14 @@ export function ListItem({
 
   useEffect(() => {
     if (process.env.NODE_ENV === "production" || !isUnclear) return;
+    if (typeof amount !== "number") {
+      // Data without types can bring this.
+      const given = typeof amount === "string" ? `"${amount}"` : String(amount);
+      console.error(
+        `<ListItem>: \`amount\` is ${given}, which is not a number, so no amount shows. Leave it out when there is none.`,
+      );
+      return;
+    }
     console.error(
       text === ""
         ? `<ListItem>: it cannot show the amount ${amount}. It has to be small enough for a number to be exact.`
@@ -140,11 +148,12 @@ export function ListItem({
       // The spaces are not drawn. They keep the words apart in the name of the link or button.
       children: (
         <>
-          {startIcon != null && (
+          {/* Not only `null`: `condition && <Soup />` is `false`. */}
+          {startIcon ? (
             <span className={join(styles.circle, category && styles.categories[category])}>
               <Icon>{startIcon}</Icon>
             </span>
-          )}
+          ) : null}
           <span className={styles.content}>
             <span className={styles.title}>{children}</span>{" "}
             {description != null && (

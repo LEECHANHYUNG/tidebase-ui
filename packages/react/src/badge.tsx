@@ -35,7 +35,8 @@ export function Badge({ tone = "neutral", startIcon, className, children, ...pro
 
   return (
     <span {...props} className={join(styles.root, styles.tones[tone], className)}>
-      {startIcon != null && <Icon size="small">{startIcon}</Icon>}
+      {/* Not only `null`: `condition && <Check />` is `false`. */}
+      {startIcon ? <Icon size="small">{startIcon}</Icon> : null}
       <span ref={label} className={styles.label}>
         {children}
       </span>

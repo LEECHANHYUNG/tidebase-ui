@@ -8,7 +8,7 @@ const SIGNS = { minus: "\u2212", plus: "+", none: "" };
 
 /**
  * An amount as it is written in a text: `−8,500원`, `+$12.50`. Empty when a number cannot hold
- * the amount exactly.
+ * the amount exactly, and when it is no number at all: `null` would otherwise count as 0.
  */
 export function writeAmount(
   amount: number,
@@ -16,6 +16,7 @@ export function writeAmount(
   currency: string,
   unit: string,
 ): string {
+  if (typeof amount !== "number") return "";
   const digits = toText(Math.abs(amount), decimalsOf(currency));
   if (digits === "") return "";
   // Nothing went out or came in.
