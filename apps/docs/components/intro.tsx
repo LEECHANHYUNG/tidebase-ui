@@ -17,7 +17,7 @@ export function Hero({ title, children }: { title: string; children: ReactNode }
           >
             아직 npm에 올리지 않았다
           </Link>
-          <h1 className="mt-4 mb-3 text-[2.125rem]/[1.3] font-bold">{title}</h1>
+          <h1 className="mt-4 mb-3 text-[2.125rem]/[1.3] font-bold text-balance">{title}</h1>
           <div className="text-lg text-fd-muted-foreground">{children}</div>
           <div className="not-prose mt-6 flex flex-wrap gap-3">
             <Button render={<Link href="/install" />}>시작하기</Button>
