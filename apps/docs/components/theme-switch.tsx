@@ -10,7 +10,10 @@ const choices: { theme: Theme; label: string; icon: ReactNode }[] = [
   { theme: "system", label: "기기 설정", icon: <Monitor /> },
 ];
 
-/** Quieter than the buttons of tidebase, because it is next to every article. */
+/**
+ * Quieter than the buttons of tidebase, because it is next to every article. The line under the
+ * one that is picked is a border: high contrast mode of Windows keeps those, and no backgrounds.
+ */
 export function ThemeSwitch() {
   const current = useTheme();
   return (
@@ -19,7 +22,7 @@ export function ThemeSwitch() {
         <button
           key={theme}
           type="button"
-          className="flex size-7 cursor-pointer items-center justify-center rounded-md text-fd-muted-foreground hover:text-fd-foreground focus-visible:outline-2 focus-visible:outline-fd-ring aria-pressed:bg-fd-accent aria-pressed:text-fd-foreground [&_svg]:size-4"
+          className="relative flex size-7 cursor-pointer items-center justify-center rounded-md text-fd-muted-foreground hover:text-fd-foreground focus-visible:z-10 focus-visible:outline-2 focus-visible:outline-fd-ring aria-pressed:bg-fd-accent aria-pressed:text-fd-foreground aria-pressed:after:absolute aria-pressed:after:inset-x-1.5 aria-pressed:after:bottom-0.5 aria-pressed:after:border-b-2 aria-pressed:after:border-current [&_svg]:size-4"
           aria-label={label}
           aria-pressed={theme === current}
           onClick={() => setTheme(theme)}
