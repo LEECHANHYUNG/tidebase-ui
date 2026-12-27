@@ -176,8 +176,10 @@ export function AmountField({
   useLayoutEffect(() => {
     const own = editor.current as AmountInput;
     const isOther = own.update(rules, value);
-    // Only if it has to. From then on it no longer follows a new `defaultValue`.
-    if (sent.current?.value !== toSent(own.amount)) write(sent.current, own.amount);
+    // Only if it has to. From then on it no longer follows a new `defaultValue`. After going back
+    // to a page, Safari may have chosen neither option, and the form would leave the amount out.
+    const chosen = sent.current?.selectedOptions[0];
+    if (chosen?.value !== toSent(own.amount)) write(sent.current, own.amount);
     // The product hears of that change once the text is put right.
     if (own.isOpen) return;
     if (isOther && !isHeld) tell();
@@ -227,8 +229,6 @@ export function AmountField({
             name={name}
             form={props.form}
             disabled={props.disabled}
-            // After a reload the browser would choose the second one again, which is empty.
-            autoComplete="off"
             {...(isHeld && { value: first, onChange: () => {} })}
           >
             <option value={first} />

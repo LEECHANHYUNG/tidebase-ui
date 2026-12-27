@@ -2050,6 +2050,21 @@ describe("HTML of the server", () => {
     }
   });
 
+  // After going back, Safari looks for what was sent before, and then chooses nothing at all.
+  test("every amount is in the form, whatever the browser remembers of the page", async () => {
+    const html = await commands.renderOnServer("amounts");
+    container.innerHTML = html;
+    for (const select of container.querySelectorAll("select")) select.selectedIndex = -1;
+    expect([...new FormData(form())]).toEqual([]);
+    hydrate(undefined, <AmountsFromServer />);
+    await expect.element(box("금액")).not.toHaveAttribute("pattern");
+    expect([...new FormData(form())]).toEqual([
+      ["amount", "12000"],
+      ["trip", "12.5"],
+      ["empty", ""],
+    ]);
+  });
+
   test("what was typed before React is there stays, gets its commas, and is sent", async () => {
     container.innerHTML = await commands.renderOnServer("amounts");
     await put("12,000|", "금액");
