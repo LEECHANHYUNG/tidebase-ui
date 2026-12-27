@@ -1,7 +1,9 @@
 {
   "title": "tidebase-ui",
   "pages": [
+    "---시작---",
     "index",
+    "install",
     "---바탕---",
     "tokens",
     "theme",

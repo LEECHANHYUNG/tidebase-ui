@@ -90,7 +90,8 @@ test("the words of Fumadocs are Korean, and the search finds Korean text", async
   const { page, close } = await open(`${url}/button`, { viewport: DESKTOP });
   await expect.poll(() => page.getByText("이 글의 목차").count()).toBeGreaterThan(0);
   const names = await page.evaluate(() =>
-    [...document.querySelectorAll("button")].map(
+    // The buttons in the examples are ours, and some show the name of a value.
+    [...document.querySelectorAll("button:not([data-example] *)")].map(
       (it) => it.getAttribute("aria-label") ?? it.textContent ?? "",
     ),
   );
@@ -109,23 +110,42 @@ test("the words of Fumadocs are Korean, and the search finds Korean text", async
 
 test("the whole site follows the theme of tidebase, also after a reload", async () => {
   const { page, problems, close } = await open(`${url}/theme`, { viewport: DESKTOP });
-  const background = () =>
+  /** An example is on the background of a product, and the site around it has no color. */
+  const backgrounds = () =>
     page.evaluate(() => {
       const probe = document.body.appendChild(document.createElement("div"));
       probe.style.background = "var(--tide-color-bg-page)";
-      const colors = [probe, document.body].map((it) => getComputedStyle(it).backgroundColor);
+      const [product, example, site, menu] = [
+        probe,
+        document.querySelector("[data-example]")!,
+        document.body,
+        document.querySelector("#nd-sidebar")!,
+      ].map((it) => getComputedStyle(it).backgroundColor);
       probe.remove();
-      return colors;
+      return { product, example, site, menu };
     });
-  const [light] = await background();
+  const light = await backgrounds();
+  expect(light).toEqual({
+    product: light.product,
+    example: light.product,
+    site: "rgb(255, 255, 255)",
+    menu: "rgb(255, 255, 255)",
+  });
   const example = page.locator('[data-example="theme/picker"]');
   await example.getByRole("button", { name: "어둡게" }).click();
-  const [dark, body] = await background();
-  expect(dark).not.toBe(light);
-  expect(body).toBe(dark);
+  // Fumadocs fades the menu.
+  await expect.poll(async () => (await backgrounds()).menu).toBe("rgb(22, 22, 22)");
+  const dark = await backgrounds();
+  expect(dark.product).not.toBe(light.product);
+  expect(dark).toEqual({
+    product: dark.product,
+    example: dark.product,
+    site: "rgb(22, 22, 22)",
+    menu: "rgb(22, 22, 22)",
+  });
   await page.reload();
-  expect(await background()).toEqual([dark, dark]);
-  // The switch in the side bar is another copy of the same component.
+  expect(await backgrounds()).toEqual(dark);
+  // The switch in the side bar follows as well.
   await expect
     .poll(() =>
       page

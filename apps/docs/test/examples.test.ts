@@ -127,14 +127,14 @@ describe.each(["light", "dark"] as const)("%s", (colorScheme) => {
     await changed.page.addStyleTag({
       content: "button { background: none; padding: 0; transition: none }",
     });
-    for (const { page } of [changed, plain]) await frame(page, "button/looks");
+    for (const { page } of [changed, plain]) await frame(page, "button/tone");
     const found = differences(
-      await looksOf(changed.page, "button/looks"),
-      await looksOf(plain.page, "button/looks"),
+      await looksOf(changed.page, "button/tone"),
+      await looksOf(plain.page, "button/tone"),
     ).join("\n");
     expect(found).toContain("0 <button> background-color: rgba(0, 0, 0, 0)");
     expect(found).toContain("0 <button> padding-left: 0px / 24px");
-    expect(await compare(changed.page, plain.page, "button/looks")).toBeGreaterThan(100);
+    expect(await compare(changed.page, plain.page, "button/tone")).toBeGreaterThan(100);
     await Promise.all([changed.close(), plain.close()]);
   });
 });

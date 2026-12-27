@@ -1,15 +1,12 @@
 ---
 title: 여러 줄 입력
+component: Textarea
 description: 글 여러 줄을 받는 입력창. 글 입력창과 같은 상태와 검사를 쓴다.
 ---
 
-```tsx
-import { Textarea } from "@tidebase-ui/react";
-```
+<Example name="textarea/basic" withImports />
 
 이름표, 설명, 오류는 [입력 틀](/field)이 붙인다. 값, 읽기 전용, 비활성은 [글 입력창](/text-field)과 같다.
-
-<Example name="textarea/basic" />
 
 높이는 `rows`로 정한다. 글이 길어져도 저절로 늘어나지 않고 안에서 스크롤된다.
 

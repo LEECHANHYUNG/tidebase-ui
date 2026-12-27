@@ -18,23 +18,31 @@
   }
 }
 
-/* The colors of Fumadocs are tokens too, so they follow the theme without rules for the dark one. */
+/*
+ * The site itself has no color, so that what has one is a component. Only the background is not a
+ * token. All of these follow the theme without rules for the dark one: `color-scheme` comes with it.
+ */
 :root {
   --default-font-family: var(--tide-font-family);
-  --color-fd-background: var(--tide-color-bg-page);
+  /* biome-ignore lint/plugin: the one color that is not a token, see docs/decisions.md. */
+  --color-fd-background: light-dark(#fff, #161616);
   --color-fd-foreground: var(--tide-color-text-neutral);
-  --color-fd-muted: var(--tide-color-bg-inset);
+  --color-fd-muted: color-mix(
+    in oklab,
+    var(--tide-color-text-neutral) 6%,
+    var(--color-fd-background)
+  );
   --color-fd-muted-foreground: var(--tide-color-text-neutral-subtle);
-  --color-fd-popover: var(--tide-color-bg-raised);
+  --color-fd-popover: var(--color-fd-background);
   --color-fd-popover-foreground: var(--tide-color-text-neutral);
-  --color-fd-card: var(--tide-color-bg-card);
+  --color-fd-card: var(--color-fd-background);
   --color-fd-card-foreground: var(--tide-color-text-neutral);
-  --color-fd-border: color-mix(in oklab, var(--tide-color-border-neutral) 35%, transparent);
+  --color-fd-border: color-mix(in oklab, var(--tide-color-border-neutral) 24%, transparent);
   --color-fd-primary: var(--tide-color-text-brand);
   --color-fd-primary-foreground: var(--tide-color-text-on-bold);
-  --color-fd-secondary: var(--tide-color-bg-neutral-subtle);
+  --color-fd-secondary: var(--color-fd-muted);
   --color-fd-secondary-foreground: var(--tide-color-text-neutral);
-  --color-fd-accent: var(--tide-color-bg-neutral-subtle);
+  --color-fd-accent: var(--color-fd-muted);
   --color-fd-accent-foreground: var(--tide-color-text-neutral);
   --color-fd-ring: var(--tide-color-border-focus);
 }
@@ -50,16 +58,133 @@ body {
   overflow-wrap: break-word;
 }
 
+/* The name of a component in the code, next to its Korean name. */
+.code-name {
+  margin-inline-start: 0.5em;
+  font-size: 0.75rem;
+  font-weight: 400;
+  color: var(--color-fd-muted-foreground);
+}
+
+:is(#nd-sidebar, #nd-sidebar-mobile) a:has(> .code-name) {
+  justify-content: space-between;
+  align-items: baseline;
+}
+
+:is(#nd-sidebar, #nd-sidebar-mobile) a[data-active="true"] {
+  background: var(--color-fd-accent);
+  color: var(--color-fd-foreground);
+  font-weight: 600;
+}
+
+:where([data-toc-popover], #nd-toc) code {
+  padding: 0;
+  border: 0;
+  background: none;
+}
+
+/* A border around every word of code makes a line of text hard to read. */
+.prose :not(pre) > code:not(.not-prose *) {
+  border: 0;
+  background: var(--color-fd-muted);
+}
+
+.prose :is(h2, h3) code:not(.not-prose *) {
+  padding: 0;
+  border: 0;
+  background: none;
+  font-weight: inherit;
+}
+
+/* An example and its code in one box. */
+.demo {
+  margin-block: 1.25rem;
+  overflow: clip;
+  border: 1px solid var(--color-fd-border);
+  border-radius: 14px;
+}
+
 /* Only the frame around an example. What is inside gets its look from tidebase alone. */
 .example {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
+  justify-content: center;
   gap: 16px;
-  margin-block: 1.5rem 0.5rem;
-  padding: 24px;
-  border: 1px solid var(--color-fd-border);
-  border-radius: var(--tide-radius-card);
+  padding: 36px 24px;
+  border-bottom: 1px solid var(--color-fd-border);
   background: var(--tide-color-bg-page);
   color: var(--tide-color-text-neutral);
+}
+
+.demo summary {
+  padding: 8px 16px;
+  border-top: 1px solid var(--color-fd-border);
+  color: var(--color-fd-muted-foreground);
+  font-size: 0.8125rem;
+  cursor: pointer;
+}
+
+.demo summary:focus-visible {
+  outline: 2px solid var(--color-fd-ring);
+  outline-offset: -2px;
+}
+
+.demo details[open] > summary {
+  border-bottom: 1px solid var(--color-fd-border);
+}
+
+/* A component in the introduction. The link at its bottom covers all of it. */
+.component-card {
+  position: relative;
+  overflow: clip;
+  border: 1px solid var(--color-fd-border);
+  border-radius: 14px;
+}
+
+.component-card:hover {
+  border-color: var(--tide-color-border-neutral);
+}
+
+.component-card > .preview {
+  display: flex;
+  flex-wrap: wrap;
+  place-content: center;
+  align-items: center;
+  gap: 16px;
+  height: 200px;
+  padding: 16px;
+  overflow: clip;
+  border-bottom: 1px solid var(--color-fd-border);
+  background: var(--tide-color-bg-page);
+  color: var(--tide-color-text-neutral);
+}
+
+.component-card > .preview > * {
+  max-width: 100%;
+}
+
+.component-card > .link {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  padding: 10px 14px;
+  font-weight: 600;
+}
+
+.component-card > .link::after {
+  position: absolute;
+  inset: 0;
+  content: "";
+}
+
+.component-card > .link:focus-visible {
+  outline: none;
+}
+
+.component-card > .link:focus-visible::after {
+  border-radius: 13px;
+  outline: 2px solid var(--color-fd-ring);
+  outline-offset: -2px;
 }
