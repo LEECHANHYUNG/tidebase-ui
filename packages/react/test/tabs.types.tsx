@@ -51,11 +51,21 @@ complete.update({ disabled: true });
 
 const parts = createReactParts("Views", () => complete);
 export function Link() {
-  const { ref, tabIndex, ...rest } = parts.usePart("item", { value: "a", tag: "a" });
+  const part = parts.usePart("item", { value: "a", tag: "a" });
   // @ts-expect-error A tab says `aria-selected`.
-  rest["aria-checked"];
-  return tabIndex === 0 && ref.current ? rest.id : rest["aria-selected"];
+  part["aria-checked"];
+  return (
+    <a href="#a" {...part}>
+      {part.tabIndex === 0 ? part.id : part["aria-selected"]}
+    </a>
+  );
 }
+/** As the docs say: all of it goes on the tag. */
+export const Tag = () => (
+  <button {...parts.usePart("item", { value: "a" })}>
+    <div {...parts.usePart("panel", { value: "a" })} />
+  </button>
+);
 // @ts-expect-error Nobody can tell which tab this is.
 export const nameless = () => parts.usePart("item", {});
 

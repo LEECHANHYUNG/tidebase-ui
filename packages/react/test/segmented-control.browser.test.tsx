@@ -91,6 +91,32 @@ describe("choosing", () => {
     expect(container.querySelectorAll("[role=radio]")).toHaveLength(3);
   });
 
+  test("going back before the product has answered goes back, and the form has that too", async () => {
+    const asked: string[] = [];
+    function Late() {
+      const [value, setValue] = useState("out");
+      return (
+        <form>
+          {inField({
+            value,
+            name: "kind",
+            onValueChange(next) {
+              asked.push(next);
+              setTimeout(() => setValue(next), 150);
+            },
+          })}
+        </form>
+      );
+    }
+    render(<Late />);
+    await expect.element(radio("Out")).toBeVisible();
+    (radio("Out").element() as HTMLElement).focus();
+    await userEvent.keyboard("{ArrowRight}{ArrowLeft}");
+    expect([focused(), asked]).toEqual(["Out", ["in", "out"]]);
+    await new Promise((done) => setTimeout(done, 400));
+    expect([focused(), chosen(), dataOf()]).toEqual(["Out", "Out", [["kind", "out"]]]);
+  });
+
   test("a press chooses, and `onValueChange` hears of it once", async () => {
     const onValueChange = vi.fn();
     render(inField({ onValueChange }));

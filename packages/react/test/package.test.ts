@@ -87,7 +87,7 @@ const WARNINGS = {
     "a tab has to be",
     "the `keys` of its items are",
   ],
-  "create-tab-panels": ["no panel has the value", "more than one panel has"],
+  "create-tab-panels": ["no panel has the value", "more than one panel has", "more than one list"],
   "create-roving-focus": ["was not called", "more than one element at the same time"],
 };
 

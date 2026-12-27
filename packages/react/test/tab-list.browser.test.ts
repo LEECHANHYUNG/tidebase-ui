@@ -315,6 +315,36 @@ describe("where Tab stops in a panel", () => {
   });
 });
 
+test("a panel that was hidden at first is looked at once it shows", async () => {
+  const { root, addPanel } = build(["a"]);
+  root.style.display = "none";
+  const { element } = addPanel("a", "<button>Go</button><p>Read</p>");
+  await settle();
+  expect(element.tabIndex).toBe(0);
+  root.style.display = "";
+  await expect.poll(() => element.hasAttribute("tabindex")).toBe(false);
+});
+
+test("many changes of a long content are looked at together", async () => {
+  const { addPanel } = build(["a"]);
+  const rows = Array.from({ length: 300 }, (_, index) => `<p><a href="#x">${index}</a></p>`);
+  const { element } = addPanel("a", `<button>Go</button>${rows.join("")}`);
+  await settle();
+  const look = vi.spyOn(Element.prototype, "getClientRects");
+  const text = element.querySelector("p a")!.firstChild as Text;
+  for (let times = 0; times < 100; times++) {
+    text.data = `${times}`;
+    // Each of them is told by itself.
+    await Promise.resolve();
+  }
+  await settle();
+  expect(look).toHaveBeenCalled();
+  expect(look.mock.calls.length).toBeLessThan(20);
+  element.innerHTML = "Read";
+  await settle();
+  expect(element.tabIndex).toBe(0);
+});
+
 test("while someone else keeps the value, a press only asks", async () => {
   const onValueChange = vi.fn();
   const { selection, tab } = build(["a", "b"], { controlled: true, onValueChange });
@@ -326,6 +356,57 @@ test("while someone else keeps the value, a press only asks", async () => {
   selection.update({ value: "b" });
   expect(tab("b").getAttribute("aria-selected")).toBe("true");
   expect(onValueChange).toHaveBeenCalledTimes(1);
+});
+
+describe.each(["button", "a"] as const)("while someone else keeps the value, with <%s>", (tag) => {
+  const start = () => {
+    const onValueChange = vi.fn();
+    const it = build(
+      ["a", "b", "c"].map((value) => ({ value, tag })),
+      { controlled: true, onValueChange },
+    );
+    it.tab("a").focus();
+    return { ...it, asked: () => onValueChange.mock.calls.flat().join("") };
+  };
+
+  test("going back before there is an answer asks for that tab too", async () => {
+    const { selection, tab, asked } = start();
+    await userEvent.keyboard("{ArrowRight}{ArrowLeft}");
+    expect(focusedText()).toBe("a");
+    expect(asked()).toBe("ba");
+    if (tag === "a") expect(location.hash).toBe("#a");
+    // The answer to the first question comes late, and then the one to the second.
+    selection.update({ value: "b" });
+    tab("a").click();
+    expect(asked()).toBe("baa");
+    selection.update({ value: "a" });
+    tab("a").click();
+    expect(asked()).toBe("baa");
+  });
+
+  test("one that was not taken can be asked for again, with keys and with a press", async () => {
+    const { tab, addPanel, asked } = start();
+    addPanel("a");
+    await userEvent.keyboard("{ArrowRight}");
+    tab("b").click();
+    expect(asked()).toBe("bb");
+    // Tab goes back to the tab that is still chosen.
+    await userEvent.keyboard(TAB);
+    await userEvent.keyboard(SHIFT_TAB);
+    expect(focusedText()).toBe("a");
+    if (tag === "a") history.replaceState(null, "", "#");
+    await userEvent.keyboard("{ArrowRight}");
+    expect(asked()).toBe("bbb");
+    if (tag === "a") expect(location.hash).toBe("#b");
+  });
+
+  test("once there is an answer, the chosen tab is not asked for", async () => {
+    const { selection, tab, asked } = start();
+    await userEvent.keyboard("{ArrowRight}");
+    selection.update({ value: "b" });
+    tab("b").click();
+    expect(asked()).toBe("b");
+  });
 });
 
 test("in a shadow root, a tab that is mounted again keeps its place for Tab", () => {
@@ -394,6 +475,17 @@ describe("warnings", () => {
     attach("a", it.selection.parts.item, it.list, it.selection, { value: "b" });
     await settle();
     expect(found.join()).toContain("a tab has to be a <button>");
+  });
+
+  test("the same panels for two lists", async () => {
+    const found = watchErrors();
+    const panels = createTabPanels({ ids: { item: "tab", panel: "panel" } });
+    complete(build(["a"], { panels }), "a");
+    await settle();
+    expect(found).toEqual([]);
+    build(["a"], { panels });
+    await settle();
+    expect(found.join()).toContain("more than one list");
   });
 
   test("keys in both directions", async () => {

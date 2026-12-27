@@ -71,6 +71,7 @@ export function createTabPanels({ ids }: TabPanelsOptions): TabPanels {
   const find = (value: string) => [...panels].find((it) => it.value === value);
   let isSelected: (value: string) => boolean = () => false;
   let onChange = () => {};
+  let lists = 0;
 
   const tab: TabPanels["tab"] = {
     attributes: ({ value, tag }, isDisabled, isMounted) => ({
@@ -117,15 +118,25 @@ export function createTabPanels({ ids }: TabPanelsOptions): TabPanels {
     }),
     mount(element, { value }) {
       const mounted = { element, value, isTabStop: needsTabStop(element) };
+      let wasDrawn = isDrawn(element);
+      let frame: number | undefined;
       panels.add(mounted);
       onChange();
       const look = () => {
+        // Nothing in there shows, so there is nothing to find out.
+        if (!isDrawn(element)) return;
         const isTabStop = needsTabStop(element);
         if (mounted.isTabStop === isTabStop) return;
         mounted.isTabStop = isTabStop;
         onChange();
       };
-      const observer = new MutationObserver(look);
+      // Many changes in a row, such as a number that counts up, are one to look at.
+      const observer = new MutationObserver(() => {
+        frame ??= requestAnimationFrame(() => {
+          frame = undefined;
+          look();
+        });
+      });
       observer.observe(element, {
         childList: true,
         subtree: true,
@@ -140,9 +151,18 @@ export function createTabPanels({ ids }: TabPanelsOptions): TabPanels {
           "tabindex",
         ],
       });
+      // Something around it can have been hidden.
+      const sizes = new ResizeObserver(() => {
+        const isBack = !wasDrawn;
+        wasDrawn = isDrawn(element);
+        if (isBack) look();
+      });
+      sizes.observe(element);
       element.addEventListener("blur", look);
       return () => {
         observer.disconnect();
+        sizes.disconnect();
+        if (frame !== undefined) cancelAnimationFrame(frame);
         element.removeEventListener("blur", look);
         panels.delete(mounted);
         onChange();
@@ -155,11 +175,17 @@ export function createTabPanels({ ids }: TabPanelsOptions): TabPanels {
     tab,
     connect(...given) {
       [isSelected, onChange] = given;
+      lists++;
     },
     findProblems(tabs) {
       if (process.env.NODE_ENV === "production") return [];
       const owners = [...panels].map(({ value }) => value);
       return [
+        ...(lists > 1
+          ? [
+              "its panels were given to more than one list, and only the last one works with them. Call `createTabPanels` once for each.",
+            ]
+          : []),
         ...[...new Set(owners.filter((it, index) => owners.indexOf(it) !== index))].map(
           (value) => `more than one panel has the value "${value}".`,
         ),
@@ -188,14 +214,16 @@ const isUsable = (it: Element) => it.matches(CONTROLS) && !it.matches(":disabled
 function needsTabStop(panel: HTMLElement): boolean {
   // Taking it away now would take focus away too.
   if (panel === (panel.getRootNode() as Document | ShadowRoot).activeElement) return true;
-  if (!isUsableFirst(panel)) return true;
-  return ![...panel.querySelectorAll<HTMLElement>(CONTROLS)].some(
-    (it) => it.tabIndex >= 0 && isUsable(it),
-  );
+  const first = findFirst(panel);
+  if (!first) return true;
+  for (const it of [first, ...panel.querySelectorAll(CONTROLS)]) {
+    if ((it as HTMLElement).tabIndex >= 0 && isUsable(it)) return false;
+  }
+  return true;
 }
 
-/** Is the first thing that anyone can see or hear in it something to use? */
-function isUsableFirst(panel: HTMLElement): boolean {
+/** The first thing that anyone can see or hear in it, if that is something to use. */
+function findFirst(panel: HTMLElement): Element | undefined {
   const walker = panel.ownerDocument.createTreeWalker(
     panel,
     NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT,
@@ -206,13 +234,13 @@ function isUsableFirst(panel: HTMLElement): boolean {
   );
   for (let node = walker.nextNode(); node; node = walker.nextNode()) {
     if (node instanceof Element) {
-      if (isUsable(node)) return true;
-      if (node.matches(PICTURES) && isDrawn(node)) return false;
+      if (isUsable(node)) return node;
+      if (node.matches(PICTURES) && isDrawn(node)) return undefined;
     } else if (node.textContent?.trim()) {
       const range = panel.ownerDocument.createRange();
       range.selectNodeContents(node);
-      if (isDrawn(range)) return false;
+      if (isDrawn(range)) return undefined;
     }
   }
-  return false;
+  return undefined;
 }

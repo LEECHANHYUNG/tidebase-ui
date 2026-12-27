@@ -1,18 +1,25 @@
 "use client";
 
 import {
+  createContext,
   type HTMLAttributes,
   type ReactElement,
   type ReactNode,
   type Ref,
   type RefObject,
+  use,
   useLayoutEffect,
   useRef,
 } from "react";
 import { createRovingFocus, createSelection, createTabPanels } from "./behaviors/index.ts";
-import { createReactParts, type PartTag, type PropsOf } from "./create-react-parts.tsx";
+import {
+  createReactParts,
+  type PartProps,
+  type PartTag,
+  type PropsOf,
+} from "./create-react-parts.tsx";
 import { join } from "./join.ts";
-import { resolveRender, useRender } from "./render.ts";
+import { resolveRender, useMergedRefs, useRender } from "./render.ts";
 import * as styles from "./tabs.css.ts";
 
 interface Options {
@@ -43,7 +50,10 @@ const tabs = createReactParts(
   },
 );
 const Group = tabs.part("group", "div");
-const Panel = tabs.part("panel", "div");
+type Behavior = Parameters<Parameters<typeof tabs.useBehavior>[0]>[0];
+
+/** Which content shows. `null` outside of `<Tabs>`. */
+const Shown = createContext<string | null>(null);
 
 interface OwnProps extends Omit<HTMLAttributes<HTMLDivElement>, "defaultValue" | "onChange"> {
   /**
@@ -100,9 +110,21 @@ export function Tabs({
 }: TabsProps) {
   return (
     <tabs.Root options={{ value, defaultValue, onValueChange, activation, orientation }}>
-      <div {...props} className={join(styles.root[orientation], className)} />
+      <ShownContent value={value}>
+        <div {...props} className={join(styles.root[orientation], className)} />
+      </ShownContent>
     </tabs.Root>
   );
+}
+
+/**
+ * The behavior hears of a `value` only once React has drawn it. The content cannot wait for that:
+ * a transition of the product has to find out that the next one is not there yet, and an
+ * `<Activity>` that is hidden never tells the behavior.
+ */
+function ShownContent({ value, children }: { value: string | undefined; children: ReactNode }) {
+  const known = tabs.useBehavior((it) => it.value());
+  return <Shown value={value ?? known}>{children}</Shown>;
 }
 
 export interface TabsListProps extends PropsOf<typeof Group> {
@@ -122,6 +144,7 @@ export function TabsList({ className, style, hidden, children, ...props }: TabsL
   );
   const scroller = useRef<HTMLDivElement>(null);
   useMark(scroller);
+  useFocusOnTab(scroller);
   return (
     <div
       ref={scroller}
@@ -138,6 +161,27 @@ export function TabsList({ className, style, hidden, children, ...props }: TabsL
   );
 }
 
+/**
+ * What scrolls can have focus because of its `tabIndex`: when a dialog opens that begins with it,
+ * or when the place beside the tabs is pressed. It has no name and hears no key, so focus goes on
+ * to a tab.
+ */
+function useFocusOnTab(scroller: RefObject<HTMLElement | null>) {
+  const items = tabs.useBehavior((it) => it.items);
+  useLayoutEffect(() => {
+    const node = scroller.current;
+    const onFocusIn = ({ target }: FocusEvent) => {
+      if (target !== node) return;
+      // Safari does not give focus to a button that is pressed, but to what is around it.
+      const pressed = node?.querySelector<HTMLElement>("[role=tab]:active");
+      if (pressed) pressed.focus();
+      else items.focus("current");
+    };
+    node?.addEventListener("focusin", onFocusIn);
+    return () => node?.removeEventListener("focusin", onFocusIn);
+  }, [items, scroller]);
+}
+
 /** Where the mark is in the row of tabs, however far that is scrolled. */
 function findMark(scroller: HTMLElement | null) {
   const mark = scroller?.querySelector("[data-selected]")?.lastElementChild;
@@ -151,6 +195,16 @@ function findMark(scroller: HTMLElement | null) {
     width: box.width,
     height: box.height,
   };
+}
+
+/** Is a part of the tab outside, although all of it would fit? */
+function isCutOff(scroller: HTMLElement, tab: Element | null) {
+  if (!tab) return false;
+  const box = tab.getBoundingClientRect();
+  const around = scroller.getBoundingClientRect();
+  // Places are not always whole pixels.
+  const isOutside = box.left < around.left - 1 || box.right > around.right + 1;
+  return isOutside && box.width <= around.width;
 }
 
 /** Scrolls only as far as it takes to see the tab, and never the page. */
@@ -174,6 +228,8 @@ function useMark(scroller: RefObject<HTMLElement | null>) {
   const behavior = tabs.useBehavior((it) => it);
   const value = tabs.useBehavior((it) => it.value());
   const last = useRef<ReturnType<typeof findMark>>(undefined);
+  /** Has the user scrolled away from the chosen tab, or from the one with focus? */
+  const isAway = useRef(false);
 
   // The behavior tells of a new value before React draws it, so the old mark is still there.
   useLayoutEffect(() => {
@@ -188,6 +244,7 @@ function useMark(scroller: RefObject<HTMLElement | null>) {
   // biome-ignore lint/correctness/useExhaustiveDependencies: a new value is what moves the mark.
   useLayoutEffect(() => {
     if (!scroller.current) return;
+    isAway.current = false;
     reveal(scroller.current, scroller.current.querySelector("[data-selected]"));
     const from = last.current;
     last.current = undefined;
@@ -214,27 +271,45 @@ function useMark(scroller: RefObject<HTMLElement | null>) {
   // Letters that arrive late, a new tab, or a phone that is turned can push it out of sight.
   useLayoutEffect(() => {
     const node = scroller.current;
-    if (!node?.firstElementChild) return;
+    const list = node?.firstElementChild;
+    if (!node || !list) return;
+    const findChosen = () => node.querySelector("[data-selected]");
+    const measure = () => `${node.clientWidth} ${list.clientWidth}`;
+    let size = measure();
     // The browser scrolls by itself to what gets focus, but may leave a part of it outside. A
     // tab that is pressed must not move, or the press would end on another one.
-    const showFocused = () => reveal(node, node.querySelector("[role=tab]:focus-visible"));
+    const findFocused = () => node.querySelector("[role=tab]:focus-visible");
+    const note = () => {
+      isAway.current = isCutOff(node, findFocused() ?? findChosen());
+    };
+    const onFocusIn = () => {
+      reveal(node, findFocused());
+      note();
+    };
     const observer = new ResizeObserver(() => {
-      reveal(node, node.querySelector("[data-selected]"));
-      showFocused();
+      size = measure();
+      if (isAway.current) return;
+      reveal(node, findChosen());
+      reveal(node, findFocused());
     });
     observer.observe(node);
-    observer.observe(node.firstElementChild);
-    node.addEventListener("focusin", showFocused);
+    observer.observe(list);
+    const onScroll = () => {
+      // Another size can scroll it as well, and the observer above has yet to hear of that.
+      if (size === measure()) note();
+    };
+    node.addEventListener("scroll", onScroll, { passive: true });
+    node.addEventListener("focusin", onFocusIn);
     return () => {
       observer.disconnect();
-      node.removeEventListener("focusin", showFocused);
+      node.removeEventListener("focusin", onFocusIn);
+      node.removeEventListener("scroll", onScroll);
     };
   }, [scroller]);
 }
 
 type Written = Exclude<keyof PartTag<TabAttribute>, "ref">;
 type TabAttribute = keyof ReturnType<Behavior["parts"]["item"]["attributes"]>;
-type Behavior = Parameters<Parameters<typeof tabs.useBehavior>[0]>[0];
 
 export interface TabsTabProps
   extends Omit<HTMLAttributes<HTMLElement>, Written>,
@@ -249,7 +324,8 @@ export interface TabsTabProps
   disabled?: boolean | undefined;
   /**
    * A link, such as `<Link href="?view=year" />`, for a tab with an address of its own. It has to
-   * pass on every prop and end up as `<a href>`. An arrow key that chooses the tab opens it too.
+   * pass on every prop and end up as `<a href>`. An arrow key that chooses the tab opens it too,
+   * so have it replace the address, and keep the tabs where opening it does not draw them anew.
    */
   render?: ReactElement | undefined;
   /** What the tab says. */
@@ -273,11 +349,13 @@ export function TabsTab({
 }: TabsTabProps) {
   // "Not recommended: `aria-disabled` on a link with `href`", says ARIA in HTML.
   const link = resolveRender(disabled ? undefined : render);
-  const { ref: node, ...own } = tabs.usePart("item", {
+  const node = useRef<HTMLElement>(null);
+  const { ref: connect, ...own } = tabs.usePart("item", {
     value,
     disabled,
     tag: link ? "a" : "button",
   });
+  const setTag = useMergedRefs(connect, ref as Ref<HTMLElement> | undefined);
   return useRender({
     component: "TabsTab",
     tag: "button",
@@ -288,7 +366,7 @@ export function TabsTab({
       ...props,
       ...own,
       onClick: disabled ? undefined : onClick,
-      ref: ref as Ref<HTMLElement> | undefined,
+      ref: setTag,
       className: join(styles.tab, className),
       children: (
         <>
@@ -300,7 +378,9 @@ export function TabsTab({
   });
 }
 
-export interface TabsPanelProps extends PropsOf<typeof Panel> {
+type PanelAttribute = keyof ReturnType<Behavior["parts"]["panel"]["attributes"]>;
+
+export interface TabsPanelProps extends PartProps<"div", PanelAttribute> {
   /** The value of the `<TabsTab>` that shows it. */
   value: string;
   /**
@@ -316,8 +396,30 @@ export interface TabsPanelProps extends PropsOf<typeof Panel> {
 }
 
 /** The content of one tab. Tab goes to it if there is nothing to use at its beginning. */
-export function TabsPanel({ value, keepMounted = false, className, ...props }: TabsPanelProps) {
-  const isChosen = tabs.useBehavior((it) => it.value() === value);
-  if (!isChosen && !keepMounted) return null;
-  return <Panel {...props} options={{ value }} className={join(styles.panel, className)} />;
+export function TabsPanel({ keepMounted = false, ...props }: TabsPanelProps) {
+  const shown = use(Shown);
+  const isShown = shown === props.value;
+  // Outside of `<Tabs>` it goes on, and the part says what is wrong.
+  if (shown !== null && !isShown && !keepMounted) return null;
+  return <Panel {...props} isShown={isShown} />;
+}
+
+function Panel({
+  value,
+  isShown,
+  className,
+  ref,
+  ...props
+}: Omit<TabsPanelProps, "keepMounted"> & { isShown: boolean }) {
+  const { ref: connect, ...own } = tabs.usePart("panel", { value });
+  const setTag = useMergedRefs(connect, ref as Ref<HTMLElement> | undefined);
+  return (
+    <div
+      {...props}
+      {...own}
+      ref={setTag}
+      hidden={!isShown}
+      className={join(styles.panel, className)}
+    />
+  );
 }

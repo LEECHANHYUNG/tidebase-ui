@@ -8,7 +8,15 @@ import {
   TabsTab,
   TextField,
 } from "@tidebase-ui/react";
-import { Activity, createRef, type ReactNode, useState } from "react";
+import {
+  Activity,
+  createRef,
+  type ReactNode,
+  Suspense,
+  startTransition,
+  use,
+  useState,
+} from "react";
 import { createPortal } from "react-dom";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
@@ -62,6 +70,27 @@ async function choose(name: string) {
 }
 const movesOf = (element: Element) =>
   element.getAnimations().filter((it) => !(it instanceof CSSTransition));
+
+/** Writes down what `read` returns on every frame, without what comes twice in a row. */
+function watchFrames(read: () => string) {
+  const seen = [read()];
+  let frame = requestAnimationFrame(function look() {
+    if (seen.at(-1) !== read()) seen.push(read());
+    frame = requestAnimationFrame(look);
+  });
+  return () => {
+    cancelAnimationFrame(frame);
+    return seen;
+  };
+}
+/** Content that has to be waited for, such as what a server is still sending. */
+function createSlow(text: string) {
+  let arrive!: () => void;
+  const content = new Promise<string>((done) => {
+    arrive = () => done(text);
+  });
+  return { Slow: () => use(content), arrive };
+}
 
 type Props = Partial<Omit<TabsProps, "value" | "defaultValue">> & {
   value?: string;
@@ -303,6 +332,262 @@ describe("links", () => {
       />,
     );
     await expect.poll(() => problems.join()).toContain("<TabsTab render>");
+  });
+
+  test("a press chooses the tab, then runs `onClick` of React, and then opens the address", async () => {
+    const log: string[] = [];
+    const say = (what: string) => log.push(`${what}: ${chosen()} ${location.hash}`);
+    render(
+      <Views
+        onValueChange={(value) => say(`onValueChange ${value}`)}
+        list={list({ onClick: () => say("onClick") })}
+      />,
+    );
+    await expect.element(tab("Second")).toBeVisible();
+    const onHash = () => say("hashchange");
+    window.addEventListener("hashchange", onHash, { once: true });
+    focusOn("One");
+    await userEvent.keyboard("{ArrowRight}");
+    await expect.poll(() => log.length).toBe(3);
+    expect(log.map((it) => it.split(":")[0])).toEqual(["onValueChange b", "onClick", "hashchange"]);
+    expect(log[1]).toMatch(/ $/);
+  });
+
+  test("`onClick` can keep the address closed, but the tab is chosen by then", async () => {
+    const onValueChange = vi.fn();
+    render(
+      <Views
+        onValueChange={onValueChange}
+        list={
+          <>
+            <TabsTab value="a">One</TabsTab>
+            <TabsTab value="b" render={<a href="#b" />} onClick={(event) => event.preventDefault()}>
+              Second
+            </TabsTab>
+          </>
+        }
+      />,
+    );
+    await tab("Second").click();
+    expect(location.hash).toBe("");
+    expect([chosen(), onValueChange.mock.calls]).toEqual(["Second", [["b"]]]);
+  });
+
+  test("one that is drawn anew as another tag can still be chosen and opened", async () => {
+    const problems = watchProblems();
+    const ui = (key: string) => (
+      <Views
+        list={
+          <>
+            <TabsTab value="a">One</TabsTab>
+            <TabsTab value="b" render={<a key={key} href={`#${key}`} />}>
+              Second
+            </TabsTab>
+            <TabsTab value="c">Three</TabsTab>
+          </>
+        }
+      />
+    );
+    render(ui("first"));
+    await expect.element(tab("Second")).toBeVisible();
+    const before = tab("Second").element();
+    const pressed = vi.fn();
+    before.addEventListener("click", pressed);
+    render(ui("next"));
+    await expect.poll(() => tab("Second").element()).not.toBe(before);
+    focusOn("One");
+    const seen: unknown[] = [];
+    for (let times = 0; times < 4; times++) {
+      await userEvent.keyboard("{ArrowRight}");
+      seen.push([focused(), chosen()].join());
+    }
+    expect(seen).toEqual(["Second,Second", "Three,Three", "One,One", "Second,Second"]);
+    expect(location.hash).toBe("#next");
+    expect(pressed).not.toHaveBeenCalled();
+    await settle();
+    expect(problems).toEqual([]);
+  });
+
+  test("also when only the link of the product knows that it has another tag now", async () => {
+    let change!: () => void;
+    function Link(props: object) {
+      const [count, setCount] = useState(0);
+      change = () => setCount(count + 1);
+      return <a key={count} href={`#link-${count}`} {...props} />;
+    }
+    render(
+      <Views
+        list={
+          <>
+            <TabsTab value="a">One</TabsTab>
+            <TabsTab value="b" render={<Link />}>
+              Second
+            </TabsTab>
+          </>
+        }
+      />,
+    );
+    await expect.element(tab("Second")).toBeVisible();
+    const before = tab("Second").element();
+    change();
+    await expect.poll(() => tab("Second").element()).not.toBe(before);
+    focusOn("One");
+    await userEvent.keyboard("{ArrowRight}");
+    expect([focused(), chosen(), location.hash]).toEqual(["Second", "Second", "#link-1"]);
+  });
+});
+
+describe("a product that takes a while", () => {
+  const WaitingOutside = ({ slow, keepMounted }: { slow: ReactNode; keepMounted?: boolean }) => (
+    <Views>
+      <TabsPanel value="a">content a</TabsPanel>
+      <Suspense fallback={<p>waiting</p>}>
+        <TabsPanel value="b" keepMounted={keepMounted}>
+          {slow}
+        </TabsPanel>
+      </Suspense>
+      <TabsPanel value="c">content c</TabsPanel>
+    </Views>
+  );
+
+  /** Changes `value` in a transition, as a router does. */
+  function Late({ children, onAsk }: { children: ReactNode; onAsk?: (value: string) => void }) {
+    const [value, setValue] = useState("a");
+    return (
+      <Views
+        value={value}
+        onValueChange={(next) => {
+          onAsk?.(next);
+          startTransition(() => setValue(next));
+        }}
+      >
+        {children}
+      </Views>
+    );
+  }
+
+  test.each([
+    ["with a <Suspense> around all of it", true],
+    ["without one", false],
+  ])("%s, the last content and focus stay until the next one is there", async (_name, isInside) => {
+    const { Slow, arrive } = createSlow("content b");
+    const ui = (
+      <Late>
+        <TabsPanel value="a">content a</TabsPanel>
+        <TabsPanel value="b">
+          <Slow />
+        </TabsPanel>
+      </Late>
+    );
+    render(isInside ? <Suspense fallback={<p>waiting</p>}>{ui}</Suspense> : ui);
+    await expect.element(tab("One")).toBeVisible();
+    focusOn("One");
+    const stop = watchFrames(() => `${focused()}: ${shown().join()}`);
+    await userEvent.keyboard("{ArrowRight}");
+    await settle();
+    expect(container.textContent).not.toContain("waiting");
+    arrive();
+    await expect.poll(() => shown()).toEqual(["content b"]);
+    await settle();
+    expect(stop()).toEqual(["One: content a", "Second: content a", "Second: content b"]);
+    expect(chosen()).toBe("Second");
+  });
+
+  test("going back before it has answered goes back to the tab that has focus", async () => {
+    const { Slow, arrive } = createSlow("content b");
+    const onAsk = vi.fn();
+    render(
+      <Late onAsk={onAsk}>
+        <TabsPanel value="a">content a</TabsPanel>
+        <TabsPanel value="b">
+          <Slow />
+        </TabsPanel>
+      </Late>,
+    );
+    await expect.element(tab("One")).toBeVisible();
+    focusOn("One");
+    await userEvent.keyboard("{ArrowRight}{ArrowLeft}");
+    arrive();
+    await settle();
+    expect([focused(), chosen(), shown()]).toEqual(["One", "One", ["content a"]]);
+    expect(onAsk.mock.calls).toEqual([["b"], ["a"]]);
+    await userEvent.keyboard("{ArrowRight}");
+    await expect.poll(() => shown()).toEqual(["content b"]);
+  });
+
+  test("a <Suspense> around one panel stops waiting when another tab is chosen", async () => {
+    const { Slow, arrive } = createSlow("content b");
+    render(<WaitingOutside slow={<Slow />} />);
+    await tab("Second").click();
+    await expect.element(page.getByText("waiting")).toBeVisible();
+    await tab("Three").click();
+    await expect.poll(() => shown()).toEqual(["content c"]);
+    expect(page.getByText("waiting").query()?.checkVisibility() ?? false).toBe(false);
+    arrive();
+    await settle();
+    expect(shown()).toEqual(["content c"]);
+    await tab("Second").click();
+    await expect.poll(() => shown()).toEqual(["content b"]);
+  });
+
+  test("content that is kept and arrives after another tab was chosen stays hidden", async () => {
+    const { Slow, arrive } = createSlow("content b");
+    render(<WaitingOutside slow={<Slow />} keepMounted />);
+    await tab("Second").click();
+    await tab("Three").click();
+    await expect.poll(() => shown()).toEqual(["content c"]);
+    arrive();
+    await expect.poll(() => container.textContent).toContain("content b");
+    await settle();
+    expect(shown()).toEqual(["content c"]);
+    await tab("Second").click();
+    await expect.poll(() => shown()).toEqual(["content b"]);
+  });
+});
+
+describe("focus", () => {
+  test("a dialog that begins with tabs opens with focus on the chosen one, and its keys work", async () => {
+    render(
+      <dialog>
+        <Views defaultValue="b" />
+      </dialog>,
+    );
+    await expect.poll(() => container.querySelector("dialog")).not.toBe(null);
+    await settle();
+    container.querySelector("dialog")!.showModal();
+    expect(focused()).toBe("Second");
+    await userEvent.keyboard("{ArrowRight}");
+    expect([focused(), chosen()]).toEqual(["Three", "Three"]);
+  });
+
+  test("Tab does not stop at what scrolls", async () => {
+    render(
+      <>
+        <button type="button">Before</button>
+        <ManyTabs defaultValue="9" />
+      </>,
+    );
+    await expect.element(tab("9월")).toBeInTheDocument();
+    await settle();
+    (page.getByRole("button", { name: "Before" }).element() as HTMLElement).focus();
+    const seen: unknown[] = [];
+    for (const key of [TAB, TAB, SHIFT_TAB, SHIFT_TAB]) {
+      await userEvent.keyboard(key);
+      seen.push(focused());
+    }
+    expect(seen).toEqual(["9월", "9월에 쓴 돈", "9월", "Before"]);
+  });
+
+  test("a press on the empty place beside the tabs does not leave focus on a tag without a name", async () => {
+    render(<Views />);
+    await expect.element(tab("Three")).toBeVisible();
+    const { right, top, height } = boxOf(tab("Three").element());
+    expect(right).toBeLessThan(380);
+    await userEvent.click(page.getByRole("tablist"), {
+      position: { x: 385, y: height / 2 },
+    });
+    expect(top).toBeGreaterThanOrEqual(0);
+    expect(["One", document.body.textContent]).toContain(focused());
   });
 });
 
@@ -637,6 +922,75 @@ describe.each([390, 320])("more tabs than fit on %i pixels", (width) => {
   });
 });
 
+describe("a row that the user has scrolled", () => {
+  const scroller = () => container.querySelector("[role=tablist]")!.parentElement!;
+  const Months = ({ first = "1월", value = "1" }: { first?: string; value?: string }) => (
+    <Tabs value={value}>
+      <TabsList aria-label="Months">
+        {Array.from({ length: 12 }, (_, index) => `${index + 1}`).map((month) => (
+          <TabsTab key={month} value={month}>
+            {month === "1" ? first : `${month}월`}
+          </TabsTab>
+        ))}
+      </TabsList>
+      <TabsPanel value={value}>content</TabsPanel>
+    </Tabs>
+  );
+  const isInSight = (name: string) => {
+    const [box, around] = [boxOf(tab(name).element()), boxOf(scroller())];
+    return box.left >= around.left - 0.5 && box.right <= around.right + 0.5;
+  };
+
+  test.each([
+    ["", false],
+    [", also with focus on the chosen tab", true],
+  ])("stays there when a name changes, until another tab is chosen%s", async (_name, hasFocus) => {
+    const ui = (props: { first?: string; value?: string }) => (
+      <>
+        <button type="button">Before</button>
+        <Months {...props} />
+      </>
+    );
+    render(ui({}));
+    await expect.element(tab("1월")).toBeVisible();
+    (page.getByRole("button", { name: "Before" }).element() as HTMLElement).focus();
+    if (hasFocus) await userEvent.keyboard(TAB);
+    expect(focused()).toBe(hasFocus ? "1월" : "Before");
+    await settle();
+    scroller().scrollLeft = 300;
+    await settle();
+    const before = scroller().scrollLeft;
+    expect(before).toBeGreaterThan(100);
+    render(ui({ first: "1월 (12)" }));
+    await expect.element(tab("1월 (12)")).toBeInTheDocument();
+    await settle();
+    expect(scroller().scrollLeft).toBe(before);
+    (document.activeElement as HTMLElement).blur();
+    render(ui({ value: "2" }));
+    await expect.poll(() => isInSight("2월")).toBe(true);
+    // From here on it is kept in sight again.
+    render(ui({ value: "2", first: "A much longer name than any other one has here" }));
+    await expect
+      .poll(() => tab("A much longer name than any other one has here").query())
+      .toBeTruthy();
+    await settle();
+    expect(isInSight("2월")).toBe(true);
+  });
+
+  test("a narrower screen does not push the chosen tab out", async () => {
+    render(<Months value="5" />);
+    await expect.element(tab("5월")).toBeVisible();
+    await settle();
+    // Wide enough to hold it without scrolling, and then too narrow for that.
+    expect(scroller().scrollLeft).toBe(0);
+    const { right } = boxOf(tab("5월").element());
+    expect(right).toBeGreaterThan(210);
+    await page.viewport(200, 664);
+    await settle();
+    expect(isInSight("5월")).toBe(true);
+  });
+});
+
 describe("on the server", () => {
   test("the chosen tab, its mark and its content are there before any script, without styles", async () => {
     const html = await commands.renderOnServer("tabs");
@@ -693,6 +1047,39 @@ test("<Activity>: a value that changes while it is hidden shows after", async ()
   await expect.poll(() => shown()).toEqual(["content c"]);
   expect(chosen()).toBe("Three");
   expectMarkInPlace();
+});
+
+test("<Activity>: a form sends the content of the tab that the product chose while it was hidden", async () => {
+  const ui = (mode: "visible" | "hidden", value: string) => (
+    <form>
+      <Activity mode={mode}>
+        <Views value={value}>
+          {["a", "b"].map((it) => (
+            <TabsPanel key={it} value={it}>
+              <input name="memo" aria-label="Memo" defaultValue={`memo ${it}`} />
+            </TabsPanel>
+          ))}
+        </Views>
+      </Activity>
+    </form>
+  );
+  const memos = () => new FormData(container.querySelector("form")!).getAll("memo");
+  render(ui("visible", "a"));
+  await expect.poll(memos).toEqual(["memo a"]);
+  render(ui("hidden", "a"));
+  await expect.poll(() => shown()).toEqual([]);
+  render(ui("hidden", "b"));
+  await expect.poll(memos).toEqual(["memo b"]);
+  const stop = watchFrames(() =>
+    [...container.querySelectorAll("input")]
+      .filter((it) => it.checkVisibility())
+      .map((it) => `${chosen()}: ${it.value}`)
+      .join(),
+  );
+  render(ui("visible", "b"));
+  await expect.poll(() => container.querySelector("input")?.checkVisibility()).toBe(true);
+  await settle();
+  expect(stop()).toEqual(["", "Second: memo b"]);
 });
 
 test("in a shadow root the keys choose, and Tab goes to the content", async () => {

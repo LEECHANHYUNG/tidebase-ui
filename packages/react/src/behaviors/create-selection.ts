@@ -16,7 +16,9 @@ export interface SelectionSettings<Value> {
   disabled?: boolean | undefined;
   /**
    * Runs once for each change that the user makes, after the selection and its listeners
-   * have it. Never for `update()`, and not for a press that changes nothing.
+   * have it. Never for `update()`, and not for a press that changes nothing. If someone else
+   * keeps the value and has not taken the last one, a press on the one that is still chosen
+   * counts as a change, because the last one could be on its way.
    */
   onValueChange?: ((value: Value) => void) | undefined;
 }
@@ -152,12 +154,16 @@ export function createSelection(
   const listeners = new Set<() => void>();
   const items = new Set<{ element: HTMLElement } & TabItem>();
   let group: HTMLElement | undefined;
+  /** What the user chose last, while someone else keeps the value and has another one. */
+  let asked: string | undefined;
 
   const notify = () => {
     for (const listener of listeners) listener();
   };
   const isSelected = (item: string) =>
     typeof settings.value === "string" ? settings.value === item : settings.value.includes(item);
+  /** Is it chosen, and is there nothing on its way that would change that? */
+  const isSettled = (item: string) => settings.value === item && (asked ?? item) === item;
   const showCurrent = () => {
     if (typeof settings.value === "string") roving?.setCurrent(settings.value);
   };
@@ -175,8 +181,10 @@ export function createSelection(
     let next: string | readonly string[] = item;
     if (typeof value !== "string") {
       next = isSelected(item) ? value.filter((it) => it !== item) : [...value, item];
-    } else if (value === item) return;
-    if (!controlled) {
+    } else if (isSettled(item)) return;
+    if (controlled) {
+      asked = item;
+    } else {
       settings.value = next;
       showCurrent();
       notify();
@@ -191,7 +199,7 @@ export function createSelection(
     const link = [...items].find((it) => it.value === value && it.tag === "a");
     if (!link) select(value);
     // Pressing it is what opens it, so the address goes along with the tab.
-    else if (!link.disabled && !isSelected(value)) link.element.click();
+    else if (!link.disabled && !isSettled(value)) link.element.click();
   }
 
   function update(changes: Partial<Settings>) {
@@ -200,6 +208,7 @@ export function createSelection(
     );
     if (!isChange) return;
     Object.assign(settings, changes);
+    if (!settings.controlled || settings.value === asked) asked = undefined;
     showCurrent();
     notify();
     check.later();
