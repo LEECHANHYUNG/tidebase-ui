@@ -1,8 +1,8 @@
 import { vars } from "@tidebase-ui/tokens";
-import { style } from "@vanilla-extract/css";
+import { globalStyle, style } from "@vanilla-extract/css";
 
 const { text } = vars.color;
-const { caption, emphasis } = vars.font;
+const { body, caption, emphasis } = vars.font;
 
 /** Korean breaks between words only, and a word that is too long still fits. */
 const wrap = { minWidth: 0, wordBreak: "keep-all", overflowWrap: "break-word" } as const;
@@ -88,3 +88,39 @@ export const errorMark = style({
 });
 
 export const errorText = style(wrap);
+
+// A checkbox and a switch are next to their label. Both can be pressed, so there is no space
+// between them that does nothing, and the first line of the label is in the middle of its row.
+const isBeside = isControl('[type="checkbox"]');
+const isBefore = isControl('[type="checkbox"]:not([role="switch"])');
+const isAfter = isControl('[type="checkbox"][role="switch"]');
+const control = ":has([data-tide-control])";
+
+globalStyle(isBeside, { rowGap: 0 });
+globalStyle(isBefore, { gridTemplateColumns: "auto minmax(0, 1fr)" });
+globalStyle(isAfter, { gridTemplateColumns: "minmax(0, 1fr) auto", columnGap: 12 });
+globalStyle(`${isBefore} > *`, {
+  gridColumn: 2,
+  boxSizing: "border-box",
+  paddingInlineStart: 4,
+});
+globalStyle(`${isAfter} > *`, { gridColumn: 1 });
+globalStyle(`${isBeside} > :is(${label}, ${control})`, { gridRow: 1 });
+globalStyle(`${isBefore} > ${control}`, {
+  gridColumn: 1,
+  padding: 0,
+  // What there is to see begins where other fields do. The place to press is wider.
+  marginInlineStart: -8,
+});
+globalStyle(`${isAfter} > ${control}`, { gridColumn: 2 });
+globalStyle(`${isBeside} > ${label}`, {
+  boxSizing: "border-box",
+  minHeight: vars.size.control.small,
+  paddingBlock: `max(0px, (${vars.size.control.small} - ${emphasis.lineHeight} * 1em) / 2)`,
+  fontWeight: body.weight,
+  cursor: "pointer",
+});
+globalStyle(`${isControl('[type="checkbox"]:is(:disabled, [data-readonly])')} > ${label}`, {
+  cursor: "default",
+});
+globalStyle(`${isBeside} > ${description} ~ ${error}`, { marginBlockStart: 6 });

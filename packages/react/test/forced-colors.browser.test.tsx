@@ -1,4 +1,14 @@
-import { AmountField, Button, Field, IconButton, Textarea, TextField } from "@tidebase-ui/react";
+import {
+  AmountField,
+  Button,
+  Checkbox,
+  CheckboxGroup,
+  Field,
+  IconButton,
+  Switch,
+  Textarea,
+  TextField,
+} from "@tidebase-ui/react";
 import { Plus } from "lucide-react";
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
 import { commands, page, server, userEvent } from "vitest/browser";
@@ -182,5 +192,186 @@ describe.skipIf(server.browser === "webkit")("high contrast mode", () => {
       });
       expect([read("Canvas"), "rgba(0, 0, 0, 0)"]).not.toContain(outlineColor);
     });
+  });
+
+  describe("checkboxes and switches", () => {
+    /** What shows through where there is no color. */
+    const seen = (color: string) => (color === "rgba(0, 0, 0, 0)" ? read("Canvas") : color);
+    /** Everything there is to see of one, in the colors that the browser draws. */
+    function look(name: string) {
+      const [box, inner] = [...find(name).parentElement!.children].slice(1);
+      const frame = getComputedStyle(box!);
+      const thumb = inner && getComputedStyle(inner);
+      const marks = [...find(name).parentElement!.querySelectorAll("svg")];
+      return {
+        border: frame.borderColor,
+        width: Number.parseFloat(frame.borderWidth),
+        style: frame.borderStyle,
+        background: seen(frame.backgroundColor),
+        marks: marks.map((it) => it.checkVisibility()),
+        mark: getComputedStyle(
+          (marks.find((it) => it.checkVisibility()) ?? marks[0])!.firstElementChild!,
+        ).stroke,
+        thumb: thumb && { color: seen(thumb.backgroundColor), at: thumb.left },
+      };
+    }
+    const ui = (
+      <>
+        {[Checkbox, Switch].map((Control) => {
+          const kind = Control === Checkbox ? "checkbox" : "switch";
+          return (
+            <div key={kind}>
+              <Control aria-label="1" {...named(`${kind} off`)} />
+              <Control aria-label="2" defaultChecked {...named(`${kind} on`)} />
+              <Control aria-label="3" readOnly defaultChecked {...named(`${kind} read-only`)} />
+              <Control aria-label="4" disabled {...named(`${kind} disabled`)} />
+              <Control aria-label="5" disabled defaultChecked {...named(`${kind} disabled on`)} />
+              <Field label="6" error="Not now.">
+                <Control {...named(`${kind} invalid`)} />
+              </Field>
+            </div>
+          );
+        })}
+        <Checkbox aria-label="7" indeterminate {...named("checkbox mixed")} />
+        <Checkbox aria-label="8" indeterminate disabled {...named("checkbox disabled mixed")} />
+      </>
+    );
+
+    test("on, off, mixed and disabled can be told apart", async () => {
+      render(ui);
+      await expect.element(page.getByTestId("checkbox disabled mixed")).toBeInTheDocument();
+      // The colors fade in.
+      await expect.poll(() => look("switch on").background).toBe(read("SelectedItem"));
+      for (const kind of ["checkbox", "switch"]) {
+        const names = ["off", "on", "read-only", "disabled", "disabled on", "invalid"];
+        const looks = names.map((name) => look(`${kind} ${name}`));
+        const [off, on, readOnly, disabled, disabledOn, invalid] = looks;
+        // None of them is only there because of a color that the system has replaced.
+        for (const it of looks) {
+          expect(it.style).toBe("solid");
+          expect(it.width).toBeGreaterThanOrEqual(1);
+          expect([read("Canvas"), "rgba(0, 0, 0, 0)"]).not.toContain(it.border);
+          if (it.thumb) expect(it.thumb.color).not.toBe(it.background);
+          // The mark lies on the thumb of a switch, and right on a checkbox.
+          expect(it.mark).not.toBe(it.thumb?.color ?? it.background);
+        }
+        const isOn = (it: ReturnType<typeof look>) => it.marks[0];
+        expect(looks.map(isOn)).toEqual([false, true, true, false, true, false]);
+        if (kind === "switch") {
+          expect(on!.thumb!.at).not.toBe(off!.thumb!.at);
+          expect(disabledOn!.thumb!.at).not.toBe(disabled!.thumb!.at);
+        }
+        expect(on!.background).toBe(read("SelectedItem"));
+        expect(readOnly!.background).not.toBe(on!.background);
+        expect([disabled!.border, disabledOn!.border]).toEqual([
+          read("GrayText"),
+          read("GrayText"),
+        ]);
+        expect(off!.border).not.toBe(read("GrayText"));
+        expect(invalid!.width).toBeGreaterThan(off!.width);
+      }
+      expect(look("checkbox mixed").marks).toEqual([false, true]);
+      expect(look("checkbox mixed").background).toBe(read("SelectedItem"));
+      expect(look("checkbox disabled mixed").marks).toEqual([false, true]);
+      expect(look("checkbox disabled mixed").border).toBe(read("GrayText"));
+    });
+
+    test("an error takes nothing away: on, mixed and off still look different", async () => {
+      const boxes = (error?: string) => {
+        const id = (name: string) => named(error ? `${name} invalid` : name);
+        return (
+          <div key={error ?? ""}>
+            <Field label="all" error={error}>
+              <CheckboxGroup defaultValue={["on"]}>
+                <Field label="off">
+                  <Checkbox value="off" {...id("group off")} />
+                </Field>
+                <Field label="on">
+                  <Checkbox value="on" {...id("group on")} />
+                </Field>
+                <Field label="mixed">
+                  <Checkbox value="mixed" indeterminate {...id("group mixed")} />
+                </Field>
+              </CheckboxGroup>
+            </Field>
+            {[
+              <Checkbox key="0" {...id("off")} />,
+              <Checkbox key="1" defaultChecked {...id("on")} />,
+              <Checkbox key="2" indeterminate {...id("mixed")} />,
+              <Checkbox key="3" readOnly defaultChecked {...id("read-only")} />,
+              <Switch key="4" {...id("switch off")} />,
+              <Switch key="5" defaultChecked {...id("switch on")} />,
+              <Switch key="6" readOnly defaultChecked {...id("switch read-only")} />,
+            ].map((it) => (
+              <Field key={it.key} label={String(it.key)} error={error}>
+                {it}
+              </Field>
+            ))}
+          </div>
+        );
+      };
+      render([boxes(), boxes("Not now.")]);
+      await expect.element(page.getByTestId("switch on invalid")).toBeInTheDocument();
+      // The colors fade in.
+      await expect.poll(() => look("switch on").background).toBe(read("SelectedItem"));
+      await new Promise((done) => setTimeout(done, 300));
+      const names = [
+        ...["group off", "group on", "group mixed", "off", "on", "mixed", "read-only"],
+        ...["switch off", "switch on", "switch read-only"],
+      ];
+      for (const name of names) {
+        const fine = look(name);
+        const wrong = look(`${name} invalid`);
+        for (const it of [fine, wrong]) {
+          if (it.thumb) expect(it.thumb.color, name).not.toBe(it.background);
+          if (it.marks.includes(true)) {
+            expect(it.mark, name).not.toBe(it.thumb?.color ?? it.background);
+          }
+        }
+        // Everything is as without the error, except for the border around it.
+        const { border: _, width: __, ...rest } = wrong;
+        expect(fine, name).toMatchObject(rest);
+        expect(wrong.width, name).toBeGreaterThan(fine.width);
+        // A thicker border shows only if it has another color than what is on either side.
+        expect([wrong.background, read("Canvas")], name).not.toContain(wrong.border);
+      }
+      for (const name of ["on", "mixed", "group on", "group mixed", "switch on"]) {
+        expect(look(`${name} invalid`).background, name).toBe(read("SelectedItem"));
+      }
+    });
+
+    test("the focus ring shows", async () => {
+      render(
+        <>
+          <a href="#before" {...named("before")}>
+            Before
+          </a>
+          {ui}
+        </>,
+      );
+      await expect.element(page.getByTestId("checkbox off")).toBeInTheDocument();
+      // Firefox would start at the place of the last click, in another test.
+      (find("before") as HTMLElement).focus();
+      for (const name of ["checkbox off", "checkbox on", "checkbox read-only"]) {
+        await userEvent.keyboard(TAB);
+        expect(document.activeElement).toBe(find(name));
+        expectRing(name);
+      }
+      (find("switch off") as HTMLElement).focus();
+      expectRing("switch off");
+      await userEvent.keyboard(TAB);
+      expectRing("switch on");
+    });
+
+    function expectRing(name: string) {
+      const { outlineStyle, outlineWidth, outlineColor } = getComputedStyle(
+        find(name).nextElementSibling!,
+      );
+      expect({ outlineStyle, outlineWidth }).toEqual({
+        outlineStyle: "solid",
+        outlineWidth: "3px",
+      });
+      expect([read("Canvas"), "rgba(0, 0, 0, 0)"]).not.toContain(outlineColor);
+    }
   });
 });

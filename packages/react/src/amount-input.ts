@@ -57,13 +57,23 @@ export class AmountInput {
     this.#shown = this.#text;
   }
 
+  /** The amount that shows, also right after a reset. */
   get amount(): number | null {
+    this.#followReset();
     return toAmount(this.#shown);
   }
 
   /** Is there text that still has to be put right? The product may not know of it yet. */
   get isOpen(): boolean {
     return this.#isOpen;
+  }
+
+  /**
+   * Shows an amount of the product while an `<Activity>` hides the field. Nobody sees it, but the
+   * browser goes on checking whether there is any text.
+   */
+  showWhileAway(text: string): void {
+    if (this.#life?.aborted) this.#node.value = text;
   }
 
   /** Can run again after what it returns, for the same field. */

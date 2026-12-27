@@ -58,16 +58,26 @@
 - **`input`:** 브라우저가 검사하고 폼에 넣는 태그다. `type="hidden"`은 브라우저가 검사하지 않으니 쓰지 않는다.
 - **`target`:** 포커스를 받는 태그가 `input`과 다를 때만 적는다. 선택 상자라면 `input`은 화면에서 숨긴 `<select>`, `target`은 버튼이다. 숨긴 태그는 `Tab`과 스크린리더에서 뺀다. 둘의 순서는 상관없다. `Field` 없이 쓰면 브라우저가 숨긴 태그로 포커스를 보내니, 숨긴 태그의 `onFocus`에서 버튼으로 넘긴다.
 - **`validate`:** 제품의 함수를 지금 값으로 부르는 함수를 넘긴다. 체크박스는 켜졌는지, 금액 입력창은 숫자를 넘기면 된다. `setCustomValidity`는 쓰지 않는다. 이유는 `validation.ts`에 있다.
+- **제품이 값을 직접 다룰 수 있으면** `use-kept.ts`의 `useKept`를 쓴다.
+  - **왜:** 폼을 보내면 `validation.ts`의 `checkAll`이 제품이 넣은 값을 먼저 그리고, 그 값을 검사해 보낸다. 제품이 `onValueChange`에서 새 값을 받기 전에 폼을 보내면, 이때 제품의 옛 값이 그려져 옛 값이 보내진다. `useKept`는 제품이 답할 때까지 사용자의 값을 돌려준다.
+  - **어떻게:** 제품의 `value`와, 화면의 값을 읽는 함수를 넘긴다. 그리는 곳에는 모두 `value` 대신 돌려받은 값을 쓰고, 함께 나온 `keeper`를 `useFieldControl`에 넘긴다. 배열처럼 그릴 때마다 새로 만들어지는 값은 셋째 인자로 비교하는 함수를 넘긴다. 묶음은 안쪽 항목이 아니라 묶음이 한 번만 쓴다.
+  - `useTextControl`과 `useCheckControl`은 이미 쓴다. 보이는 글자와 값이 달라 `useTextControl`에 `value`를 넘기지 않으면 `keeper`를 직접 넘긴다. 본보기는 `amount-field.tsx`다.
+  - 사용자가 값을 바꾸면 제품에 알리기 전에 `keeper.letGo()`를 부른다. 부르지 않으면 앞에 지킨 옛 값이 다음 저장에 섞일 수 있다.
+  - 폼을 초기화하면 React가 기억한 값도 화면에 맞춘다. 맞추지 않으면 같은 값을 다시 넣어도 `onChange`가 오지 않는다. 글은 `watch-reset.ts`의 `showToReact`를 쓴다.
+  - 새 컴포넌트를 `send-while-setting.browser.test.tsx`의 `kinds`에 더한다. 값을 넣고 보내기, 보내고 받기, 끝내 받지 않기, 숨기며 보내기를 모두 본다.
+  - `save-again.browser.test.tsx`의 `kinds`에도 더한다. **저장 버튼은 테스트 도구로 진짜로 누른다.** `requestSubmit()`이나 `element.click()`으로는 폼을 읽기 전에 옛 값이 그려지는 문제가 보이지 않는다.
 - **버튼 안에 값을 보여 주면** 돌려받은 `aria-labelledby` 뒤에 값의 `id`를 붙인다. `aria-labelledby`가 버튼 안의 글을 덮어서, 붙이지 않으면 날짜를 골라도 스크린리더는 이름표만 읽는다. `role="combobox"`인 버튼은 값이 따로 읽혀 붙이지 않아도 된다.
 - **버튼이 이름표에 이어지면** 이름표를 누를 때 버튼도 눌린다. 선택 상자와 날짜 선택은 열린다. HTML이 원래 하는 일이다.
-- **묶음:** `role="group"`인 태그에 속성을 펼친다. 이름은 `aria-labelledby`로 이어진다. 이름표를 눌러도 포커스는 옮겨지지 않는다. 오류가 났을 때 포커스를 받을 수 있게 `tabIndex={-1}`을 적거나 `target`을 첫 번째 버튼으로 한다. 안쪽은 `<FieldContext value={undefined}>`로 감싼다. 감싸지 않으면 안쪽 체크박스가 묶음의 이름과 `id`를 받는다.
+- **묶음:** `role="group"`인 태그에 속성을 펼친다. 이름은 `aria-labelledby`로 이어진다. 이름표를 눌러도 포커스는 옮겨지지 않는다. 오류가 났을 때 포커스를 받을 수 있게 `tabIndex={-1}`을 적거나 `target`을 첫 번째 버튼으로 한다. 안쪽은 `<FieldContext value={undefined}>`로 감싼다. 감싸지 않으면 안쪽 체크박스가 묶음의 이름과 `id`를 받는다. 본보기는 `checkbox.tsx`의 `CheckboxGroup`이다. `target`이 안쪽 태그이면 묶음의 오류가 함께 읽히도록 그 태그의 `aria-describedby`에도 오류의 `id`를 넣고, `isGroup`을 켠 뒤 묶음에 이름이 있는지 직접 확인한다.
 - **라디오 묶음:** 첫 라디오만 `input`으로 넘기지 않는다. 다른 라디오를 골라도 서버의 오류가 남고, 첫 라디오가 비활성이면 `validate`가 돌지 않은 채 폼이 보내진다. 묶음의 값을 담은 숨긴 태그를 `input`으로 한다.
 - **보이는 글자와 보내는 값이 다르면** 보이는 `<input>`을 `input`으로 하고 `name`은 적지 않는다. 보내는 값은 `name`이 있는 숨긴 태그에 따로 둔다. **`type="hidden"`은 쓰지 않는다.** React가 다시 그릴 때마다 처음 값을 써 넣고 폼을 초기화해도 비지 않는다. 효과로 되돌려도 `<Activity>`로 숨긴 동안에는 효과가 돌지 않아 틀린 값이 간다. 본보기는 `amount-field.tsx`의 숨긴 `<select>`다. **검색형 선택 상자는 다르다.** 보이는 칸은 비어 있어도 고른 값이 있을 수 있으니, 고른 값을 담은 숨긴 `<select>`를 `input`으로, 보이는 칸을 `target`으로 한다. `useTextControl`은 둘을 나누지 못하므로 `useFieldControl`을 부르고, 조합 중의 `Enter`는 `composition.ts`로 막는다.
 - **상태:** 돌려받은 속성을 펼친 그 태그에 `data-required`와 `data-disabled`를 붙인다. `Field`가 이것을 보고 "필수"를 보여 주고 이름표의 색을 바꾼다. 안쪽의 항목에 붙인 것은 보지 않으니, 비활성인 항목이나 날짜는 이름표를 흐리게 하지 않는다. `<fieldset disabled>`는 저절로 알아차린다. 묶음은 `role`이 `group`이나 `radiogroup`일 때만 그렇다.
 - **`input` 이벤트 없이 값이 바뀌면** 서버의 오류가 저절로 사라지지 않는다. 값을 바꾸는 곳에서 `FieldContext`의 `changed()`를 부른다.
 - **글자 크기:** 글을 치는 칸은 `max(16px, …)`로 적는다. 더 작으면 iPhone의 Safari가 화면을 키운다.
+- **`checked`로 다루는 체크박스:** React는 `defaultChecked`를 처음 값으로 남겨 둔다. 그대로 두면 폼을 초기화할 때 화면과 제품의 값이 어긋난다. 본보기는 `use-check-control.ts`다.
+- **이름표를 옆에 놓으려면** `field.css.ts`에 배치를 더한다. 태그의 순서는 바꾸지 않는다. `type="checkbox"`인 태그에는 이미 있다. 체크박스는 이름표가 뒤에, 스위치는 앞에 놓인다.
 
-체크박스, 필터 칩, 선택 상자, 금액 입력창의 시험용 모양을 이 방법으로 이어 봤고 세 브라우저에서 됐다. 체크박스의 이름표를 옆에 놓으려면 `field.css.ts`에 배치를 더해야 한다. 태그의 순서는 바꾸지 않아도 된다.
+필터 칩과 선택 상자의 시험용 모양도 이 방법으로 이어 봤고 세 브라우저에서 됐다.
 
 ## 명령
 

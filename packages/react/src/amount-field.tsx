@@ -5,6 +5,7 @@ import {
   type Ref,
   useId,
   useImperativeHandle,
+  useInsertionEffect,
   useLayoutEffect,
   useReducer,
   useRef,
@@ -16,8 +17,10 @@ import { AmountInput } from "./amount-input.ts";
 import { decimalsOf, markersOf, symbolOf } from "./currency.ts";
 import { join } from "./join.ts";
 import { useMessages } from "./messages.tsx";
+import { useKept } from "./use-kept.ts";
 import { useTextControl } from "./use-text-control.ts";
 import type { ErrorMessages } from "./validation.ts";
+import { showToReact } from "./watch-reset.ts";
 
 /** What makes no sense for an amount, or would see its commas. */
 type LeftOut =
@@ -105,12 +108,13 @@ export function AmountField({
   const symbol = currency === "KRW" ? messages.won : symbolOf(currency);
   const unit = currencyLabel ?? symbol;
   const isHeld = value !== undefined;
-  const text = toText(isHeld ? value : defaultValue, decimals);
-  const first = toSent(toAmount(text));
 
   const node = useRef<HTMLInputElement>(null);
   const sent = useRef<HTMLSelectElement>(null);
   const editor = useRef<AmountInput>(undefined);
+  const [shown, keeper] = useKept(value, () => editor.current?.amount ?? null);
+  const text = toText(isHeld ? shown : defaultValue, decimals);
+  const first = toSent(toAmount(text));
   /** The amount that the product knows of, or that it was told last. */
   const known = useRef<number | null>(null);
   const [, redraw] = useReducer((count: number) => count + 1, 0);
@@ -145,6 +149,7 @@ export function AmountField({
         tell();
       },
     },
+    keeper,
   );
   useImperativeHandle(ref, () => node.current as HTMLInputElement, []);
 
@@ -158,6 +163,7 @@ export function AmountField({
     onAmount: () => write(sent.current, editor.current?.amount),
     onSettled: tell,
     onReset: () => {
+      if (isHeld && node.current) showToReact(node.current);
       known.current = editor.current?.amount ?? null;
       correct(sent.current, known.current);
     },
@@ -170,6 +176,9 @@ export function AmountField({
       editor.current = new AmountInput(tag, rules);
       // React wrote this text as if someone had typed it. It stays when `defaultValue` changes.
       if (isReady && text !== "") write(sent.current, toAmount(text));
+    } else if (isHeld) {
+      // There may have been a reset while nobody was listening.
+      showToReact(tag);
     }
     const own = editor.current;
     known.current = own.amount;
@@ -179,13 +188,17 @@ export function AmountField({
   }, []);
   useLayoutEffect(() => {
     const own = editor.current as AmountInput;
-    const isOther = own.update(rules, value);
+    const isOther = own.update(rules, shown);
     correct(sent.current, own.amount);
     // The product hears of that change once the text is put right.
     if (own.isOpen) return;
     if (isOther && !isHeld) tell();
     else known.current = own.amount;
   });
+  // This kind of effect also runs while an `<Activity>` hides the field.
+  useInsertionEffect(() => {
+    if (isHeld) editor.current?.showWhileAway(text);
+  }, [isHeld, text]);
 
   const given = isHeld ? value : defaultValue;
   const isWrong = given != null && !isShowable(given, decimals);

@@ -44,8 +44,9 @@ export const pairs: Record<string, { least: number; on: string[] }> = {
   "category.3": { least: SHAPE, on: ["bg.card"] },
   "category.4": { least: SHAPE, on: ["bg.card"] },
   "category.5": { least: SHAPE, on: ["bg.card"] },
-  // The full part of a bar next to its empty part.
-  "bg.brand.bold": { least: SHAPE, on: ["bg.neutral.subtle"] },
+  // The full part of a bar next to its empty part, and a checkbox or a switch that is on.
+  "bg.brand.bold": { least: SHAPE, on: ["bg.neutral.subtle", ...surfaces] },
+  "bg.danger.bold": { least: SHAPE, on: surfaces },
 };
 
 /** Colors that WCAG asks nothing of, and why. */
