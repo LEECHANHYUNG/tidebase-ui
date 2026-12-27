@@ -11,11 +11,14 @@ export interface Messages {
   pending: string;
   /** What the label of a field says when it cannot stay empty. */
   required: string;
+  /** What shows after an amount in won. */
+  won: string;
 }
 
 const MessagesContext = createContext<Messages>({
   pending: "In progress",
   required: "Required",
+  won: "₩",
 });
 
 export interface MessagesProviderProps {
