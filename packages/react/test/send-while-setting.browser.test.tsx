@@ -114,9 +114,9 @@ const kinds: Record<string, Kind<any>> = {
     ),
   },
   SegmentedControl: {
-    View: ({ value, onValue, validate }: ControlProps<string>) => (
+    View: ({ onValue, ...props }: ControlProps<string>) => (
       <Field label="Kind">
-        <SegmentedControl name="it" value={value} onValueChange={onValue} validate={validate}>
+        <SegmentedControl name="it" onValueChange={onValue} {...props}>
           {["one", "It", "three"].map((it) => (
             <SegmentedControlItem key={it} value={it}>
               {it}
@@ -994,13 +994,18 @@ describe("the product sends another form of the page", () => {
   });
 
   // A `Textarea` is read like a `TextField`, and a `Switch` like a `Checkbox`.
-  describe.each(["TextField", "AmountField", "Checkbox", "CheckboxGroup"])("%s", (name) => {
+  // Nothing is kept for a `SegmentedControl`: its own hidden tag holds what the user did.
+  const read = ["TextField", "AmountField", "Checkbox", "CheckboxGroup", "SegmentedControl"];
+  describe.each(read)("%s", (name) => {
     const kind = kinds[name]!;
     const { start, next, other = start } = kind;
     const old = kind.sent(start);
     const right = kind.sent(next);
     /** Changes it at once, so that nothing is let go before the test goes on. */
     const change = (text: string) => {
+      if (name === "SegmentedControl") {
+        return (page.getByRole("radio", { name: text }).element() as HTMLElement).click();
+      }
       const tag = box("It").element() as HTMLInputElement;
       if (name.startsWith("Checkbox")) return tag.click();
       tag.focus();
@@ -1012,6 +1017,7 @@ describe("the product sends another form of the page", () => {
       AmountField: ["1234", "12345", 12345],
       Checkbox: ["", "", start],
       CheckboxGroup: ["", "", start],
+      SegmentedControl: ["It", "three", "three"],
     }[name] as [string, string, unknown];
 
     /** What was kept is over: the field follows the product, and its form sends that. */
@@ -1172,6 +1178,8 @@ describe("the product sends another form of the page", () => {
       expect(state(kind)).toEqual(all(right));
       expect(heard).toHaveBeenCalledTimes(1);
       await isFree();
+      // The browser changes nothing here by itself, so there is nothing that could return.
+      if (name === "SegmentedControl") return;
       // A script of the page can keep the product from hearing of the user. Its value returns.
       for (const type of ["input", "change", "click"]) {
         const field = container.querySelector("[data-it]")!;
