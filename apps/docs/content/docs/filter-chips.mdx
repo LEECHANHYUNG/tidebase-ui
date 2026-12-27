@@ -1,0 +1,49 @@
+---
+title: 필터 칩
+component: FilterChips
+description: 각각 켜고 끄는 버튼 묶음. 목록에서 보고 싶은 것만 남길 때 쓴다.
+---
+
+<Example name="filter-chips/basic" withImports />
+
+칩을 누르면 켜지고, 다시 누르면 꺼진다. 켠 칩에는 체크 표시가 붙는다. 켜고 꺼도 칩의 너비가 바뀌지 않아 옆의 칩이 움직이지 않는다.
+
+**무엇을 고르는 묶음인지 `aria-label`에 적는다.** 화면에 제목이 있으면 `aria-labelledby`로 잇는다. 둘 다 없으면 개발 중에 콘솔에 경고가 나온다.
+
+하나만 골라야 하면 [전환 버튼](/segmented-control)을 칩 모양으로 쓴다.
+
+## 값
+
+켠 칩의 `value`가 켠 순서대로 `onValueChange`에 온다. 직접 다루려면 `value`에 넣는다. 받은 값을 넣지 않으면 화면도 바뀌지 않는다.
+
+<Example name="filter-chips/value" />
+
+모두 꺼도 된다. 하나도 켜지 않았을 때 모두 보여 줄지는 제품이 정한다. 화면에 없는 칩의 값도 `value`에 남아 있으니, 칩을 없앨 때는 그 값도 뺀다.
+
+## 키보드
+
+칩마다 `Tab`으로 가고 `Space`나 `Enter`로 켜고 끈다. 화살표 키는 쓰지 않는다.
+
+## 쓸 수 없을 때
+
+`FilterChips`에 `disabled`를 켜면 모든 칩이, `FilterChipsItem`에 켜면 그 칩만 꺼진다. 켠 채로 비활성이 된 칩은 체크 표시가 남고 `value`에도 그대로 있다.
+
+## 폼
+
+필터 칩은 폼에 값을 넣지 않고, 눌러도 폼을 보내지 않는다. `Field` 안에 넣어도 이름표가 이어지지 않는다.
+
+## 고쳐도 되는 것
+
+`className`으로 바깥 여백, 너비, 놓이는 자리를 바꾸는 것만 약속한다. 색, 안쪽 여백, 모서리, 글자 크기는 바꿀 수 있어도 업데이트할 때 깨질 수 있다.
+
+## Prop
+
+`FilterChips`는 `<div>`의, `FilterChipsItem`은 `<button>`의 HTML 속성과 `onClick` 같은 이벤트도 받는다. 아래는 tidebase가 직접 정한 것이다.
+
+### `FilterChips`
+
+<PropTable component="FilterChips" />
+
+### `FilterChipsItem`
+
+<PropTable component="FilterChipsItem" />

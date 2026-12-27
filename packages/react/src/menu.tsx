@@ -2,7 +2,7 @@
 
 import type { ReactNode } from "react";
 import { createPopup, createRovingFocus } from "./behaviors/index.ts";
-import { createReactParts, type PartProps } from "./create-react-parts.tsx";
+import { createReactParts, type PropsOf } from "./create-react-parts.tsx";
 
 const menu = createReactParts("Menu", (id) =>
   createPopup({
@@ -13,12 +13,14 @@ const menu = createReactParts("Menu", (id) =>
   }),
 );
 
+const Trigger = menu.part("trigger", "button");
+const Content = menu.part("content", "div");
 const Item = menu.part("item", "div");
 
 /** Holds one menu. Renders no element. */
 export const Menu = menu.Root;
 
-export interface MenuTriggerProps extends PartProps<"button"> {
+export interface MenuTriggerProps extends PropsOf<typeof Trigger> {
   /** Also names the menu for screen readers. */
   children: ReactNode;
 }
@@ -27,16 +29,16 @@ export interface MenuTriggerProps extends PartProps<"button"> {
  * The button that opens the menu. `onClick` runs once per press with a mouse, a
  * finger, Enter or Space. The arrow keys open the menu without running it.
  */
-export const MenuTrigger: (props: MenuTriggerProps) => ReactNode = menu.part("trigger", "button");
+export const MenuTrigger: (props: MenuTriggerProps) => ReactNode = Trigger;
 
-export interface MenuContentProps extends PartProps<"div"> {
+export interface MenuContentProps extends PropsOf<typeof Content> {
   children: ReactNode;
 }
 
 /** The surface that floats next to the trigger. */
-export const MenuContent: (props: MenuContentProps) => ReactNode = menu.part("content", "div");
+export const MenuContent: (props: MenuContentProps) => ReactNode = Content;
 
-export interface MenuItemProps extends Omit<PartProps<"div">, "onSelect"> {
+export interface MenuItemProps extends Omit<PropsOf<typeof Item>, "onSelect"> {
   children: ReactNode;
   /**
    * Runs after the menu has closed. Focus is back on the trigger, or still in the

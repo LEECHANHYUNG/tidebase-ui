@@ -4,6 +4,7 @@ import AmountFieldCurrency from "./amount-field/currency";
 import AmountFieldLimits from "./amount-field/limits";
 import AmountFieldStates from "./amount-field/states";
 import AmountFieldValue from "./amount-field/value";
+import BehaviorsColorPicker from "./behaviors/color-picker";
 import ButtonBasic from "./button/basic";
 import ButtonDisabled from "./button/disabled";
 import ButtonLink from "./button/link";
@@ -19,6 +20,8 @@ import CheckboxStates from "./checkbox/states";
 import FieldBasic from "./field/basic";
 import FieldServerError from "./field/server-error";
 import FieldValidate from "./field/validate";
+import FilterChipsBasic from "./filter-chips/basic";
+import FilterChipsValue from "./filter-chips/value";
 import IconButtonBasic from "./icon-button/basic";
 import IconButtonIcon from "./icon-button/icon";
 import IconButtonLink from "./icon-button/link";
@@ -26,6 +29,10 @@ import IconButtonOwnIcon from "./icon-button/own-icon";
 import IconButtonStates from "./icon-button/states";
 import IconButtonTone from "./icon-button/tone";
 import IconButtonVariant from "./icon-button/variant";
+import SegmentedControlBasic from "./segmented-control/basic";
+import SegmentedControlStates from "./segmented-control/states";
+import SegmentedControlValue from "./segmented-control/value";
+import SegmentedControlVariant from "./segmented-control/variant";
 import SwitchBasic from "./switch/basic";
 import SwitchStates from "./switch/states";
 import SwitchValue from "./switch/value";
@@ -75,6 +82,13 @@ export const examples = {
   "switch/basic": SwitchBasic,
   "switch/value": SwitchValue,
   "switch/states": SwitchStates,
+  "segmented-control/basic": SegmentedControlBasic,
+  "segmented-control/value": SegmentedControlValue,
+  "segmented-control/variant": SegmentedControlVariant,
+  "segmented-control/states": SegmentedControlStates,
+  "filter-chips/basic": FilterChipsBasic,
+  "filter-chips/value": FilterChipsValue,
+  "behaviors/color-picker": BehaviorsColorPicker,
   "theme/picker": ThemePicker,
 } satisfies Record<string, ComponentType>;
 

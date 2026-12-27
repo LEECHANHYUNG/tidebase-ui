@@ -4,7 +4,11 @@ import {
   Checkbox,
   CheckboxGroup,
   Field,
+  FilterChips,
+  FilterChipsItem,
   IconButton,
+  SegmentedControl,
+  SegmentedControlItem,
   Switch,
   Textarea,
   TextField,
@@ -373,5 +377,80 @@ describe.skipIf(server.browser === "webkit")("high contrast mode", () => {
       });
       expect([read("Canvas"), "rgba(0, 0, 0, 0)"]).not.toContain(outlineColor);
     }
+  });
+
+  describe("things to choose", () => {
+    const ui = (
+      <>
+        <SegmentedControl aria-label="Kind" defaultValue="on">
+          <SegmentedControlItem value="on" {...named("radio on")}>
+            On
+          </SegmentedControlItem>
+          <SegmentedControlItem value="off" {...named("radio off")}>
+            Off
+          </SegmentedControlItem>
+          <SegmentedControlItem value="disabled" disabled {...named("radio disabled")}>
+            Disabled
+          </SegmentedControlItem>
+        </SegmentedControl>
+        <FilterChips aria-label="Kinds" defaultValue={["on", "disabled"]}>
+          <FilterChipsItem value="on" {...named("chip on")}>
+            On
+          </FilterChipsItem>
+          <FilterChipsItem value="off" {...named("chip off")}>
+            Off
+          </FilterChipsItem>
+          <FilterChipsItem value="disabled" disabled {...named("chip disabled")}>
+            Disabled
+          </FilterChipsItem>
+        </FilterChips>
+      </>
+    );
+
+    test("the border shows, and what is chosen has another color and a mark", async () => {
+      render(ui);
+      await expect.element(page.getByTestId("chip disabled")).toBeVisible();
+      for (const name of ["radio on", "radio off", "radio disabled", "chip on", "chip off"]) {
+        const { borderColor, borderStyle, borderWidth } = getComputedStyle(find(name));
+        expect(borderStyle).toBe("solid");
+        expect(Number.parseFloat(borderWidth)).toBeGreaterThanOrEqual(1);
+        expect([read("Canvas"), "rgba(0, 0, 0, 0)"]).not.toContain(borderColor);
+      }
+      const isMarked = (name: string) => find(name).querySelector("svg")!.checkVisibility();
+      for (const kind of ["radio", "chip"]) {
+        const [on, off] = ["on", "off"].map((it) => getComputedStyle(find(`${kind} ${it}`)));
+        expect(on!.backgroundColor).toBe(read("SelectedItem"));
+        expect(on!.color).toBe(read("SelectedItemText"));
+        expect(on!.backgroundColor).not.toBe(off!.backgroundColor);
+        expect([isMarked(`${kind} on`), isMarked(`${kind} off`)]).toEqual([true, false]);
+        expect(getComputedStyle(find(`${kind} disabled`)).color).toBe(read("GrayText"));
+      }
+      // Disabled, and still to be told from one that is off.
+      expect(isMarked("chip disabled")).toBe(true);
+    });
+
+    test("the focus ring shows", async () => {
+      render(
+        <>
+          <a href="#before" {...named("before")}>
+            Before
+          </a>
+          {ui}
+        </>,
+      );
+      await expect.element(page.getByTestId("chip off")).toBeVisible();
+      // Firefox would start at the place of the last click, in another test.
+      (find("before") as HTMLElement).focus();
+      for (const name of ["radio on", "chip on", "chip off"]) {
+        await userEvent.keyboard(TAB);
+        expect(document.activeElement).toBe(find(name));
+        const { outlineStyle, outlineWidth, outlineColor } = getComputedStyle(find(name));
+        expect({ outlineStyle, outlineWidth }).toEqual({
+          outlineStyle: "solid",
+          outlineWidth: "3px",
+        });
+        expect([read("Canvas"), "rgba(0, 0, 0, 0)"]).not.toContain(outlineColor);
+      }
+    });
   });
 });

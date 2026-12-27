@@ -1,0 +1,63 @@
+---
+title: 동작 조각
+description: 고르기와 화살표 키 이동처럼 모양이 없는 동작. tidebase에 없는 컴포넌트를 직접 만들 때 쓴다.
+---
+
+<Callout type="warn" title="실험이다">
+  이름, 인자, 돌려주는 값이 언제든 바뀔 수 있다. 주소에 `experimental`이 있는 동안은 업데이트할 때마다 변경 기록을 본다.
+</Callout>
+
+<Example name="behaviors/color-picker" withImports />
+
+조각은 React를 모르는 일반 함수다. 컴포넌트 밖에서 조립하고, `createReactParts`로 React 부품을 만든다. 위의 예에서 조립하는 부분은 '전체 코드'를 펼치면 보인다. 전환 버튼과 필터 칩도 이것만으로 동작한다.
+
+## `createSelection`
+
+하나 또는 여러 개를 고르고, 고른 것을 스크린리더에 알린다. `role`이 무엇을 고르는지 정하고, 그 역할에 필요한 것을 빠뜨리면 타입 오류가 난다.
+
+- **`radiogroup`:** 언제나 하나를 고른다. `value`는 글자 하나이고, 화살표 키를 맡을 `items`가 꼭 있어야 한다. `readOnly`와 `required`도 받는다.
+- **`group`:** 각각 켜고 끈다. `value`는 글자의 배열이다.
+- **`name`:** 묶음의 이름이다. `{ label: "…" }`로 적거나, 태그에 직접 적는다면 `{ from: "element" }`로 알린다.
+- **`controlled`:** 값을 바깥에서 다룰 때 켠다. 누르면 `onValueChange`만 불리고, `update({ value })`를 부를 때 바뀐다.
+
+돌려주는 것은 다섯 가지다.
+
+- **`parts`:** `group`과 `item`. `item`은 `<button>`이어야 하고 항목마다 `{ value, disabled }`를 받는다.
+- **`value()`:** 지금 고른 값.
+- **`select(value)`:** 그 항목을 누른 것과 같다. 비활성이나 읽기 전용이면 아무 일도 없다.
+- **`update({ … })`:** 준 것만 바꾼다. `onValueChange`는 불리지 않는다.
+- **`subscribe(listener)`:** 바뀔 때마다 부른다. 그만두는 함수를 돌려준다.
+
+화살표 키를 누르면 **포커스, 값, `subscribe`로 등록한 함수, `onValueChange`** 순서로 일어난다. `subscribe`로 등록한 함수는 값이 바뀌기 전에도 한 번 불릴 수 있다. 포커스가 옮겨져 `Tab`이 갈 항목이 바뀌었기 때문이다. 값이 바뀐 때만 필요하면 `value()`를 앞의 것과 견준다.
+
+## `createRovingFocus`
+
+화살표 키로 항목 사이의 포커스를 옮기고, 한 항목만 `Tab`으로 갈 수 있게 한다. 메뉴의 항목(`menuitem…`)은 하나도 `Tab`으로 가지 않는다.
+
+- **`itemRole`:** 항목의 역할. 묶음의 역할과 맞지 않으면 타입 오류가 난다.
+- **`keys`:** `vertical`(기본), `horizontal`, `both`. 왼쪽과 오른쪽은 글의 방향을 따른다.
+- **`wrap`:** 끝에서 처음으로 돌아갈지. 기본은 `true`.
+- **`homeAndEnd`:** `Home`과 `End`로 끝까지 갈지. 기본은 `true`.
+- **`disabledItems`:** 비활성인 항목에도 포커스가 가면 `focus`(기본), 건너뛰면 `skip`.
+
+`createSelection`의 `items`에 넣으면 나머지는 저절로 이어진다. 따로 쓸 때는 `mountContainer(태그, 옮긴 뒤 부를 함수)`로 묶음에 붙이고, `setCurrent(value)`로 `Tab`이 갈 항목을 알린다. 묶음마다 새로 만든다. 하나를 묶음 둘에 붙이면 `Tab`이 그중 한 항목으로만 간다.
+
+`setCurrent`는 `subscribe`로 등록한 함수를 부르지 않는다. 화면의 `Tab` 순서는 항목을 다시 그릴 때 바뀌니, 부른 쪽에서 다시 그린다.
+
+## `createReactParts`
+
+```tsx
+createReactParts(이름, (id, options) => 조각, (조각, options) => 새_값_전하기);
+```
+
+- **`Root`:** 조각 한 벌을 만들어 안쪽 부품에 준다. `options`는 두 함수로 간다. 태그는 그리지 않는다.
+- **`part(이름, 태그)`:** 부품 하나를 컴포넌트로 만든다. 항목처럼 여럿인 부품은 `options`로 구별한다. 나머지 prop은 태그로 간다. 그 부품이 직접 붙이는 속성을 적으면 타입 오류가 난다.
+- **`useBehavior(읽는 함수)`:** 조각에서 값을 읽고, 바뀌면 다시 그린다.
+
+**`createReactParts`와 `part`는 컴포넌트 밖에서 한 번만 부른다.** 안에서 부르면 그릴 때마다 새 컴포넌트가 되어 상태가 사라진다. 이 파일에는 `"use client"`를 적는다.
+
+## 빠뜨린 것
+
+타입으로 알 수 없는 것은 개발 중에 콘솔에 경고가 나온다. 묶음에 이름이 없을 때, 고른 값과 같은 항목이 없을 때, 같은 값이 두 번 나올 때, `group`이 화면에 없을 때, 항목이 `<button>`이 아닐 때, `createRovingFocus`의 항목은 있는데 `mountContainer`를 부르지 않았을 때, 하나를 묶음 둘에 붙였을 때다. 배포용 빌드에는 들어가지 않는다.
+
+모양과 [입력 틀](/field)에 잇는 일은 조각에 들어 있지 않다.

@@ -3,6 +3,8 @@ import {
   Checkbox,
   CheckboxGroup,
   Field,
+  SegmentedControl,
+  SegmentedControlItem,
   Switch,
   Textarea,
   TextField,
@@ -110,6 +112,25 @@ const kinds: Record<string, Kind<any>> = {
         <Switch name="it" checked={value} onCheckedChange={onValue} {...props} />
       </Field>
     ),
+  },
+  SegmentedControl: {
+    View: ({ onValue, ...props }: ControlProps<string>) => (
+      <Field label="Kind">
+        <SegmentedControl name="it" onValueChange={onValue} {...props}>
+          {["one", "It", "three"].map((it) => (
+            <SegmentedControlItem key={it} value={it}>
+              {it}
+            </SegmentedControlItem>
+          ))}
+        </SegmentedControl>
+      </Field>
+    ),
+    start: "one",
+    next: "It",
+    other: "three",
+    act: () => page.getByRole("radio", { name: "It", exact: true }).click(),
+    sent: (value: string) => value,
+    shown: () => container.querySelector("[aria-checked=true]")?.textContent ?? "",
   },
   CheckboxGroup: {
     // A new list every time, as from a product that puts it together while drawing.
@@ -345,6 +366,79 @@ describe.each(Object.keys(kinds))("%s", (name) => {
       }
     },
   );
+
+  test("the product sends, and takes a wrong one a moment later: it is checked with the next try", async () => {
+    render(
+      <Form
+        kind={kind}
+        start={start}
+        forbidden={next}
+        onValue={(value, { take, send }) => [send(), setTimeout(() => take(value), 30)]}
+      />,
+    );
+    await kind.act();
+    await settle();
+    const wrong = kind.sent(next);
+    expect(result()).toEqual({ sent: [], shown: wrong, form: wrong, error: "" });
+    await press("Save");
+    await settle();
+    expect(result()).toEqual({ sent: [], shown: wrong, form: wrong, error: "Taken." });
+  });
+});
+
+describe("a button sets a value, and nothing is checked", () => {
+  function Unchecked({
+    kind,
+    no,
+    isPatient,
+  }: {
+    kind: Kind<unknown>;
+    no: string;
+    isPatient: boolean;
+  }) {
+    const [isSet, set] = useState(false);
+    const send = () => {
+      const save = container.querySelector<HTMLButtonElement>("button:not([type])")!;
+      formTag().requestSubmit(save);
+    };
+    useEffect(() => {
+      if (isSet && isPatient) send();
+    });
+    return (
+      <form
+        noValidate={no === "noValidate"}
+        onSubmit={(event) => {
+          event.preventDefault();
+          sent(`${now()} ${new FormData(event.currentTarget).get("plain")}`);
+        }}
+      >
+        <kind.View value={isSet ? kind.next : kind.start} onValue={() => {}} />
+        <input name="plain" aria-label="plain" value={isSet ? "new" : "old"} readOnly />
+        <button type="button" onClick={() => [set(true), isPatient || send()]}>
+          Fill
+        </button>
+        <button formNoValidate={no === "formNoValidate"}>Save</button>
+      </form>
+    );
+  }
+
+  describe.each(["noValidate", "formNoValidate"])("%s", (no) => {
+    // What field.mdx says. Without a check nobody has React draw first.
+    test.each(Object.keys(kinds))("%s: it is sent once it shows, like an <input>", async (name) => {
+      const kind = kinds[name]!;
+      render(<Unchecked key="at once" kind={kind} no={no} isPatient={false} />);
+      await press("Fill");
+      await settle();
+      expect(sent.mock.calls).toEqual([[`${kind.sent(kind.start)} old`]]);
+      expect([kind.shown(), now()]).toEqual([kind.sent(kind.next), kind.sent(kind.next)]);
+      sent.mockClear();
+      render(<Unchecked key="later" kind={kind} no={no} isPatient />);
+      await expect.poll(kind.shown).toBe(kind.sent(kind.start));
+      await press("Fill");
+      await expect.poll(() => sent.mock.calls.length).toBeGreaterThan(0);
+      expect(sent.mock.calls[0]).toEqual([`${kind.sent(kind.next)} new`]);
+    });
+  });
 });
 
 describe("the product hides the field in the same function", () => {
@@ -900,13 +994,18 @@ describe("the product sends another form of the page", () => {
   });
 
   // A `Textarea` is read like a `TextField`, and a `Switch` like a `Checkbox`.
-  describe.each(["TextField", "AmountField", "Checkbox", "CheckboxGroup"])("%s", (name) => {
+  // Nothing is kept for a `SegmentedControl`: its own hidden tag holds what the user did.
+  const read = ["TextField", "AmountField", "Checkbox", "CheckboxGroup", "SegmentedControl"];
+  describe.each(read)("%s", (name) => {
     const kind = kinds[name]!;
     const { start, next, other = start } = kind;
     const old = kind.sent(start);
     const right = kind.sent(next);
     /** Changes it at once, so that nothing is let go before the test goes on. */
     const change = (text: string) => {
+      if (name === "SegmentedControl") {
+        return (page.getByRole("radio", { name: text }).element() as HTMLElement).click();
+      }
       const tag = box("It").element() as HTMLInputElement;
       if (name.startsWith("Checkbox")) return tag.click();
       tag.focus();
@@ -918,6 +1017,7 @@ describe("the product sends another form of the page", () => {
       AmountField: ["1234", "12345", 12345],
       Checkbox: ["", "", start],
       CheckboxGroup: ["", "", start],
+      SegmentedControl: ["It", "three", "three"],
     }[name] as [string, string, unknown];
 
     /** What was kept is over: the field follows the product, and its form sends that. */
@@ -1078,6 +1178,8 @@ describe("the product sends another form of the page", () => {
       expect(state(kind)).toEqual(all(right));
       expect(heard).toHaveBeenCalledTimes(1);
       await isFree();
+      // The browser changes nothing here by itself, so there is nothing that could return.
+      if (name === "SegmentedControl") return;
       // A script of the page can keep the product from hearing of the user. Its value returns.
       for (const type of ["input", "change", "click"]) {
         const field = container.querySelector("[data-it]")!;

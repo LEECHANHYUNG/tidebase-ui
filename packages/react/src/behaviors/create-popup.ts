@@ -29,7 +29,14 @@ export interface PopupOptions {
 }
 
 export interface Popup {
-  parts: { trigger: Part; content: Part; item: Part };
+  parts: {
+    trigger: Part<
+      void,
+      "id" | "type" | "aria-haspopup" | "aria-expanded" | "aria-controls" | "data-open"
+    >;
+    content: Part<void, "id" | "role" | "popover" | "aria-labelledby" | "aria-label" | "data-open">;
+    item: RovingFocus<"menuitem">["item"];
+  };
   isOpen(): boolean;
   /** Runs after every open and close. Returns a function that unsubscribes. */
   subscribe(listener: () => void): () => void;

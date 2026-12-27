@@ -15,6 +15,10 @@
     "textarea",
     "amount-field",
     "checkbox",
-    "switch"
+    "switch",
+    "segmented-control",
+    "filter-chips",
+    "---실험---",
+    "behaviors"
   ]
 }

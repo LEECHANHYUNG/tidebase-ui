@@ -4,10 +4,14 @@ import {
   Checkbox,
   CheckboxGroup,
   Field,
+  FilterChips,
+  FilterChipsItem,
   Icon,
   IconButton,
   koMessages,
   MessagesProvider,
+  SegmentedControl,
+  SegmentedControlItem,
   Switch,
   Textarea,
   TextField,
@@ -384,6 +388,72 @@ export function ChecksFromServer({
   );
 }
 
+/** The states of the segmented control, by name. */
+export const choiceStates = {
+  normal: {},
+  described: { field: { description: "Money in or out." } },
+  invalid: { field: { error: "Pick another one." } },
+  required: { control: { required: true } },
+  "read-only": { control: { readOnly: true } },
+  disabled: { control: { disabled: true } },
+} satisfies Record<
+  string,
+  {
+    field?: { description?: string; error?: string };
+    control?: { required?: boolean; readOnly?: boolean; disabled?: boolean };
+  }
+>;
+
+/** Every state of the segmented control in both shapes, and of the filter chips. */
+export function Choices() {
+  return (
+    <div style={{ display: "grid", gap: 20, padding: 20, background: "var(--tide-color-bg-card)" }}>
+      {Object.entries(choiceStates).map(([name, state]) =>
+        (["segments", "chips"] as const).map((variant) => (
+          <Field
+            key={`${name} ${variant}`}
+            label={`${name} ${variant}`}
+            {...("field" in state && state.field)}
+          >
+            <SegmentedControl
+              variant={variant}
+              defaultValue="out"
+              {...("control" in state && state.control)}
+            >
+              <SegmentedControlItem value="out">Out</SegmentedControlItem>
+              <SegmentedControlItem value="in" startIcon={<Plus />}>
+                In
+              </SegmentedControlItem>
+              <SegmentedControlItem value="moved" disabled>
+                Moved
+              </SegmentedControlItem>
+            </SegmentedControl>
+          </Field>
+        )),
+      )}
+      {[false, true].map((disabled) => (
+        <FilterChips
+          key={String(disabled)}
+          aria-label={disabled ? "disabled chips" : "chips"}
+          defaultValue={["food", "gone"]}
+          disabled={disabled}
+        >
+          <FilterChipsItem value="food">Food</FilterChipsItem>
+          <FilterChipsItem value="bus" startIcon={<Plus />}>
+            Bus
+          </FilterChipsItem>
+          <FilterChipsItem value="gone" disabled>
+            Gone
+          </FilterChipsItem>
+          <FilterChipsItem value="off" disabled>
+            Off
+          </FilterChipsItem>
+        </FilterChips>
+      ))}
+    </div>
+  );
+}
+
 /** Dates that the product holds. The browser writes the first one in a shorter way. */
 export function Dates({ onValue = () => {} }: { onValue?: (name: string, value: string) => void }) {
   const [values, setValues] = useState<Record<string, string>>({
@@ -423,5 +493,6 @@ export const fixtures = {
   filledFields: <FilledFields />,
   amounts: <AmountsFromServer />,
   checks: <ChecksFromServer />,
+  choices: <Choices />,
   dates: <Dates />,
 };

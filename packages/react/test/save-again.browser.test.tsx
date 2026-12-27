@@ -3,6 +3,8 @@ import {
   Checkbox,
   CheckboxGroup,
   Field,
+  SegmentedControl,
+  SegmentedControlItem,
   Switch,
   Textarea,
   TextField,
@@ -41,6 +43,11 @@ interface Kind<Value> {
   sent(value: Value): string;
   /** What the user sees, in the same words. */
   shown(): string;
+  /**
+   * The browser itself shows what the user does to one of its fields. Here nothing shows until
+   * the product has taken the value, and nothing new does while an `<Activity>` hides it.
+   */
+  isShownByUs?: true;
 }
 
 const LABEL = "Amount";
@@ -203,6 +210,39 @@ const kinds: Record<string, Kind<any>> = {
         .map((it) => it.value)
         .join(),
   },
+  SegmentedControl: {
+    ways: {
+      pressed: press,
+      "an arrow key": async () => {
+        container.querySelector<HTMLElement>("[data-value='']")!.focus();
+        await userEvent.keyboard("{ArrowRight}");
+      },
+    },
+    async clear() {
+      await page.getByRole("radio", { name: "None" }).click();
+    },
+    View: ({ value, onValue, isChecked, validate }: ControlProps<string>) => (
+      <Field label="Kind">
+        <SegmentedControl
+          name="it"
+          required={isChecked}
+          value={value}
+          onValueChange={onValue}
+          validate={validate}
+        >
+          <SegmentedControlItem value="">None</SegmentedControlItem>
+          <SegmentedControlItem value="lunch" aria-label={LABEL}>
+            Lunch
+          </SegmentedControlItem>
+        </SegmentedControl>
+      </Field>
+    ),
+    none: "",
+    full: "lunch",
+    sent: (value: string) => value,
+    shown: () => container.querySelector<HTMLElement>("[aria-checked=true]")?.dataset.value ?? "",
+    isShownByUs: true,
+  },
 };
 
 const sends = {
@@ -214,9 +254,11 @@ const sends = {
   "requestSubmit()": async () => formTag().requestSubmit(),
 };
 type Send = keyof typeof sends;
-/** In a field with several lines Enter is a new line. */
+/** In a field with several lines Enter is a new line, and on a button it is a press. */
 const sendsOf = (name: string) =>
-  (Object.keys(sends) as Send[]).filter((it) => name !== "Textarea" || it !== "Enter");
+  (Object.keys(sends) as Send[]).filter(
+    (it) => it !== "Enter" || !(name in { Textarea, SegmentedControl }),
+  );
 
 /** What reads the form, each at another moment. */
 const readers = [
@@ -410,7 +452,11 @@ describe.each(Object.keys(kinds))("%s", (name) => {
     await sends["the button"]();
     await settle();
     const full = kind.sent(kind.full);
-    expect(sent.mock.calls.flat()).toEqual(Array(2).fill({ form: full, shown: full, known: full }));
+    const isLate = kind.isShownByUs;
+    expect(sent.mock.calls.flat()).toEqual([
+      { form: full, shown: full, known: full },
+      { form: full, shown: isLate ? kind.sent(kind.none) : full, known: full },
+    ]);
     render(<Steps mode="visible" value={kind.full} />);
     await isReady();
     expect([kind.shown(), inForm()]).toEqual([full, full]);
@@ -449,7 +495,9 @@ describe.each(Object.keys(kinds))("%s", (name) => {
 
 // Usually the product knows of everything the user does. It does not if a script of the page
 // keeps the event from React. What shows is then sent once, and the value of the product returns.
-describe.each(Object.keys(kinds))("%s, and the product does not hear of the user", (name) => {
+// What is shown by us cannot get there: whoever shows it is also who tells the product.
+const shownByBrowser = Object.keys(kinds).filter((it) => !kinds[it]!.isShownByUs);
+describe.each(shownByBrowser)("%s, and the product does not hear of the user", (name) => {
   const kind = kinds[name]!;
   // Not at once: the field for amounts can then tell of it by itself, without React.
   const way = Object.keys(kind.ways).at(-1) as string;
@@ -704,7 +752,7 @@ describe.each(Object.keys(kinds))("%s: the product resets the form and sends it"
   }
 
   // It never takes the value, so its own one shows in the end. Until the reset has happened,
-  // what the user did still shows.
+  // the form still has what the user did, and the browser still shows it.
   test.each<[string, Do[], string, string]>([
     ["at once", ["reset", "send"], "lets it", none],
     ["after a change of its own", ["draw", "reset", "send"], "lets it", none],
@@ -717,7 +765,7 @@ describe.each(Object.keys(kinds))("%s: the product resets the form and sends it"
       await kind.ways[first]!();
       await settle();
       expect(sent.mock.calls.flat()).toEqual(
-        Array(times).fill({ form: value, shown: value, known: none }),
+        Array(times).fill({ form: value, shown: kind.isShownByUs ? none : value, known: none }),
       );
       expect([kind.shown(), inForm()]).toEqual([none, none]);
     }
