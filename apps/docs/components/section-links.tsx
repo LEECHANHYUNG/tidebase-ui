@@ -19,7 +19,12 @@ export function SectionLinks() {
       event.preventDefault();
       const { state } = history;
       location.assign(link.href);
+      // The router takes a call with its own state for its own, and does not look at the address.
+      // The first call gives the new entry that state. The second tells the router the address, or
+      // the link to the top of the page would go to the heading. Alone, it would leave the entry
+      // without a state until the router has rendered.
       history.replaceState(state, "");
+      history.replaceState(null, "", link.href);
     };
     window.addEventListener("click", follow, true);
     return () => window.removeEventListener("click", follow, true);
