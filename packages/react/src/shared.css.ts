@@ -5,8 +5,8 @@ import { style } from "@vanilla-extract/css";
 export const focusRing = style({
   selectors: {
     "&:focus-visible": {
-      outline: `3px solid ${vars.color.border.focus}`,
-      outlineOffset: 3,
+      outline: `${vars.size.border.focus} solid ${vars.color.border.focus.default}`,
+      outlineOffset: vars.space.focus,
     },
   },
 });

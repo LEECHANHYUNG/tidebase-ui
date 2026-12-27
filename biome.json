@@ -23,6 +23,7 @@
     }
   },
   "plugins": [
+    { "path": "./tools/lint/no-url-pathname.grit" },
     {
       "path": "./tools/lint/no-raw-color.grit",
       "includes": [

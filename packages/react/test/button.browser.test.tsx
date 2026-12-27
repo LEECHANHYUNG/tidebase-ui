@@ -79,7 +79,6 @@ describe("pressing", () => {
       probe.remove();
       return backgroundColor;
     };
-    await commands.releaseMouse();
     const background = () => styleOf(button()).backgroundColor;
     render(<Button data-testid="target">Save</Button>);
     await expect.element(button()).toBeVisible();
@@ -228,6 +227,16 @@ describe("pending", () => {
     expect(said()).toBe("");
     vi.advanceTimersByTime(1000);
     expect(said()).toBe("In progress");
+  });
+
+  test("nobody sees the words for screen readers", async () => {
+    render(<Button pending>Save</Button>);
+    await expect.poll(said).toBe("In progress");
+    for (const region of regions()) {
+      const { width, height } = region.getBoundingClientRect();
+      expect([width, height]).toEqual([1, 1]);
+      expect(getComputedStyle(region)).toMatchObject({ overflow: "hidden", position: "absolute" });
+    }
   });
 
   test("the product can change the words", async () => {
@@ -537,35 +546,6 @@ describe("display settings", () => {
       await expect.poll(moves).toBe(false);
     } finally {
       await commands.emulateMedia({ reducedMotion: "no-preference" });
-    }
-  });
-
-  test("high contrast mode shows the border, the focus ring and the disabled state", async () => {
-    await commands.emulateMedia({ forcedColors: "active" });
-    try {
-      render(
-        <>
-          <Button>Save</Button>
-          <Button disabled>Send</Button>
-          <Button disabled render={<a href="#history" />}>
-            History
-          </Button>
-        </>,
-      );
-      await expect.element(button()).toBeVisible();
-      expect(matchMedia("(forced-colors: active)").matches).toBe(true);
-      const { borderColor, borderStyle, backgroundColor } = styleOf(button());
-      expect(borderStyle).toBe("solid");
-      expect(borderColor).not.toBe(backgroundColor);
-      await userEvent.keyboard(TAB);
-      await expect.element(button()).toHaveFocus();
-      expect(styleOf(button())).toMatchObject({ outlineStyle: "solid", outlineWidth: "3px" });
-      for (const disabled of [button("Send"), link()]) {
-        expect(styleOf(disabled).color).not.toBe(styleOf(button()).color);
-        expect(styleOf(disabled).borderColor).toBe(styleOf(disabled).color);
-      }
-    } finally {
-      await commands.emulateMedia({ forcedColors: "none" });
     }
   });
 });

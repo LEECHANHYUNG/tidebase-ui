@@ -16,6 +16,7 @@ beforeAll(() => {
     ".gitignore",
     "tools/lint/no-raw-color.grit",
     "tools/lint/no-raw-color-css.grit",
+    "tools/lint/no-url-pathname.grit",
   ]) {
     cpSync(join(repository, name), join(workspace, name));
   }
@@ -118,6 +119,25 @@ test("only the file with the raw token values may hold raw colors", () => {
   const code = 'export const plum = "oklch(0.45 0.155 338)";';
   expect(lint("packages/tokens/src/primitives.ts", code)).toEqual([]);
   expect(lint("packages/tokens/src/semantic.ts", code)).toEqual([rawColor]);
+});
+
+const urlPath = expect.stringContaining("Use import.meta.dirname");
+
+test.each([
+  'export const folder = new URL("..", import.meta.url).pathname;',
+  "export const folder = new URL(name, import.meta.url).pathname;",
+  'export const { pathname } = new URL("..", import.meta.url);',
+])("a file path that breaks on spaces and Hangul is reported: %s", (code) => {
+  expect(lint("tools/build/src/example.ts", code)).toEqual([urlPath]);
+  expect(lint("packages/react/test/example.ts", code)).toEqual([urlPath]);
+});
+
+test.each([
+  'export const folder = join(import.meta.dirname, "..");',
+  'export const file = new URL("../styles.css", import.meta.url);',
+  "export const path = new URL(request.url).pathname;",
+])("other paths and addresses are not: %s", (code) => {
+  expect(lint("tools/build/src/example.ts", code)).toEqual([]);
 });
 
 const undeclared = expect.stringContaining("isn't specified in");

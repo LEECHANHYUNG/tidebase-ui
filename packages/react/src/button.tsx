@@ -11,6 +11,7 @@ import {
 } from "react";
 import { announce } from "./announce.ts";
 import * as styles from "./button.css.ts";
+import { join } from "./join.ts";
 import { resolveRender, useRender } from "./render.ts";
 
 export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
@@ -143,9 +144,6 @@ export function Button({
     },
   });
 }
-
-const join = (...parts: (string | false | undefined)[]) =>
-  parts.filter(Boolean).join(" ") || undefined;
 
 function Spinner() {
   return (

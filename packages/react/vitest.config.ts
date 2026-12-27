@@ -12,9 +12,27 @@ const renderOnServer: BrowserCommand<[name: keyof typeof fixtures]> = async ({ p
   return render(name);
 };
 
-/** Turns on settings of the operating system, such as high contrast. */
-const emulateMedia: BrowserCommand<[settings: MediaSettings]> = ({ page }, settings) =>
-  page.emulateMedia(settings);
+/** What CSS calls each setting. The values have the same names. */
+const mediaFeatures = {
+  colorScheme: "prefers-color-scheme",
+  forcedColors: "forced-colors",
+  reducedMotion: "prefers-reduced-motion",
+} satisfies Record<keyof MediaSettings, string>;
+
+/**
+ * Turns on settings of the operating system, such as high contrast. Tests run in a frame,
+ * and Firefox tells a frame about a new color scheme some time after the page around it.
+ */
+const emulateMedia: BrowserCommand<[settings: MediaSettings]> = async (
+  { page, frame },
+  settings,
+) => {
+  await page.emulateMedia(settings);
+  const query = Object.entries(settings)
+    .map(([name, value]) => `(${mediaFeatures[name as keyof MediaSettings]}: ${value})`)
+    .join(" and ");
+  await (await frame()).waitForFunction((it) => matchMedia(it).matches, query, { timeout: 5000 });
+};
 
 /** Moves the mouse onto the only match and, if asked, presses without letting go. */
 const holdMouse: BrowserCommand<[selector: string, press: boolean]> = async (
@@ -26,9 +44,19 @@ const holdMouse: BrowserCommand<[selector: string, press: boolean]> = async (
   if (press) await page.mouse.down();
 };
 
-const releaseMouse: BrowserCommand<[]> = async ({ page }) => {
+/**
+ * Lets go and moves the mouse to the place that test/setup.ts keeps free for it. Not off the
+ * page: Firefox sometimes misses that, and keeps showing hover. It also needs a moment to
+ * notice the move, so this waits until the mouse has arrived.
+ */
+const releaseMouse: BrowserCommand<[]> = async ({ page, frame }) => {
   await page.mouse.up();
   await page.mouse.move(0, 0);
+  await (await frame()).waitForFunction(
+    () => document.querySelector("[data-mouse-rest]:hover"),
+    undefined,
+    { timeout: 5000 },
+  );
 };
 
 /** Chromium, unless a script asks for "firefox" or "webkit". */
@@ -49,16 +77,19 @@ export default defineConfig({
         optimizeDeps: {
           include: [
             "axe-core",
+            "lucide-react",
             "react",
             "react/jsx-runtime",
             "react/jsx-dev-runtime",
             "react-dom",
             "react-dom/client",
+            "react-dom/server",
           ],
         },
         test: {
           name: "browser",
           include: ["test/**/*.browser.test.{ts,tsx}"],
+          setupFiles: ["test/setup.ts"],
           browser: {
             enabled: true,
             headless: true,
