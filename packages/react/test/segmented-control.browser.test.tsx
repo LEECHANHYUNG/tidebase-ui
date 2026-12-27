@@ -1151,6 +1151,56 @@ describe("a reset counts from the next line on", () => {
     expect(log).toEqual([["kind", "moved"]]);
   });
 
+  // Without the error nobody would know why nothing was sent.
+  describe("the value that is back is wrong: its error stays", () => {
+    const validate = (value: string) => (value === "out" ? "No spending." : undefined);
+    const checked = places.filter(
+      // These show no error of ours. Nothing outside of a shadow root hears of a `submit`.
+      ([, { way, noValidate }]) => way !== "no field" && !noValidate && way !== "a shadow root",
+    );
+
+    describe.each(holders)("%s", (_name, isHeld) => {
+      test.each(checked)("reset and sent in `onValueChange`, %s", async (_place, props) => {
+        const steps: Step[] = ["reset", "send"];
+        const result = await chooseIn({ steps, isHeld, validate, ...props });
+        expect(result).toEqual({ log: [], shown: "Out", now: "out" });
+        expect(errorOf()).toBe("No spending.");
+        await expect.element(group()).toHaveAttribute("aria-invalid", "true");
+      });
+    });
+
+    test.each(["showed before", "is new"])("sent later, the error %s", async (which) => {
+      const log: unknown[] = [];
+      const onLog = (what: string, value: unknown) => log.push(`${what} ${value}`);
+      const both = (value: string) =>
+        validate(value) ?? (value === "in" ? "No income." : undefined);
+      const isWrong = which === "showed before";
+      render(
+        <Product steps={[]} isHeld={false} onLog={onLog} validate={isWrong ? both : validate} />,
+      );
+      await radio("In").click();
+      await expect.poll(dataOf).toEqual([["kind", "in"]]);
+      const form = container.querySelector("form")!;
+      if (isWrong) {
+        form.requestSubmit();
+        await expect.poll(errorOf).toBe("No income.");
+      }
+      form.reset();
+      form.requestSubmit();
+      await settle();
+      expect([chosen(), errorOf(), log]).toEqual(["Out", "No spending.", []]);
+      expect(dataOf()).toEqual([["kind", "out"]]);
+      // Another reset takes that one back too.
+      form.reset();
+      await expect.poll(errorOf).toBe("");
+      // And so does an item that nothing is wrong with.
+      form.requestSubmit();
+      await expect.poll(errorOf).toBe("No spending.");
+      await radio("Moved").click();
+      await expect.poll(errorOf).toBe("");
+    });
+  });
+
   test("an empty first value: `required` stops the form right after the reset", async () => {
     const onSubmit = vi.fn((event: { preventDefault(): void }) => event.preventDefault());
     render(
