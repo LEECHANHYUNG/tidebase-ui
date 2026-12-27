@@ -830,6 +830,29 @@ describe("keyboards that put characters together", () => {
       await expect.poll(() => [tag().value, sent()]).toEqual(["5,000", "5000"]);
     });
 
+    // Chromium drops the character then, and never says that it is over.
+    test.each([
+      ["comes as a whole", ["4"]],
+      ["is put together again", ["ㅎ", "4"]],
+    ])("a reset in the middle of a character, and the next one %s", async (_name, texts) => {
+      const onValueChange = vi.fn();
+      await renderFully(inForm({ defaultValue: 1200, onValueChange }));
+      await put("1,200|");
+      await userEvent.keyboard("3");
+      await compose("4");
+      expect(sent()).toBe("120034");
+      form().reset();
+      await settle();
+      expect([look(), sent()]).toEqual(["1,200|", "1200"]);
+      onValueChange.mockClear();
+      for (const text of texts.slice(0, -1)) await compose(text);
+      await commit(texts.at(-1) as string);
+      await expect.poll(() => look()).toBe("12,004|");
+      await userEvent.keyboard("78");
+      expect([look(), sent()]).toEqual(["1,200,478|", "1200478"]);
+      expect(onValueChange.mock.calls.flat()).toEqual([12004, 120047, 1200478]);
+    });
+
     test("undo skips the letters that were only there for a moment", async () => {
       render(inForm());
       await box().click();
@@ -875,6 +898,68 @@ describe("keyboards that put characters together", () => {
     expect(sent()).toBe("1234");
     await expect.poll(() => tag().value).toBe("1,234");
     expect(onValueChange.mock.calls.flat()).toEqual([123, 1234]);
+  });
+
+  /** What browsers may still say about a character after a reset took it away. All made up. */
+  const leftovers: [string, ("end" | "input")[], string][] = [
+    ["nothing", [], "1,200"],
+    ["that it is over", ["end"], "1,200"],
+    ["that it goes on", ["input", "end"], "12,004"],
+    ["that it goes on, but only after the end", ["end", "input"], "12,004"],
+    ["that it goes on, without an end", ["input"], "12,004"],
+  ];
+  for (const isAtOnce of [true, false]) {
+    const when = isAtOnce ? "at once" : "later";
+    test.each(leftovers)(`after a reset the browser says ${when}: %s`, async (_n, steps, text) => {
+      const onValueChange = vi.fn();
+      await renderFully(inForm({ defaultValue: 1200, onValueChange }));
+      await put("1,200|");
+      await userEvent.keyboard("3");
+      composeMadeUp("12,003４");
+      expect(sent()).toBe("120034");
+      onValueChange.mockClear();
+      form().reset();
+      if (!isAtOnce) await settle();
+      for (const step of steps) {
+        if (step === "end") {
+          tag().dispatchEvent(new CompositionEvent("compositionend", { bubbles: true }));
+          continue;
+        }
+        const event = {
+          inputType: "insertCompositionText",
+          isComposing: steps[0] === "input",
+          bubbles: true,
+        };
+        tag().dispatchEvent(new InputEvent("beforeinput", event));
+        setText("1,200４");
+        tag().dispatchEvent(new InputEvent("input", event));
+        expect(sent()).toBe("12004");
+      }
+      await settle();
+      const amount = text.replace(",", "");
+      expect([tag().value.replaceAll(",", "").replace("４", "4"), sent()]).toEqual([
+        amount,
+        amount,
+      ]);
+      await put(`${tag().value}|`);
+      await userEvent.keyboard("7");
+      expect([tag().value.replaceAll(",", ""), sent()]).toEqual([`${amount}7`, `${amount}7`]);
+      const told = text === "1,200" ? [12007] : [12004, 120047];
+      expect(onValueChange.mock.calls.flat()).toEqual(told);
+    });
+  }
+
+  test("another character right after a reset counts once", async () => {
+    await renderFully(inForm({ defaultValue: 1200 }));
+    await put("1,200|");
+    composeMadeUp("1,200３");
+    form().reset();
+    composeMadeUp("1,200４");
+    await settle();
+    expect([tag().value, sent()]).toEqual(["1,200４", "12004"]);
+    tag().dispatchEvent(new CompositionEvent("compositionend", { bubbles: true }));
+    await settle();
+    expect([tag().value, sent()]).toEqual(["12,004", "12004"]);
   });
 
   test("leaving in the middle of a letter puts the amount right", async () => {
