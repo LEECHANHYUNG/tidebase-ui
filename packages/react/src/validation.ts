@@ -38,6 +38,14 @@ export interface Control {
   error: string | undefined;
   /** Tells React about `error`. */
   draw(): void;
+  /**
+   * Call it right before React draws, and what the user did stays on the page until `letGo`,
+   * unless the product has another value by now. Returns whether there is anything to keep.
+   */
+  keep(): boolean;
+  letGo(): void;
+  /** Runs `onDraw` when React draws the next time, and changes nothing. */
+  probe(onDraw: () => void): void;
   /** Has screen readers say `error`, until `draw` or the next time. */
   say(): void;
   /** The value is another one now, so what a server said about the old one is over. */
@@ -79,8 +87,8 @@ export function watch(control: Control): () => void {
   };
 }
 
-/** Is `checkAll` drawing right now? */
-let isDrawing = false;
+/** Is `checkAll` at work right now? */
+let isChecking = false;
 
 /**
  * Checks a control again if it shows an error. The error can only change or go away. It
@@ -88,7 +96,7 @@ let isDrawing = false;
  * now, so it must neither take the page down nor keep other fields from being checked.
  */
 export function recheck(control: Control): void {
-  if (control.error === undefined || isDrawing) return;
+  if (control.error === undefined || isChecking) return;
   let error: string | undefined;
   try {
     error = findError(control);
@@ -130,27 +138,55 @@ const isBefore = (one: Element, other: Element) =>
  * Shows what is wrong with all of them, and returns the first one with an error. It is on
  * the page before focus gets there, or else screen readers would read the field without it.
  *
- * The product can send a form in the function that hears of a new value, before it gives that
- * value back. Drawing then brings the old value back for a moment. So everything is decided
- * before anything is drawn, and a form without errors is sent before it is drawn.
+ * The product can set a value and send the form in the same function. So what it has set is
+ * drawn first, and that is what is checked and sent. It can also send the form before it takes
+ * what the user did. That has to survive the drawing, and `keep` sees to it.
+ *
+ * `find` runs again after the drawing, because fields can come and go with it.
  */
-function checkAll(all: Control[]): Control | undefined {
-  const errors = all.map(findError);
-  const first = all.find((_, index) => errors[index] !== undefined);
-  const draw = () => {
-    for (const [index, control] of all.entries()) show(control, errors[index]);
-  };
-  if (!first) {
-    draw();
-    return undefined;
-  }
-  isDrawing = true;
+function checkAll(find: () => Control[]): Control | undefined {
+  const kept: Control[] = [];
+  isChecking = true;
   try {
-    flushSync(draw);
+    const canDraw = drawNow(find(), kept);
+    const all = find();
+    const errors = all.map(findError);
+    const first = all.find((_, index) => errors[index] !== undefined);
+    const draw = () => {
+      for (const [index, control] of all.entries()) show(control, errors[index]);
+    };
+    if (first && canDraw) flushSync(draw);
+    else draw();
+    return first;
   } finally {
-    isDrawing = false;
+    isChecking = false;
+    // The browser reads the form right after this, and the product can take the value until
+    // its function is over. This runs after both, and before anyone sees the page.
+    if (kept.length > 0) {
+      queueMicrotask(() =>
+        flushSync(() => {
+          for (const control of kept) control.letGo();
+        }),
+      );
+    }
   }
-  return first;
+}
+
+/**
+ * Draws what the product has set so far. In an effect React cannot do that: it warns, and draws
+ * later. Returns whether it could, so that nobody asks for the same again and it warns once.
+ */
+function drawNow(all: Control[], kept: Control[]): boolean {
+  let hasDrawn = false;
+  const [some] = all;
+  flushSync(() => {
+    kept.push(...all.filter((it) => it.keep()));
+    some?.probe(() => {
+      hasDrawn = true;
+    });
+  });
+  // One that is gone was not drawn, but only drawing can take it away.
+  return hasDrawn || !some || !controls.has(some);
 }
 
 /**
@@ -175,7 +211,7 @@ function goTo(control: Control): void {
 function onSubmit(event: Event): void {
   const { target: form, submitter } = event as SubmitEvent;
   if ((form as Element).localName !== "form") return;
-  const all = controlsOf(form as HTMLFormElement);
+  const find = () => controlsOf(form as HTMLFormElement);
   const isUnchecked =
     (form as HTMLFormElement).noValidate ||
     (submitter as HTMLButtonElement | null)?.formNoValidate === true;
@@ -185,14 +221,14 @@ function onSubmit(event: Event): void {
   };
   let first: Control | undefined;
   try {
-    first = isUnchecked ? undefined : checkAll(all);
+    first = isUnchecked ? undefined : checkAll(find);
   } catch (error) {
     // A bug in a function of the product. Nobody knows whether the values are fine.
     stop();
     throw error;
   }
   if (!first) {
-    for (const control of all) control.sent();
+    for (const control of find()) control.sent();
     return;
   }
   stop();
@@ -208,18 +244,17 @@ function onSubmit(event: Event): void {
 function onInvalid(event: Event): void {
   const input = event.target as FormTag;
   const own = [...controls].find((it) => it.input === input && it.hasPlace);
-  const all = controlsOf(input.form);
+  const find = () => controlsOf(input.form);
   if (input === firstInvalid(input.form)) {
-    const first = checkAll(all);
+    const first = checkAll(find);
     // The browser goes to a field of the product in front of ours by itself. A hidden tag of
     // ours can be in front of its own target, and then nobody else would go anywhere.
     if (first && (own || !isBefore(input, first.target))) goTo(first);
   } else if (own && own.error === undefined) {
     // Not part of sending a form: the product called `reportValidity()` on this one tag.
-    checkAll([own]);
-    goTo(own);
+    if (checkAll(() => (controls.has(own) ? [own] : []))) goTo(own);
   }
-  if (own || all.some(({ error, target }) => error !== undefined && isBefore(target, input))) {
+  if (own || find().some(({ error, target }) => error !== undefined && isBefore(target, input))) {
     event.preventDefault();
   }
 }

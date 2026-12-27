@@ -67,6 +67,7 @@ async function submit(event: FormEvent<HTMLFormElement>) {
 ## 알아 둘 것
 
 - **`form.checkValidity()`를 부르면 오류가 보이고 포커스가 옮겨진다.** 브라우저가 보내기와 똑같은 이벤트를 내기 때문이다. 값이 맞는지만 알고 싶으면 `form.matches(":valid")`를 쓴다. 둘 다 `validate`의 결과는 모른다.
+- **`required`인 빈 칸을 코드로 채우면서 같은 함수에서 `requestSubmit()`을 부르면 폼이 보내지지 않는다.** 브라우저가 채우기 전의 빈 칸을 보고 먼저 막는다. 값이 화면에 나온 뒤에 보낸다. 다른 칸은 값을 넣고 바로 보내도 새 값을 검사하고 보낸다.
 - `noValidate`인 폼과 `formNoValidate`인 버튼은 `validate`도 돌리지 않는다.
 - 비활성이나 읽기 전용인 칸은 검사하지 않는다.
 - `<Activity mode="hidden">`으로 숨긴 칸은 `validate`를 돌리지 않는데, 값은 폼에 들어간다. 여러 단계로 나눈 폼은 다음 단계로 넘어갈 때 앞 단계를 검사한다.

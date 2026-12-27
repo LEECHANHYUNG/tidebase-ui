@@ -8,6 +8,7 @@ import {
   useRef,
 } from "react";
 import { useFieldControl } from "./field-control.ts";
+import { type Keeper, useKept } from "./use-kept.ts";
 import type { ErrorMessages } from "./validation.ts";
 import { watchReset } from "./watch-reset.ts";
 
@@ -74,13 +75,18 @@ export function useCheckControl(
     ref,
     ...props
   }: CheckControlProps & { indeterminate?: boolean | undefined },
+  /** For one of a group, where the group knows whether the product has answered. */
+  groupKeeper?: Keeper,
 ) {
   const node = useRef<HTMLInputElement>(null);
   /** The same tag, also while an `<Activity>` hides it. React empties `node` for as long. */
   const known = useRef<HTMLInputElement>(null);
   // The list keeps a `ref` that stays the same from running again every time this draws.
   useImperativeHandle(ref, () => node.current as HTMLInputElement, []);
-  const { checked } = props;
+  const [checked, keeper] = useKept(
+    props.checked,
+    () => (node.current as HTMLInputElement).checked,
+  );
 
   const isNew = useRef(true);
   useLayoutEffect(() => {
@@ -137,6 +143,7 @@ export function useCheckControl(
         ? () => validate((node.current as HTMLInputElement).checked)
         : undefined,
     errorMessages,
+    keeper: groupKeeper ?? keeper,
     own: props,
   });
 
@@ -152,6 +159,7 @@ export function useCheckControl(
 
   return {
     ...props,
+    ...(checked !== undefined && { checked }),
     ...link,
     ref: node,
     // The browser would go on checking it, and the form could never be sent.

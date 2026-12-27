@@ -16,6 +16,7 @@ import { AmountInput } from "./amount-input.ts";
 import { decimalsOf, markersOf, symbolOf } from "./currency.ts";
 import { join } from "./join.ts";
 import { useMessages } from "./messages.tsx";
+import { useKept } from "./use-kept.ts";
 import { useTextControl } from "./use-text-control.ts";
 import type { ErrorMessages } from "./validation.ts";
 
@@ -105,11 +106,12 @@ export function AmountField({
   const symbol = currency === "KRW" ? messages.won : symbolOf(currency);
   const unit = currencyLabel ?? symbol;
   const isHeld = value !== undefined;
-  const text = toText(isHeld ? value : defaultValue, decimals);
 
   const node = useRef<HTMLInputElement>(null);
   const sent = useRef<HTMLInputElement>(null);
   const editor = useRef<AmountInput>(undefined);
+  const [shown, keeper] = useKept(value, () => editor.current?.amount ?? null);
+  const text = toText(isHeld ? shown : defaultValue, decimals);
   /** The amount that the product knows of, or that it was told last. */
   const known = useRef<number | null>(null);
   const [, redraw] = useReducer((count: number) => count + 1, 0);
@@ -144,6 +146,7 @@ export function AmountField({
         tell();
       },
     },
+    keeper,
   );
   useImperativeHandle(ref, () => node.current as HTMLInputElement, []);
 
@@ -180,7 +183,7 @@ export function AmountField({
   }, []);
   useLayoutEffect(() => {
     const own = editor.current as AmountInput;
-    const isOther = own.update(rules, value);
+    const isOther = own.update(rules, shown);
     write(sent.current, own.amount);
     if (isOther && !isHeld) tell();
     else known.current = own.amount;

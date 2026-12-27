@@ -21,6 +21,7 @@ import { join } from "./join.ts";
 import { useMessages } from "./messages.tsx";
 import { Tick } from "./tick.tsx";
 import { type CheckControlProps, useCheckControl } from "./use-check-control.ts";
+import { type Keeper, useKept } from "./use-kept.ts";
 import type { ErrorMessages } from "./validation.ts";
 import { watchReset } from "./watch-reset.ts";
 
@@ -69,7 +70,11 @@ export interface CheckboxProps extends CheckControlProps {
 export function Checkbox({ className, style, hidden, ...props }: CheckboxProps) {
   const around = use(GroupContext);
   const group = props.value === undefined ? undefined : around;
-  const { ref, ...input } = useCheckControl("Checkbox", group ? joinGroup(group, props) : props);
+  const { ref, ...input } = useCheckControl(
+    "Checkbox",
+    group ? joinGroup(group, props) : props,
+    group && LEFT_TO_GROUP,
+  );
 
   const add = group?.add;
   useLayoutEffect(() => add?.(ref.current as HTMLInputElement), [add, ref]);
@@ -100,6 +105,8 @@ export function Checkbox({ className, style, hidden, ...props }: CheckboxProps) 
     </span>
   );
 }
+
+const LEFT_TO_GROUP: Keeper = { keep: () => false, letGo() {} };
 
 function joinGroup(group: Group, props: CheckboxProps): CheckboxProps {
   const value = props.value as string;
@@ -241,6 +248,7 @@ export function CheckboxGroup({
     const added = all.filter((it) => it.checked && !before.includes(it.value));
     return [...before.filter((it) => !isOff(it)), ...added.map((it) => it.value)];
   };
+  const [shown, keeper] = useKept<readonly string[]>(value, read, isSameList);
   /** What the form sends, in its order. */
   const readSent = () =>
     inOrder(items)
@@ -276,6 +284,7 @@ export function CheckboxGroup({
           }
         : undefined,
     errorMessages,
+    keeper,
     own: props,
   });
 
@@ -361,7 +370,7 @@ export function CheckboxGroup({
       <FieldContext value={undefined}>
         <GroupContext
           value={{
-            value,
+            value: shown,
             defaultValue,
             name,
             form,
@@ -384,6 +393,9 @@ export function CheckboxGroup({
     </div>
   );
 }
+
+const isSameList = (one: readonly string[], other: readonly string[]) =>
+  one.length === other.length && one.every((it, index) => it === other[index]);
 
 /** In the order of the page. They can arrive in any other. */
 const inOrder = (items: Set<HTMLInputElement>) =>
