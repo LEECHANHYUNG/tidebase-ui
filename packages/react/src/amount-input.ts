@@ -7,7 +7,10 @@ export interface AmountRules {
   markers: () => string[];
   /** Runs as soon as the amount may be another one, before any handler of React. */
   onAmount: () => void;
-  /** Runs when the text was put right later than the change. The product may hold another amount. */
+  /**
+   * Runs when the text was put right later than the change. The product may not know of the
+   * amount yet, or hold another one.
+   */
   onSettled: () => void;
 }
 
@@ -33,13 +36,17 @@ export class AmountInput {
   #shown: string;
   /** What was selected before the change that is about to arrive. */
   #range: Range | undefined;
+  /** What `given` should be instead. Later the caret may no longer be where the change was. */
+  #guessed: { given: string; next: Edited | undefined } | undefined;
   /** Could the change have been stopped? On a phone it often cannot. */
   #isStoppable = false;
   #isComposing = false;
   /** The text in the field is not put right yet. */
   #isOpen = false;
   #isOwn = false;
-  #isStopped = false;
+  /** A reset that the text may not have followed yet. */
+  #reset: Event | undefined;
+  #life: AbortSignal | undefined;
 
   constructor(node: HTMLInputElement, rules: AmountRules) {
     this.#node = node;
@@ -52,20 +59,41 @@ export class AmountInput {
     return toAmount(this.#shown);
   }
 
+  /** Is there text that still has to be put right? The product may not know of it yet. */
+  get isOpen(): boolean {
+    return this.#isOpen;
+  }
+
+  /** Can run again after what it returns, for the same field. */
   start(): () => void {
     const node = this.#node;
     const stop = new AbortController();
     const { signal } = stop;
+    this.#life = signal;
     node.addEventListener("beforeinput", (event) => this.#onBeforeInput(event), { signal });
     node.addEventListener("input", (event) => this.#onInput(event as InputEvent), { signal });
     node.addEventListener("compositionstart", () => this.#onCompositionStart(), { signal });
     node.addEventListener("compositionend", () => this.#onCompositionEnd(), { signal });
     node.addEventListener("blur", () => this.#onBlur(), { signal });
+    // Not at the document: this event does not leave a shadow root.
+    const root = node.getRootNode();
+    root.addEventListener("reset", (event) => this.#onReset(event), { signal, capture: true });
     this.#takeOver();
     return () => {
       stop.abort();
-      this.#isStopped = true;
+      this.#finish();
     };
+  }
+
+  /** Nobody listens from now on, but the form can still send the amount. */
+  #finish(): void {
+    this.#followReset();
+    const wasOpen = this.#isOpen;
+    this.#isOpen = false;
+    this.#isComposing = false;
+    const text = toText(this.amount, this.#rules.decimals);
+    if (wasOpen || text !== this.#text) this.#put(text);
+    if (wasOpen) this.#rules.onSettled();
   }
 
   /**
@@ -73,6 +101,7 @@ export class AmountInput {
    * whether the amount is another one because the new currency has fewer decimals.
    */
   update(rules: AmountRules, amount: number | null | undefined): boolean {
+    this.#followReset();
     const { decimals } = this.#rules;
     const before = this.amount;
     this.#rules = rules;
@@ -86,13 +115,24 @@ export class AmountInput {
     return decimals !== rules.decimals && this.amount !== before;
   }
 
-  /** The form has put the first text back. */
-  reset(): void {
+  #onReset(event: Event): void {
+    if (event.target !== this.#node.form) return;
+    // It arrives before the browser changes the text.
+    this.#reset = event;
+    setTimeout(() => this.#followReset());
+  }
+
+  /** The user, React or an `<Activity>` can be faster than the timer, so they all ask first. */
+  #followReset(): void {
+    const event = this.#reset;
+    if (!event || event.eventPhase !== Event.NONE) return;
+    this.#reset = undefined;
+    if (event.defaultPrevented) return;
     this.#isOpen = false;
     this.#accept(this.#node.value);
   }
 
-  /** The user can type before React is there. */
+  /** The user can type before React is there, and a form can be reset while nobody listens. */
   #takeOver(): void {
     const given = this.#node.value;
     if (given === this.#text) return;
@@ -107,6 +147,7 @@ export class AmountInput {
     const { inputType, data } = event;
     if (this.#isOwn || this.#isComposing || event.isComposing) return;
     if (inputType.startsWith("history")) return;
+    this.#followReset();
     if (this.#isOpen) this.#settle();
     const range = this.#selection();
     this.#range = range;
@@ -178,9 +219,9 @@ export class AmountInput {
 
   /** Runs once the browser is done with a change, if the text still has to be put right. */
   #later(action: () => void): void {
+    const life = this.#life;
     setTimeout(() => {
-      // While developing, React stops this and starts another one for the same tag.
-      if (!this.#isOpen || this.#isComposing || this.#isStopped) return;
+      if (!this.#isOpen || this.#isComposing || life?.aborted) return;
       action();
       this.#rules.onSettled();
     });
@@ -192,6 +233,8 @@ export class AmountInput {
       this.#settle();
       this.#rules.onSettled();
     }
+    // Only the window lost focus. The user comes back to `12.` and goes on with the cents.
+    if (this.#hasFocus()) return;
     // `12.` and `007` are fine while typing. Afterwards it looks like any other amount.
     const text = toText(this.amount, this.#rules.decimals);
     if (text !== this.#text) this.#put(text);
@@ -251,8 +294,15 @@ export class AmountInput {
   /** What the text should be now that the browser has made a change by itself. */
   #guess(inputType: string): Edited | undefined {
     const given = this.#node.value;
+    if (this.#guessed?.given !== given) {
+      this.#guessed = { given, next: this.#correct(given, this.#selection().end, inputType) };
+    }
+    return this.#guessed.next;
+  }
+
+  #correct(given: string, caret: number, inputType: string): Edited | undefined {
     const old = this.#text;
-    if (given === old) return { text: old, caret: this.#selection().end };
+    if (given === old) return { text: old, caret };
     const { start, end } = this.#range ?? { start: 0, end: old.length };
     const after = old.length - end;
     const isThere =
@@ -262,7 +312,7 @@ export class AmountInput {
     if (isThere && given.length > start + after) {
       return this.#insert({ start, end }, given.slice(start, given.length - after));
     }
-    const change = differenceOf(old, given);
+    const change = changeAt(caret, old, given) ?? differenceOf(old, given);
     return change.insert === ""
       ? this.#remove(change, inputType.endsWith("Forward"))
       : this.#insert(change, change.insert);
@@ -296,6 +346,7 @@ export class AmountInput {
     this.#text = text;
     this.#shown = text;
     this.#range = undefined;
+    this.#guessed = undefined;
   }
 
   /** Changes the text as if the user had. React and the product hear of it as usual. */
@@ -354,6 +405,24 @@ export class AmountInput {
   #hasFocus(): boolean {
     return (this.#node.getRootNode() as Document | ShadowRoot).activeElement === this.#node;
   }
+}
+
+/**
+ * What the browser took away or added, if that ended at the caret. Between equal digits the two
+ * texts alone do not tell where it was: `1,000,000` has one zero less wherever one goes.
+ */
+function changeAt(
+  caret: number,
+  old: string,
+  now: string,
+): (Range & { insert: string }) | undefined {
+  const start = Math.min(caret, caret - (now.length - old.length));
+  const end = old.length - (now.length - caret);
+  const isAll =
+    start >= 0 &&
+    old.slice(0, start) === now.slice(0, start) &&
+    old.slice(end) === now.slice(caret);
+  return isAll ? { start, end, insert: now.slice(start, caret) } : undefined;
 }
 
 /** The one part of a text that is another one now. */

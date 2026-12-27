@@ -67,7 +67,8 @@ export function read(given: string, decimals: number, markers: string[]): string
   const after = markers.find((it) => rest.endsWith(it));
   if (after) rest = rest.slice(0, -after.length).trim();
 
-  const match = /^(\d*|\d{1,3}(?:,\d{3})+)(?:\.(\d*))?$/.exec(rest);
+  // Nobody groups digits after a zero. In `0,500` the comma is a decimal one, for half of it.
+  const match = /^(\d*|[1-9]\d{0,2}(?:,\d{3})+)(?:\.(\d*))?$/.exec(rest);
   if (!match || rest === "") return undefined;
   const whole = withoutCommas(match[1] as string);
   const fraction = match[2];
