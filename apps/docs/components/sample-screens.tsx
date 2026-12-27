@@ -55,10 +55,18 @@ const add = (amounts: number[]) => amounts.reduce((sum, it) => sum + it, 0);
 export function SampleScreens() {
   const [added, setAdded] = useState<Entry[]>([]);
   const [chosen, setChosen] = useState<string[]>([]);
+  const spent = names.map((name) => ({
+    name,
+    amount:
+      categories[name].spent +
+      add(added.filter(({ category }) => category === name).map(({ amount }) => amount)),
+  }));
+  const total = add(spent.map(({ amount }) => amount));
   return (
     <div className="board not-prose @container" data-sample-screens>
       <div className="grid items-start gap-4 @2xl:grid-cols-2 @5xl:grid-cols-3">
         <AddEntry
+          total={total}
           onSave={(entry) => {
             setAdded((all) => [{ ...entry, id: all.length }, ...all]);
             // Or else a filter could hide what was just saved.
@@ -66,7 +74,7 @@ export function SampleScreens() {
           }}
         />
         <History entries={[...added, ...earlier]} chosen={chosen} onChoose={setChosen} />
-        <Summary added={added} />
+        <Summary spent={spent} total={total} />
       </div>
     </div>
   );
@@ -74,7 +82,13 @@ export function SampleScreens() {
 
 const noShop = "가게 이름을 적어 주세요.";
 
-function AddEntry({ onSave }: { onSave: (entry: Omit<Entry, "id">) => void }) {
+interface AddEntryProps {
+  /** The sum of this month, with what was saved. */
+  total: number;
+  onSave: (entry: Omit<Entry, "id">) => void;
+}
+
+function AddEntry({ total, onSave }: AddEntryProps) {
   const [saved, setSaved] = useState("");
   return (
     <Card>
@@ -99,10 +113,12 @@ function AddEntry({ onSave }: { onSave: (entry: Omit<Entry, "id">) => void }) {
             name="amount"
             required
             defaultValue={18500}
+            min={1}
             // The sums still fit on a small phone after many of these.
             max={1000000}
             errorMessages={{
               valueMissing: "금액을 적어 주세요.",
+              rangeUnderflow: "1원부터 적을 수 있어요.",
               rangeOverflow: "1,000,000원까지 적을 수 있어요.",
             }}
           />
@@ -128,7 +144,10 @@ function AddEntry({ onSave }: { onSave: (entry: Omit<Entry, "id">) => void }) {
           <Button type="submit" className="w-full">
             저장
           </Button>
-          <output className="block wrap-anywhere not-empty:mt-3">{saved}</output>
+          {/* With the sum, it says something new when the same is saved again. */}
+          <output className="block wrap-anywhere not-empty:mt-3">
+            {saved && `${saved} 이번 달 쓴 돈은 ${inWon(total)}이에요.`}
+          </output>
         </div>
       </form>
     </Card>
@@ -172,14 +191,12 @@ function History({ entries, chosen, onChoose }: HistoryProps) {
   );
 }
 
-function Summary({ added }: { added: Entry[] }) {
-  const spent = names.map((name) => ({
-    name,
-    amount:
-      categories[name].spent +
-      add(added.filter(({ category }) => category === name).map(({ amount }) => amount)),
-  }));
-  const total = add(spent.map(({ amount }) => amount));
+interface SummaryProps {
+  spent: { name: Category; amount: number }[];
+  total: number;
+}
+
+function Summary({ spent, total }: SummaryProps) {
   const isOver = total > budget;
   return (
     <Card className="@2xl:col-span-2 @5xl:col-span-1">
