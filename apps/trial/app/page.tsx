@@ -1,0 +1,20 @@
+import Link from "next/link";
+import { EdgeTrial, KeyboardTrial, ScrollTrial } from "./trials";
+
+export default function Page() {
+  return (
+    <main>
+      <h1>메뉴 시험: 모두</h1>
+      <nav>
+        <Link href="/edge">화면 끝</Link>
+        <Link href="/scroll">스크롤 영역 안</Link>
+        <Link href="/keyboard">입력창 옆</Link>
+      </nav>
+      <ScrollTrial />
+      <EdgeTrial />
+      <div className="space" />
+      <KeyboardTrial />
+      <div className="space" />
+    </main>
+  );
+}

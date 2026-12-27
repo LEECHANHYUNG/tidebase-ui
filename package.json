@@ -1,0 +1,12 @@
+{
+  "name": "tidebase-ui",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@12.29.0",
+  "scripts": {
+    "typecheck": "pnpm -r typecheck",
+    "test": "pnpm --filter @tidebase-ui/react test",
+    "test:trial": "pnpm --filter trial test",
+    "trial": "pnpm --filter trial build && pnpm --filter trial start"
+  }
+}
