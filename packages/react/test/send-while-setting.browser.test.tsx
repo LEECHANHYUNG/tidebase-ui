@@ -760,9 +760,10 @@ describe("the product sends another form of the page", () => {
     start: unknown;
     forbidden?: unknown;
     onValue?(value: unknown): void;
+    onReset?(event: { preventDefault(): void }): void;
     where?: Where;
   }
-  function This({ kind, start, forbidden, onValue, where = "in its form" }: ThisProps) {
+  function This({ kind, start, forbidden, onValue, onReset, where = "in its form" }: ThisProps) {
     const [value, take] = useState(start);
     const [isSaving, setSaving] = useState(false);
     const [mode, setMode] = useState<"visible" | "hidden" | "gone">("visible");
@@ -796,6 +797,7 @@ describe("the product sends another form of the page", () => {
         <form
           id="this"
           data-saving={isSaving}
+          onReset={onReset}
           onSubmit={(event) => [event.preventDefault(), sent(now())]}
         >
           {where === "in its form" && field}
@@ -1032,6 +1034,22 @@ describe("the product sends another form of the page", () => {
         await isFree();
       },
     );
+
+    test("the product stops the reset of its form, then sends it: what the user did is still there", async () => {
+      const onValue = (value: unknown) => {
+        product.sendOther();
+        formTag().reset();
+        product.send();
+        product.take(value);
+      };
+      const onReset = (event: { preventDefault(): void }) => event.preventDefault();
+      render(<Page kind={kind} start={start} onValue={onValue} onReset={onReset} />);
+      await isReady(kind, start);
+      await kind.act();
+      await settle();
+      expect(sent.mock.calls).toEqual([[right]]);
+      expect(state(kind)).toEqual(all(right));
+    });
 
     test.each(["hidden", "gone"] as const)("the field is %s right after", async (mode) => {
       const onValue = () => {

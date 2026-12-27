@@ -92,6 +92,7 @@ export function watch(control: Control): () => void {
   view.addEventListener("invalid", onInvalid, true);
   view.addEventListener("input", onInput, true);
   view.addEventListener("reset", onReset, true);
+  view.addEventListener("reset", onResetEnd);
   return () => {
     onLeave?.(control);
     controls.delete(control);
@@ -100,6 +101,7 @@ export function watch(control: Control): () => void {
     view.removeEventListener("invalid", onInvalid, true);
     view.removeEventListener("input", onInput, true);
     view.removeEventListener("reset", onReset, true);
+    view.removeEventListener("reset", onResetEnd);
   };
 }
 
@@ -348,10 +350,6 @@ function onInput(event: Event): void {
 function onReset(event: Event): void {
   const form = event.target as HTMLFormElement;
   const all = controlsOf(form);
-  // A reset goes back to what React has drawn. That must not be what is only kept because
-  // another form was sent, or this form would send it after all.
-  const waiting = all.filter((it) => borrowed.delete(it));
-  if (waiting.length > 0) letGo(waiting);
   // React resets a form by itself once its action is done, in the same moment in which the
   // answer of the server arrives. That answer has to stay. A control outside of the form
   // cannot know what it is waiting for, so there it stays in any case.
@@ -366,4 +364,15 @@ function onReset(event: Event): void {
     for (const control of all) if (!checked.has(control)) show(control, undefined);
     for (const control of old) control.changed();
   });
+}
+
+/**
+ * The same event on its way back up, when it is known whether the product has stopped it. The
+ * values change right after this, to what React has drawn. That must not be what is only kept
+ * because another form was sent, or this form would send it after all.
+ */
+function onResetEnd(event: Event): void {
+  if (event.defaultPrevented) return;
+  const waiting = controlsOf(event.target as HTMLFormElement).filter((it) => borrowed.delete(it));
+  if (waiting.length > 0) letGo(waiting);
 }
