@@ -2,6 +2,8 @@ export type { AmountFieldProps } from "./amount-field.tsx";
 export { AmountField } from "./amount-field.tsx";
 export type { BadgeProps } from "./badge.tsx";
 export { Badge } from "./badge.tsx";
+export type { BottomTabsItemProps, BottomTabsProps } from "./bottom-tabs.tsx";
+export { BottomTabs, BottomTabsItem } from "./bottom-tabs.tsx";
 export type { ButtonProps } from "./button.tsx";
 export { Button } from "./button.tsx";
 export type { CardProps, CardTitleProps } from "./card.tsx";
@@ -25,6 +27,8 @@ export type { SegmentedControlItemProps, SegmentedControlProps } from "./segment
 export { SegmentedControl, SegmentedControlItem } from "./segmented-control.tsx";
 export type { SwitchProps } from "./switch.tsx";
 export { Switch } from "./switch.tsx";
+export type { TabsListProps, TabsPanelProps, TabsProps, TabsTabProps } from "./tabs.tsx";
+export { Tabs, TabsList, TabsPanel, TabsTab } from "./tabs.tsx";
 export type { TextFieldProps } from "./text-field.tsx";
 export { TextField } from "./text-field.tsx";
 export type { TextareaProps } from "./textarea.tsx";

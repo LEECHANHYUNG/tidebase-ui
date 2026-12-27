@@ -1,6 +1,8 @@
 import {
   AmountField,
   Badge,
+  BottomTabs,
+  BottomTabsItem,
   Button,
   CardTitle,
   Checkbox,
@@ -17,12 +19,27 @@ import {
   SegmentedControl,
   SegmentedControlItem,
   Switch,
+  Tabs,
+  TabsList,
+  TabsPanel,
+  type TabsProps,
+  TabsTab,
   Textarea,
   TextField,
   Card as TideCard,
 } from "@tidebase-ui/react";
 import { Menu, MenuContent, MenuItem, MenuTrigger } from "@tidebase-ui/react/experimental";
-import { Bus, Download, LayoutGrid, Plus, ShoppingBasket, Soup, Ticket } from "lucide-react";
+import {
+  Bus,
+  ChartNoAxesColumn,
+  Download,
+  LayoutGrid,
+  Menu as Lines,
+  Plus,
+  ShoppingBasket,
+  Soup,
+  Ticket,
+} from "lucide-react";
 import { type ComponentProps, type ReactNode, useState } from "react";
 
 export function TwoMenus({ onAction = () => {} }: { onAction?: (action: string) => void }) {
@@ -569,6 +586,69 @@ export const Rows = () => (
   </TideCard>
 );
 
+const screenIcons = [<ChartNoAxesColumn />, <Lines />, <Plus />];
+
+/** The links to the main screens at the bottom of the design. The second one shows now. */
+export const MainTabs = ({
+  names = ["요약", "내역", "추가"],
+  ...props
+}: { names?: string[] } & Omit<ComponentProps<typeof BottomTabs>, "children">) => (
+  <BottomTabs {...props}>
+    {names.map((name, index) => (
+      <BottomTabsItem
+        key={name}
+        icon={screenIcons[index % 3]}
+        current={index === 1}
+        render={<a href={`#${name}`} />}
+      >
+        {name}
+      </BottomTabsItem>
+    ))}
+  </BottomTabs>
+);
+
+/** Tabs in both directions, with one that is chosen, disabled, or a link. */
+export const TabStates = () =>
+  (["horizontal", "vertical"] as const).map((orientation) => (
+    <Tabs key={orientation} defaultValue="month" orientation={orientation}>
+      <TabsList aria-label={`Period ${orientation}`}>
+        <TabsTab value="month">월별</TabsTab>
+        <TabsTab value="year">연도별 Year</TabsTab>
+        <TabsTab value="link" render={<a href="#link" />}>
+          링크
+        </TabsTab>
+        <TabsTab value="week" disabled>
+          주별
+        </TabsTab>
+      </TabsList>
+      {["month", "year", "link", "week"].map((value) => (
+        <TabsPanel key={value} value={value} keepMounted={value === "year"}>
+          {value === "year" ? <a href="#year">{value}</a> : value}
+        </TabsPanel>
+      ))}
+    </Tabs>
+  ));
+
+/** The months of a year: more than fit on a phone. */
+export const ManyTabs = (
+  props: Pick<TabsProps, "activation" | "orientation" | "onValueChange"> &
+    ({ value: string } | { defaultValue: string }),
+) => {
+  const months = Array.from({ length: 12 }, (_, index) => `${index + 1}`);
+  return (
+    <Tabs {...props}>
+      <TabsList aria-label="Months">
+        {months.map((month) => (
+          <TabsTab key={month} value={month}>{`${month}월`}</TabsTab>
+        ))}
+      </TabsList>
+      {months.map((month) => (
+        <TabsPanel key={month} value={month}>{`${month}월에 쓴 돈`}</TabsPanel>
+      ))}
+    </Tabs>
+  );
+};
+
 /** Dates that the product holds. The browser writes the first one in a shorter way. */
 export function Dates({ onValue = () => {} }: { onValue?: (name: string, value: string) => void }) {
   const [values, setValues] = useState<Record<string, string>>({
@@ -613,4 +693,6 @@ export const fixtures = {
   badges: <Badges />,
   history: <History />,
   rows: <Rows />,
+  bottomTabs: <MainTabs />,
+  tabs: <TabStates />,
 };
