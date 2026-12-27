@@ -1,4 +1,4 @@
-import type { Locator, Page } from "playwright";
+import type { BrowserContextOptions, Locator, Page } from "playwright";
 import { describe, expect, inject, test } from "vitest";
 import { DESKTOP, open, PHONE, useBrowser } from "./open";
 
@@ -7,6 +7,19 @@ import { DESKTOP, open, PHONE, useBrowser } from "./open";
 const url = inject("url");
 
 useBrowser();
+
+/**
+ * Waits until React has the form. On a busy computer the network is idle before that, and a form
+ * that is sent then loads the page again instead of saving.
+ */
+async function openLanding(options?: BrowserContextOptions) {
+  const opened = await open(url, options);
+  await opened.page.waitForFunction(() => {
+    const form = document.querySelector("[data-sample-screens] form");
+    return form && Object.keys(form).some((key) => key.startsWith("__reactProps"));
+  });
+  return opened;
+}
 
 const screens = (page: Page) => page.locator("[data-sample-screens]");
 const shopsIn = (page: Page) =>
@@ -36,7 +49,7 @@ async function save(page: Page, { shop, amount, category }: Entry) {
 }
 
 test("what is saved is the first entry, and part of every sum", async () => {
-  const { page, problems, close } = await open(url, { viewport: DESKTOP });
+  const { page, problems, close } = await openLanding({ viewport: DESKTOP });
   const before = await readCard(page, "이번 달 쓴 돈");
   expect(before).toContain("1,069,300원 남은 예산 130,700원 한 달 예산 1,200,000원");
   expect(before).toContain("여가 163,000원");
@@ -54,7 +67,7 @@ test("what is saved is the first entry, and part of every sum", async () => {
 });
 
 test("the sums at the start are the sums of the categories", async () => {
-  const { page, close } = await open(url, { viewport: DESKTOP });
+  const { page, close } = await openLanding({ viewport: DESKTOP });
   const amounts = await page
     .getByRole("list", { name: "분류별 금액" })
     .getByRole("listitem")
@@ -66,7 +79,7 @@ test("the sums at the start are the sums of the categories", async () => {
 });
 
 test("more than the budget is said in words, and only then", async () => {
-  const { page, close } = await open(url, { viewport: DESKTOP });
+  const { page, close } = await openLanding({ viewport: DESKTOP });
   const status = screens(page).getByRole("status").last();
   // Exactly the budget is not over it.
   await save(page, { shop: "바다서점", amount: "130700" });
@@ -79,7 +92,7 @@ test("more than the budget is said in words, and only then", async () => {
 });
 
 test("the chips filter all entries, and saving shows the new one again", async () => {
-  const { page, close } = await open(url, { viewport: DESKTOP });
+  const { page, close } = await openLanding({ viewport: DESKTOP });
   const chip = page.getByRole("group", { name: "보일 분류" }).getByRole("button", { name: "교통" });
   const all = await shopsIn(page);
   expect(all).toHaveLength(5);
@@ -96,7 +109,7 @@ test("the chips filter all entries, and saving shows the new one again", async (
 });
 
 test("the list keeps its height, however much is saved", async () => {
-  const { page, close } = await open(url);
+  const { page, close } = await openLanding();
   const list = page.getByRole("list", { name: "최근 내역" });
   const { height } = (await list.boundingBox())!;
   for (let count = 1; count <= 6; count++) {
@@ -109,7 +122,7 @@ test("the list keeps its height, however much is saved", async () => {
 });
 
 test("another category takes back what was said about saving, and too much is not saved", async () => {
-  const { page, close } = await open(url);
+  const { page, close } = await openLanding();
   const form = screens(page).locator("form");
   await save(page, { shop: "바다서점" });
   await form.getByRole("radio", { name: "생활" }).click();
@@ -122,7 +135,7 @@ test("another category takes back what was said about saving, and too much is no
 });
 
 test("the screens work with the keyboard alone, and the bar at the top covers nothing", async () => {
-  const { page, close } = await open(url);
+  const { page, close } = await openLanding();
   const focused = () =>
     page.evaluate(() => {
       const it = document.activeElement!;
@@ -176,7 +189,7 @@ test("the screens work with the keyboard alone, and the bar at the top covers no
 });
 
 test("the bar at the top covers neither a heading that was jumped to nor a link", async () => {
-  const { page, close } = await open(url, { viewport: DESKTOP });
+  const { page, close } = await openLanding({ viewport: DESKTOP });
   const main = page.getByRole("main");
   const isBelowTheBar = (it: Locator) =>
     it.evaluate(
@@ -190,8 +203,9 @@ test("the bar at the top covers neither a heading that was jumped to nor a link"
   await expect.poll(() => isBelowTheBar(heading)).toBe(true);
 
   // Fields and buttons keep their own distance. A plain link relies on the page.
-  const card = main.getByRole("link", { name: /^필터 칩/ });
-  await main.getByRole("link", { name: /^카드/ }).focus();
+  const cards = main.locator("[data-component-card] > a");
+  const card = cards.nth(6);
+  await cards.nth(7).focus();
   await card.evaluate((it) => scrollBy(0, it.getBoundingClientRect().top - 4));
   expect(await isBelowTheBar(card)).toBe(false);
   await page.keyboard.press("Shift+Tab");
@@ -245,7 +259,7 @@ describe.each([
   { what: "200% on a screen of 1280px", width: 640, height: 450 },
 ])("$what", (viewport) => {
   test("nothing makes the page scroll sideways, also with large sums", async () => {
-    const { page, close } = await open(url, { viewport });
+    const { page, close } = await openLanding({ viewport });
     const width = () => page.evaluate(() => document.documentElement.scrollWidth);
     expect(await width()).toBe(viewport.width);
     for (let count = 0; count < 10; count++) {
@@ -267,14 +281,14 @@ test.each([
   { ...PHONE, height: 844 },
   { width: 1440, height: 900 },
 ])("the first look at $width x $height has the start of the screens", async (viewport) => {
-  const { page, close } = await open(url, { viewport });
+  const { page, close } = await openLanding({ viewport });
   const amount = (await screens(page).locator("form").getByLabel("금액").boundingBox())!;
   expect(amount.y + amount.height).toBeLessThanOrEqual(viewport.height);
   await close();
 });
 
 test("the edges of the cards show in high contrast mode", async () => {
-  const { page, close } = await open(url, { viewport: DESKTOP, forcedColors: "active" });
+  const { page, close } = await openLanding({ viewport: DESKTOP, forcedColors: "active" });
   const { edges, background } = await screens(page).evaluate((root) => ({
     background: getComputedStyle(document.body).backgroundColor,
     edges: [...root.querySelectorAll("h3")].map((title) => {
@@ -293,7 +307,7 @@ test("the edges of the cards show in high contrast mode", async () => {
 });
 
 test("an article opens from the landing page, and the way back, without a new document", async () => {
-  const { page, problems, close } = await open(url, { viewport: DESKTOP });
+  const { page, problems, close } = await openLanding({ viewport: DESKTOP });
   await page.evaluate(() => {
     document.documentElement.dataset.first = "";
   });
