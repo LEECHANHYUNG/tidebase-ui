@@ -1,13 +1,14 @@
 ---
 title: 목록 항목
+component: ListItem
 description: 아이콘, 제목, 설명, 금액이 있는 한 줄. 줄의 어디를 눌러도 열린다.
 ---
 
-```tsx
-import { ListItem, ListItemGroup } from "@tidebase-ui/react";
-```
+<Example name="list-item/basic" withImports />
 
 `ListItemGroup`이 `<ul>`을, `ListItem`이 `<li>`를 그린다. `ListItem`은 `ListItemGroup` 안에만 넣는다.
+
+맨 위의 예제처럼 `render`와 `onClick`이 모두 없으면 누를 수 없는 줄이다. 줄 안에 다른 버튼이나 링크를 넣지 않는다.
 
 ## 이동
 
@@ -25,8 +26,6 @@ import { ListItem, ListItemGroup } from "@tidebase-ui/react";
 
 누른 뒤에도 `onClick`을 그대로 둔다. 빼면 버튼이 누를 수 없는 줄로 바뀌면서 키보드의 포커스가 사라진다.
 
-`render`와 `onClick`이 모두 없으면 누를 수 없는 줄이다. 줄 안에 다른 버튼이나 링크를 넣지 않는다.
-
 ## 금액
 
 `amount`에는 숫자를, `amountSign`에는 부호를 넣는다. 쉼표와 통화는 컴포넌트가 적는다. **`amountSign`을 빠뜨리면 타입 오류가 난다.** 색만으로는 지출과 수입을 구분하지 못하는 사람이 있기 때문이다.
@@ -35,17 +34,21 @@ import { ListItem, ListItemGroup } from "@tidebase-ui/react";
 - `plus`는 들어온 돈이다. `+2,850,000원`이 되고 설명이 초록색이 된다.
 - `none`은 합계처럼 어느 쪽도 아닌 돈이다. `486,200원`
 
-0보다 작은 숫자에는 늘 `−`가 붙고, 0에는 부호가 붙지 않는다. 통화는 `currency`와 `currencyLabel`로 바꾼다. "원"은 [한국어 문구 묶음](/#5-한국어-문구-묶음을-넣는다)에서 온다. 묶음이 없으면 `−₩8,500`이 된다.
+<Example name="list-item/amount-sign" />
+
+0보다 작은 숫자에는 늘 `−`가 붙고, 0에는 부호가 붙지 않는다. 통화는 `currency`와 `currencyLabel`로 바꾼다. "원"은 [한국어 문구 묶음](/install#5-한국어-문구-묶음을-넣는다)에서 온다. 묶음이 없으면 `−₩8,500`이 된다.
 
 긴 제목은 줄을 바꾸고 금액은 끊지 않는다. 옆에 자리가 모자라면 금액이 통째로 다음 줄로 내려간다. 한 줄을 다 써도 들어가지 않을 때만 끊는다.
 
 원은 9,007,199,254,740,991원까지, 달러는 10조 달러 미만까지만 보여 준다. 더 크면 정확한 금액을 알 수 없어 금액 자리를 비우고, 개발 중에만 콘솔에서 알린다.
 
-## 분류 색
+## 모양
+
+### `category` 분류 색
 
 `category`에 1부터 5를 넣으면 아이콘 뒤가 분류 색이 된다. 그래프도 같은 번호에 같은 색을 쓴다. 넣지 않으면 옅은 회색이다.
 
-<Example name="list-item/categories" />
+<Example name="list-item/category" />
 
 분류 색은 카드 바탕 위에서만 충분히 또렷하다. 목록은 [카드](/card) 안에 넣는다.
 
@@ -61,11 +64,15 @@ import { ListItem, ListItemGroup } from "@tidebase-ui/react";
 
 ## Prop
 
+아래는 tidebase가 직접 정한 것이다. HTML 속성도 받는다.
+
+### `ListItem`
+
 `className`, `style`, `hidden`은 `<li>`에, 나머지 속성은 안쪽의 `<a>`, `<button>`, `<div>`에 들어간다.
 
 <PropTable component="ListItem" />
 
-### ListItemGroup
+### `ListItemGroup`
 
 `<ul>`의 HTML 속성도 모두 받는다. 제목이 없는 목록에는 `aria-label`을 적는다.
 

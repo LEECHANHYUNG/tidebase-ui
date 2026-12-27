@@ -1,19 +1,24 @@
 ---
 title: 배지
+component: Badge
 description: 옆에 있는 것의 상태나 종류를 알리는 짧은 글. 누를 수 없다.
 ---
 
-```tsx
-import { Badge } from "@tidebase-ui/react";
-```
+<Example name="badge/basic" withImports />
 
 서버 컴포넌트에서도 그대로 불러와 쓴다.
 
-## 뜻
+색은 글자의 뜻을 거들기만 한다. 색을 구분하기 어려운 사람도 알 수 있게 **뜻은 반드시 글자로 적는다.** 글자가 없으면 개발 중에 콘솔에 경고가 나온다.
 
-`tone`으로 뜻을 고른다. 색은 글자의 뜻을 거들기만 한다. 색을 구분하기 어려운 사람도 알 수 있게 **뜻은 반드시 글자로 적는다.** 글자가 없으면 개발 중에 콘솔에 경고가 나온다.
+눌러서 거르려면 [필터 칩](/filter-chips)을 쓴다.
 
-<Example name="badge/tones" />
+## 모양
+
+### `tone` 무슨 뜻인지
+
+"새 분류"에는 `brand`, "수입"에는 `success`, "예산 90%"에는 `warning`, "예산 넘음"에는 `danger`, "확인 중"에는 `info`를 쓴다. "정기 결제"처럼 종류만 알릴 때는 기본값인 `neutral`을 그대로 둔다.
+
+<Example name="badge/tone" />
 
 ## 아이콘
 
@@ -21,10 +26,9 @@ import { Badge } from "@tidebase-ui/react";
 
 <Example name="badge/icon" />
 
-## 다른 컴포넌트를 쓸 때
+## 배지가 바뀔 때
 
-- 눌러서 거르려면 [필터 칩](/filter-chips)을 쓴다.
-- 배지가 나중에 바뀌어도 스크린리더는 저절로 읽지 않는다.
+배지가 나중에 바뀌어도 스크린리더는 저절로 읽지 않는다.
 
 ## 고쳐도 되는 것
 
@@ -32,6 +36,6 @@ import { Badge } from "@tidebase-ui/react";
 
 ## Prop
 
-`<span>`의 HTML 속성도 모두 받는다.
+`<span>`의 HTML 속성도 모두 받는다. 아래는 tidebase가 직접 정한 것이다.
 
 <PropTable component="Badge" />
