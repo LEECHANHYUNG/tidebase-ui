@@ -74,7 +74,7 @@ export function Toast({ label, closeLabel }: ToastProps) {
             tabIndex={-1}
             className={styles.region}
           >
-            {/* The key keeps a press on the button of one toast from pressing that of the next. */}
+            {/* The key makes it another element, which the press on the last one cannot press. */}
             <div key={toast.id} className={styles.card}>
               <div className={styles.words}>
                 <p className={styles.title}>{toast.options.title}</p>

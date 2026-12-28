@@ -127,9 +127,12 @@ export function dropToast(reason: ToastCloseReason, toast = current): () => void
 function tell({ options }: OpenToast, reason: ToastCloseReason) {
   try {
     options.onClose?.({ reason });
-  } finally {
-    if (reason === "select") options.action?.onSelect();
+  } catch (error) {
+    if (reason !== "select") throw error;
+    // The button still has to do what it says, and may fail as well.
+    reportError(error);
   }
+  if (reason === "select") options.action?.onSelect();
 }
 
 export function subscribe(listener: () => void): () => void {

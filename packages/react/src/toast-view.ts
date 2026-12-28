@@ -1,6 +1,7 @@
 import { flushSync } from "react-dom";
 import { announce } from "./announce.ts";
 import { visibleArea } from "./behaviors/create-position.ts";
+import { keepPresses, onRelease } from "./behaviors/presses.ts";
 import * as tabs from "./bottom-tabs.css.ts";
 import { isComposing } from "./composition.ts";
 import { STILL } from "./toast.css.ts";
@@ -29,10 +30,14 @@ const PRESSES = [
   "pointerup",
   "mouseup",
   "click",
+  "keydown",
+  "keypress",
+  "keyup",
 ];
 
 /** A dialog that is around the toast must not take a press on it for one on itself. */
 function stayInside(event: Event) {
+  if (event instanceof KeyboardEvent && event.key !== "Enter" && event.key !== " ") return;
   if ((event.currentTarget as Element).parentNode !== document.body) event.stopPropagation();
 }
 
@@ -60,34 +65,38 @@ function topModal(): Element | undefined {
   return hit?.closest("dialog:modal") ?? open.at(-1);
 }
 
-function focusedElement(): HTMLElement | undefined {
+type Focusable = Element & HTMLOrSVGElement;
+
+const isFocusable = (it: EventTarget | null): it is Focusable =>
+  it instanceof HTMLElement || it instanceof SVGElement;
+
+function focusedElement(): Focusable | undefined {
   let element = document.activeElement;
   while (element?.shadowRoot?.activeElement) element = element.shadowRoot.activeElement;
-  return element instanceof HTMLElement ? element : undefined;
+  return isFocusable(element) ? element : undefined;
 }
 
-const isFocusLost = () => !document.activeElement || document.activeElement === document.body;
+/** It can take the browser a moment to notice that what has focus was hidden. */
+function isFocusLost(): boolean {
+  const active = focusedElement();
+  return !active || active === document.body || !active.checkVisibility();
+}
 
-/**
- * A key that is still down after it has pressed a button here must not press what gets focus
- * then, nor write into it.
- */
-function ignoreHeldKey() {
-  const listening = new AbortController();
-  const always = { capture: true, signal: listening.signal };
-  const stop = () => listening.abort();
-  document.addEventListener(
-    "keydown",
-    (event) => {
-      if (!event.repeat) return stop();
-      if (event.key !== "Enter" && event.key !== " ") return;
-      event.preventDefault();
-      event.stopImmediatePropagation();
-    },
-    always,
-  );
-  document.addEventListener("keyup", stop, always);
-  window.addEventListener("blur", stop, { signal: listening.signal });
+/** To there, or if it was in a menu that has closed, to the button of that. */
+function focusOn(target: Focusable | undefined) {
+  let it: Element | null = target ?? null;
+  while (it && !it.checkVisibility()) {
+    const popup: Element | null = it.closest("[popover][id]");
+    it = popup && document.querySelector(`[aria-controls~="${CSS.escape(popup.id)}"]`);
+  }
+  if (isFocusable(it)) it.focus({ preventScroll: true });
+}
+
+/** A dialog that has opened while focus was on the toast, and has taken it. */
+interface Cover {
+  dialog: Element;
+  focused: Focusable;
+  origin: Focusable | undefined;
 }
 
 /**
@@ -109,8 +118,12 @@ export function createToastView() {
   /** Every mouse and finger that is on it. */
   const pointers = new Set<number>();
   /** What has focus in here, also when the browser has just dropped it. */
-  let focused: HTMLElement | undefined;
-  let origin: HTMLElement | undefined;
+  let focused: Focusable | undefined;
+  let origin: Focusable | undefined;
+  let covers: Cover[] = [];
+  /** Hears of a dialog around it that closes and opens again, which puts that on top of it. */
+  let openings: MutationObserver | undefined;
+  let isBelow = false;
   let takeBack: (() => void) | undefined;
 
   const getSlot = () => {
@@ -155,24 +168,41 @@ export function createToastView() {
   function follow() {
     if (!region || !toast) return;
     const [slot, home] = [getSlot(), topModal() ?? document.body];
-    if (slot.parentNode !== home) {
+    if (slot.parentNode !== home || isBelow) {
+      const isTaken = focused && !region.contains(document.activeElement);
+      if (focused && isTaken && home !== document.body && slot.parentNode !== home) {
+        covers.push({ dialog: home, focused, origin });
+      }
       slot.toggleAttribute(STILL, toast.wasShown);
       // Leaving the page closes a popover, and showing it again puts it on top of all others.
       home.append(slot);
       region.showPopover();
+      isBelow = false;
+      openings?.disconnect();
+      if (home !== document.body) openings?.observe(home, { attributeFilter: ["open"] });
       toast.wasShown = true;
       if (focused && isFocusLost()) focused.focus({ preventScroll: true });
       say(toast, region);
     }
+    uncover(region);
     if (focused && !region.contains(document.activeElement)) focused = undefined;
 
     const theme = anchor?.closest("[data-theme]:not(:root)")?.getAttribute("data-theme");
-    if (theme) slot.setAttribute("data-theme", theme);
-    else slot.removeAttribute("data-theme");
+    if (!theme) slot.removeAttribute("data-theme");
+    else if (theme !== slot.getAttribute("data-theme")) slot.setAttribute("data-theme", theme);
 
     const next = findLift(region);
     if (next !== lift) region.style.translate = `0 ${-next}px`;
     lift = next;
+  }
+
+  /** Focus is again where it was before the dialog, and so is the way back from there. */
+  function uncover(region: HTMLElement) {
+    for (let it = covers.at(-1); it && !it.dialog.matches(":modal"); it = covers.at(-1)) {
+      covers.pop();
+      if (isFocusLost()) focusOn(region.contains(it.focused) ? it.focused : region);
+      if (region.contains(document.activeElement)) origin = it.origin;
+    }
   }
 
   function findLift(region: HTMLElement): number {
@@ -211,7 +241,7 @@ export function createToastView() {
       goBack();
       // There is no way back, such as to a row that is gone. At least the time goes on.
       const active = document.activeElement;
-      if (active instanceof HTMLElement && region.contains(active)) active.blur();
+      if (isFocusable(active) && region.contains(active)) active.blur();
       return;
     }
     const from = focusedElement();
@@ -223,7 +253,7 @@ export function createToastView() {
     const to = origin;
     origin = undefined;
     focused = undefined;
-    to?.focus({ preventScroll: true });
+    focusOn(to);
   }
 
   function listen(region: HTMLElement) {
@@ -231,10 +261,21 @@ export function createToastView() {
     const { signal } = listening;
     const always = { capture: true, signal };
     document.addEventListener("keydown", onKeyDown, always);
+    openings = new MutationObserver(() => {
+      isBelow = true;
+    });
 
     document.addEventListener(
       "pointerover",
-      (event) => hold(event.pointerId, event.composedPath().includes(region)),
+      (event) => {
+        const { pointerId, pointerType } = event;
+        const isOn = event.composedPath().includes(region);
+        // What a finger is on can be gone when it is lifted, together with an older toast.
+        if (isOn && pointerType !== "mouse" && !pointers.has(pointerId)) {
+          onRelease(event, () => hold(pointerId, false));
+        }
+        hold(pointerId, isOn);
+      },
       always,
     );
     document.addEventListener(
@@ -244,53 +285,49 @@ export function createToastView() {
       },
       always,
     );
-    for (const type of ["pointerup", "pointercancel"] as const) {
-      document.addEventListener(
-        type,
-        (event) => {
-          if (event.pointerType !== "mouse") hold(event.pointerId, false);
-        },
-        always,
-      );
-    }
 
     // Pressing it leaves focus in a text field, and the on-screen keyboard open.
     region.addEventListener("mousedown", (event) => event.preventDefault(), { signal });
     region.addEventListener(
       "focusin",
       ({ target, relatedTarget }) => {
-        if (!focused) origin = relatedTarget instanceof HTMLElement ? relatedTarget : undefined;
+        if (!focused && openings?.takeRecords().length) {
+          // A dialog that opens again gives focus to the first button in it. Not to this one:
+          // the next Enter would press what nobody has chosen.
+          isBelow = true;
+          (target as HTMLElement).blur();
+          region.closest("dialog")?.focus();
+          return;
+        }
+        if (!focused || (relatedTarget && !region.contains(relatedTarget as Node)))
+          origin = isFocusable(relatedTarget) ? relatedTarget : undefined;
         focused = target as HTMLElement;
         count();
       },
       { signal },
     );
-    region.addEventListener(
-      "focusout",
-      ({ relatedTarget }) => {
-        if (relatedTarget && !region.contains(relatedTarget as Node)) focused = undefined;
-        // By then the browser knows what has focus.
-        count();
-      },
-      { signal },
-    );
+    // By then the browser knows what has focus.
+    region.addEventListener("focusout", count, { signal });
   }
 
   function stop() {
     pause();
     listening?.abort();
     cancelAnimationFrame(frame);
+    openings?.disconnect();
+    isBelow = false;
     pointers.clear();
     takeBack?.();
     takeBack = undefined;
     toast = undefined;
     region = undefined;
     slot?.remove();
-    if (focused && isFocusLost()) {
-      ignoreHeldKey();
-      goBack();
-    }
+    if (focused && isFocusLost()) goBack();
     focused = undefined;
+    for (const { dialog, origin } of covers) {
+      dialog.addEventListener("close", () => isFocusLost() && focusOn(origin), { once: true });
+    }
+    covers = [];
     lift = 0;
   }
 
@@ -300,6 +337,8 @@ export function createToastView() {
     show(next: OpenToast, tag: HTMLElement, place: HTMLElement | null) {
       pause();
       toast = next;
+      // Each toast has its own card, so that a press on one never presses the next one.
+      if (tag.firstElementChild) keepPresses(tag.firstElementChild);
       anchor = place ?? undefined;
       if (region !== tag) {
         region = tag;

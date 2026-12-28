@@ -53,6 +53,8 @@ export const region = style([
     WebkitTouchCallout: "none",
     touchAction: "none",
     "@media": { print: { display: "none" } },
+    // A page can color what is behind its dialogs. A toast covers nothing.
+    selectors: { "&::backdrop": { display: "none" } },
   },
 ]);
 

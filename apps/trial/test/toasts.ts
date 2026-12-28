@@ -111,6 +111,69 @@ export function checkToasts(mode: "dev" | "start") {
     await close();
   });
 
+  /** Real touches, at the place where the button for undoing shows. */
+  async function openWithTouch() {
+    const { page, close } = await open("/toast?tabs=no");
+    await button(page, "새벽김밥 지우기").tap();
+    await settle(page);
+    const { x, y, width, height } = (await button(page, "되돌리기").boundingBox())!;
+    await button(page, "되돌리기").tap();
+    await expect.poll(() => isShown(page)).toBe(false);
+    await page.waitForTimeout(600);
+    const at = { x: x + width / 2, y: y + height / 2 };
+    const cdp = await page.context().newCDPSession(page);
+    const down = () =>
+      cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [at] });
+    const up = () => cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+    /** Puts a button of the page right behind it. */
+    const putBehind = (name: string) =>
+      button(page, name).evaluate((it, { x, y }) => {
+        it.style.cssText = `position: fixed; left: ${x - 60}px; top: ${y - 30}px; width: 120px; height: 60px`;
+      }, at);
+    const rows = () => page.getByRole("listitem").filter({ hasText: "지우기" }).count();
+    return { page, close, down, up, putBehind, rows };
+  }
+
+  test.each([60, 200])(
+    "two taps, %i ms apart, neither undo what they delete nor delete what they bring back",
+    async (ms) => {
+      const { page, close, down, up, putBehind, rows } = await openWithTouch();
+      const tapTwice = async () => {
+        for (const _ of [1, 2]) {
+          await down();
+          await up();
+          await page.waitForTimeout(ms);
+        }
+      };
+      await putBehind("새벽김밥 지우기");
+      await tapTwice();
+      expect([await rows(), await isShown(page)]).toEqual([2, true]);
+      await page.waitForTimeout(600);
+      await putBehind("모퉁이책방 지우기");
+      await tapTwice();
+      expect([await rows(), await isShown(page)]).toEqual([3, false]);
+      await close();
+    },
+  );
+
+  test("a finger on its button while the next one comes undoes neither, and that one goes away", async () => {
+    const { page, close, down, up, rows } = await openWithTouch();
+    await page.clock.install();
+    await button(page, "새벽김밥 지우기").tap();
+    await expect.poll(() => isShown(page)).toBe(true);
+    await page.clock.runFor(1000);
+    await down();
+    await button(page, "모퉁이 식당 지우기").evaluate((it: HTMLElement) => it.click());
+    await expect.poll(() => toast(page).textContent()).toContain("모퉁이 식당");
+    await page.clock.runFor(40);
+    await up();
+    await page.clock.runFor(1000);
+    expect([await rows(), await isShown(page)]).toEqual([1, true]);
+    await page.clock.runFor(10_000);
+    expect(await isShown(page)).toBe(false);
+    await close();
+  });
+
   test("it stays the same one from page to page, also while the next one loads", async () => {
     const { page, problems, close } = await open("/toast");
     await button(page, "새벽김밥 지우기").tap();

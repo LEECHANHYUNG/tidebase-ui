@@ -67,6 +67,9 @@ afterEach(() => {
   closeToast();
   for (const it of document.querySelectorAll("[data-tide-announcer]")) it.remove();
   window.scrollTo(0, 0);
+  // Any key ends the presses before it. A test is faster than two people, and its first press
+  // would count as the second half of a double click at the end of the last test.
+  document.dispatchEvent(new KeyboardEvent("keydown", { key: "F9" }));
 });
 
 test("shows a title, a description, one button and one that closes it", async () => {
@@ -843,6 +846,8 @@ describe("focus", () => {
     expect(onSelect).toHaveBeenCalledTimes(1);
     await expect.element(button("Delete")).toHaveFocus();
     expect(pressed).not.toHaveBeenCalled();
+    // Any sooner it would count as the second of two fast ones.
+    await new Promise((done) => setTimeout(done, 550));
     await userEvent.keyboard("{Enter}");
     expect(pressed).toHaveBeenCalledTimes(1);
   });
