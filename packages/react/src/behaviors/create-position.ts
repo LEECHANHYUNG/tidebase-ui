@@ -1,4 +1,5 @@
-import { drawnParent, isRightToLeft } from "./elements.ts";
+import { drawnParent } from "./drawn.ts";
+import { isRightToLeft } from "./elements.ts";
 
 export interface Rect {
   left: number;

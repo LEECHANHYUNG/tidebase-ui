@@ -1,4 +1,5 @@
-import { drawnParent, findHidden, hasFocus, isFocusLost } from "./elements.ts";
+import { drawnParent, findHidden } from "./drawn.ts";
+import { hasFocus, isFocusLost } from "./elements.ts";
 import { focusedElement } from "./reachable.ts";
 
 export const isModal = (content: HTMLElement) => content.matches(":modal");

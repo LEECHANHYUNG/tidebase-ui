@@ -20,6 +20,8 @@ test("a product gets only the components it uses", async () => {
   // Add a file here only if the button itself has come to need it.
   expect(files).toEqual([
     "dist/announce.js",
+    // What it says waits until the button can be seen.
+    "dist/behaviors/drawn.js",
     "dist/button.css.js",
     "dist/button.js",
     "dist/join.js",

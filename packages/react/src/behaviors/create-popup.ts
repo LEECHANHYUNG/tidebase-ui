@@ -2,9 +2,8 @@ import { createCheck, PATIENCE } from "./create-check.ts";
 import { createPosition, type PositionOptions } from "./create-position.ts";
 import type { RovingAttribute, RovingFocus } from "./create-roving-focus.ts";
 import type { Typeahead } from "./create-typeahead.ts";
+import { drawnParent, findHidden, whenDrawn } from "./drawn.ts";
 import {
-  drawnParent,
-  findHidden,
   focusedIn,
   hasFocus,
   hasName,
@@ -12,7 +11,6 @@ import {
   isOff,
   isRightToLeft,
   isTextField,
-  whenDrawn,
 } from "./elements.ts";
 import { addLayer, isWithin, type Layer, layerAround, layersInside, topLayer } from "./layers.ts";
 import { closeModal, coverPage, isModal, showModal } from "./modal.ts";

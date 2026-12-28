@@ -1,4 +1,4 @@
-import { whenDrawn } from "./behaviors/elements.ts";
+import { whenDrawn } from "./behaviors/drawn.ts";
 import { visuallyHidden } from "./shared.css.ts";
 
 /**
