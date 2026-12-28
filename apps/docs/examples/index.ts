@@ -7,7 +7,11 @@ import AmountFieldValue from "./amount-field/value";
 import BadgeBasic from "./badge/basic";
 import BadgeIcon from "./badge/icon";
 import BadgeTone from "./badge/tone";
+import BannerBasic from "./banner/basic";
+import BannerLater from "./banner/later";
+import BannerTone from "./banner/tone";
 import BehaviorsColorPicker from "./behaviors/color-picker";
+import BehaviorsPopup from "./behaviors/popup";
 import BottomTabsBasic from "./bottom-tabs/basic";
 import ButtonBasic from "./button/basic";
 import ButtonDisabled from "./button/disabled";
@@ -24,6 +28,8 @@ import CheckboxAll from "./checkbox/all";
 import CheckboxBasic from "./checkbox/basic";
 import CheckboxGroup from "./checkbox/group";
 import CheckboxStates from "./checkbox/states";
+import EmptyStateBasic from "./empty-state/basic";
+import EmptyStateTwoButtons from "./empty-state/two-buttons";
 import FieldBasic from "./field/basic";
 import FieldServerError from "./field/server-error";
 import FieldValidate from "./field/validate";
@@ -41,10 +47,26 @@ import ListItemBasic from "./list-item/basic";
 import ListItemButton from "./list-item/button";
 import ListItemCategory from "./list-item/category";
 import ListItemLinks from "./list-item/links";
+import MenuBasic from "./menu/basic";
+import MenuChoices from "./menu/choices";
+import MenuDisabled from "./menu/disabled";
+import MenuEmpty from "./menu/empty";
+import MenuIconButton from "./menu/icon-button";
+import MenuLinks from "./menu/links";
+import MenuOpen from "./menu/open";
+import MenuSubmenu from "./menu/submenu";
+import ProgressBarBarOnly from "./progress-bar/bar-only";
+import ProgressBarBasic from "./progress-bar/basic";
+import ProgressBarIndeterminate from "./progress-bar/indeterminate";
+import ProgressBarOver from "./progress-bar/over";
+import ProgressBarProgress from "./progress-bar/progress";
+import ProgressBarValueText from "./progress-bar/value-text";
 import SegmentedControlBasic from "./segmented-control/basic";
 import SegmentedControlStates from "./segmented-control/states";
 import SegmentedControlValue from "./segmented-control/value";
 import SegmentedControlVariant from "./segmented-control/variant";
+import SkeletonBasic from "./skeleton/basic";
+import SkeletonLoad from "./skeleton/load";
 import SwitchBasic from "./switch/basic";
 import SwitchStates from "./switch/states";
 import SwitchValue from "./switch/value";
@@ -120,6 +142,14 @@ export const examples = {
   "list-item/button": ListItemButton,
   "list-item/amount-sign": ListItemAmountSign,
   "list-item/category": ListItemCategory,
+  "menu/basic": MenuBasic,
+  "menu/icon-button": MenuIconButton,
+  "menu/submenu": MenuSubmenu,
+  "menu/choices": MenuChoices,
+  "menu/links": MenuLinks,
+  "menu/disabled": MenuDisabled,
+  "menu/empty": MenuEmpty,
+  "menu/open": MenuOpen,
   "tabs/basic": TabsBasic,
   "tabs/value": TabsValue,
   "tabs/activation": TabsActivation,
@@ -130,7 +160,21 @@ export const examples = {
   "bottom-tabs/basic": BottomTabsBasic,
   "toast/basic": ToastBasic,
   "toast/undo": ToastUndo,
+  "progress-bar/basic": ProgressBarBasic,
+  "progress-bar/progress": ProgressBarProgress,
+  "progress-bar/indeterminate": ProgressBarIndeterminate,
+  "progress-bar/value-text": ProgressBarValueText,
+  "progress-bar/over": ProgressBarOver,
+  "progress-bar/bar-only": ProgressBarBarOnly,
+  "skeleton/basic": SkeletonBasic,
+  "skeleton/load": SkeletonLoad,
+  "empty-state/basic": EmptyStateBasic,
+  "empty-state/two-buttons": EmptyStateTwoButtons,
+  "banner/basic": BannerBasic,
+  "banner/tone": BannerTone,
+  "banner/later": BannerLater,
   "behaviors/color-picker": BehaviorsColorPicker,
+  "behaviors/popup": BehaviorsPopup,
   "theme/picker": ThemePicker,
 } satisfies Record<string, ComponentType>;
 

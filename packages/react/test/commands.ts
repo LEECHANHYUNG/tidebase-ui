@@ -13,6 +13,8 @@ declare module "vitest/browser" {
     emulateMedia: (settings: MediaSettings) => Promise<void>;
     holdMouse: (selector: string, press: boolean) => Promise<void>;
     releaseMouse: () => Promise<void>;
+    /** From one point of the page to another, in that many milliseconds. */
+    glideMouse: (from: [number, number], to: [number, number], duration: number) => Promise<void>;
     pressAt: (x: number, y: number) => Promise<void>;
   }
 }

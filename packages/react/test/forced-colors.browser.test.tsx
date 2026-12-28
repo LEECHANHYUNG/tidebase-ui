@@ -1,6 +1,7 @@
 import {
   AmountField,
   Badge,
+  Banner,
   BottomTabs,
   BottomTabsItem,
   Button,
@@ -13,8 +14,11 @@ import {
   IconButton,
   ListItem,
   ListItemGroup,
+  ProgressBar,
   SegmentedControl,
   SegmentedControlItem,
+  Skeleton,
+  SkeletonGroup,
   Switch,
   Tabs,
   TabsList,
@@ -28,7 +32,7 @@ import { Plus } from "lucide-react";
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
 import { commands, page, server, userEvent } from "vitest/browser";
 import "@tidebase-ui/react/styles.css";
-import { OwnIcon } from "./fixture.tsx";
+import { OwnIcon, WholeMenu } from "./fixture.tsx";
 import { TAB } from "./keys.ts";
 import { container, render } from "./render.tsx";
 
@@ -465,6 +469,58 @@ describe.skipIf(server.browser === "webkit")("high contrast mode", () => {
     });
   });
 
+  describe("a menu", () => {
+    const item = (name: string) =>
+      [...container.querySelectorAll<HTMLElement>('[role^="menuitem"]')].find((it) =>
+        it.textContent?.startsWith(name),
+      ) as HTMLElement;
+    const styleOf = (element: Element) => getComputedStyle(element);
+
+    beforeEach(async () => {
+      render(<WholeMenu defaultOpen />);
+      await expect.element(page.getByRole("menu", { name: "Entry" })).toBeVisible();
+    });
+
+    test("the edge, the items and what is out of use show", () => {
+      const { borderStyle, borderColor } = styleOf(page.getByRole("menu").element());
+      expect([borderStyle, borderColor]).toEqual(["solid", read("CanvasText")]);
+      expect(styleOf(item("Delete")).color).toBe(read("GrayText"));
+      expect(styleOf(item("Show weekends")).color).toBe(read("CanvasText"));
+      expect(styleOf(page.getByRole("separator").element()).borderTopStyle).toBe("solid");
+    });
+
+    test("the mark of what is on shows, also on the item with focus", async () => {
+      const mark = item("Show weekends").querySelector("svg") as SVGElement;
+      const line = mark.querySelector("path") as SVGPathElement;
+      expect(styleOf(mark).visibility).toBe("visible");
+      expect(styleOf(line).stroke).toBe(styleOf(item("Show weekends")).color);
+      expect(styleOf(item("Show holidays").querySelector("svg") as Element).visibility).toBe(
+        "hidden",
+      );
+      item("Show weekends").focus();
+      expect(styleOf(line).stroke).toBe(read("HighlightText"));
+      const { backgroundColor, forcedColorAdjust } = styleOf(item("Show weekends"));
+      // Otherwise the browser puts the color of the page right behind the text, which nobody
+      // can read then. No style tells that it does.
+      expect([backgroundColor, forcedColorAdjust]).toEqual([read("Highlight"), "none"]);
+    });
+
+    test("focus shows on every kind of item, also on one that is out of use", async () => {
+      await userEvent.keyboard("{Home}");
+      for (const name of ["Copy", "History", "Move to", "Delete", "Show weekends"]) {
+        expect(document.activeElement).toBe(item(name));
+        const { outlineStyle, outlineWidth, outlineColor } = styleOf(item(name));
+        expect({ name, outlineStyle, outlineWidth, outlineColor }).toEqual({
+          name,
+          outlineStyle: "solid",
+          outlineWidth: "3px",
+          outlineColor: read("CanvasText"),
+        });
+        await userEvent.keyboard("{ArrowDown}");
+      }
+    });
+  });
+
   describe("tabs", () => {
     const ui = (
       <>
@@ -625,5 +681,94 @@ describe.skipIf(server.browser === "webkit")("high contrast mode", () => {
     } finally {
       closeToast();
     }
+  });
+
+  describe("a bar, a banner and what is loading", () => {
+    const invisible = () => [read("Canvas"), "rgba(0, 0, 0, 0)"];
+
+    test("the filled part of a bar and the edge of the empty one show", async () => {
+      render(
+        <>
+          <ProgressBar kind="meter" label="Spent" value={40} {...named("value")} />
+          <ProgressBar kind="progress" label="Upload" indeterminate {...named("endless")} />
+        </>,
+      );
+      await expect.element(page.getByTestId("endless")).toBeVisible();
+      for (const name of ["value", "endless"]) {
+        const drawing = find(name).querySelector("svg")!;
+        const track = getComputedStyle(drawing.parentElement!);
+        expect([track.outlineStyle, track.outlineWidth]).toEqual(["solid", "1px"]);
+        expect(invisible()).not.toContain(track.outlineColor);
+        for (const bar of drawing.querySelectorAll("rect")) {
+          const { fill } = getComputedStyle(bar);
+          expect([...invisible(), track.backgroundColor]).not.toContain(fill);
+          // One of the colors that the user has picked, and not the green of the brand.
+          expect(fill).toBe(read("CanvasText"));
+        }
+      }
+    });
+
+    test("the edge, the icon and the focus ring of a banner show", async () => {
+      render(
+        (["info", "success", "warning", "danger"] as const).map((tone) => (
+          <Banner key={tone} tone={tone} {...named(tone)}>
+            {tone}
+          </Banner>
+        )),
+      );
+      await expect.element(page.getByTestId("danger")).toBeVisible();
+      for (const tone of ["info", "success", "warning", "danger"]) {
+        const { outlineStyle, outlineWidth, outlineColor } = getComputedStyle(find(tone));
+        expect([outlineStyle, outlineWidth]).toEqual(["solid", "1px"]);
+        expect(invisible()).not.toContain(outlineColor);
+        for (const path of find(tone).querySelectorAll("path")) {
+          expect(invisible()).not.toContain(getComputedStyle(path).stroke);
+        }
+      }
+      const button = find("info").querySelector("button")!;
+      button.focus();
+      await userEvent.keyboard(`${TAB}{Shift>}${TAB}{/Shift}`);
+      expect(document.activeElement).toBe(button);
+      const ring = getComputedStyle(button);
+      expect([ring.outlineStyle, ring.outlineWidth]).toEqual(["solid", "3px"]);
+      expect(invisible()).not.toContain(ring.outlineColor);
+    });
+
+    test("the focus ring shows on a banner and a card that focus comes to", async () => {
+      render(
+        <>
+          <Banner>First</Banner>
+          <Banner {...named("banner")}>Second</Banner>
+          <Card {...named("card")}>Card</Card>
+        </>,
+      );
+      await expect.element(page.getByTestId("card")).toBeVisible();
+      container.querySelector("button")!.focus();
+      for (const name of ["banner", "card"]) {
+        await userEvent.keyboard("{Enter}");
+        await expect.poll(() => document.activeElement).toBe(find(name));
+        const ring = getComputedStyle(find(name));
+        expect([ring.outlineStyle, ring.outlineWidth]).toEqual(["solid", "3px"]);
+        expect(invisible()).not.toContain(ring.outlineColor);
+        await userEvent.keyboard(TAB);
+      }
+    });
+
+    test("the place that something will take shows", async () => {
+      render(
+        <SkeletonGroup>
+          <Skeleton {...named("text")} />
+          <Skeleton variant="box" {...named("box")} />
+        </SkeletonGroup>,
+      );
+      await expect.element(page.getByTestId("box")).toBeVisible();
+      for (const look of [
+        getComputedStyle(find("text"), "::before"),
+        getComputedStyle(find("box")),
+      ]) {
+        expect([look.outlineStyle, look.outlineWidth]).toEqual(["solid", "1px"]);
+        expect(invisible()).not.toContain(look.outlineColor);
+      }
+    });
   });
 });

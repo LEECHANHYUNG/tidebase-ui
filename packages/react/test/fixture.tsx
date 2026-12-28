@@ -1,12 +1,14 @@
 import {
   AmountField,
   Badge,
+  Banner,
   BottomTabs,
   BottomTabsItem,
   Button,
   CardTitle,
   Checkbox,
   CheckboxGroup,
+  EmptyState,
   Field,
   FilterChips,
   FilterChipsItem,
@@ -16,8 +18,11 @@ import {
   ListItem,
   ListItemGroup,
   MessagesProvider,
+  ProgressBar,
   SegmentedControl,
   SegmentedControlItem,
+  Skeleton,
+  SkeletonGroup,
   Switch,
   Tabs,
   TabsList,
@@ -28,11 +33,26 @@ import {
   TextField,
   Card as TideCard,
 } from "@tidebase-ui/react";
-import { Menu, MenuContent, MenuItem, MenuTrigger, Toast } from "@tidebase-ui/react/experimental";
+import {
+  Menu,
+  MenuCheckboxItem,
+  MenuContent,
+  MenuEmpty,
+  MenuGroup,
+  MenuItem,
+  MenuRadioGroup,
+  MenuRadioItem,
+  MenuSeparator,
+  MenuSub,
+  MenuSubTrigger,
+  MenuTrigger,
+  Toast,
+} from "@tidebase-ui/react/experimental";
 import {
   Bus,
   ChartNoAxesColumn,
   Download,
+  Ellipsis,
   LayoutGrid,
   Menu as Lines,
   Plus,
@@ -61,6 +81,50 @@ export function TwoMenus({ onAction = () => {} }: { onAction?: (action: string) 
       <a href="#after">After</a>
       <p>Outside</p>
     </main>
+  );
+}
+
+/** A menu with every kind of item. */
+export function WholeMenu({ defaultOpen = false }: { defaultOpen?: boolean }) {
+  const nothing = () => {};
+  return (
+    <Menu defaultOpen={defaultOpen}>
+      <MenuTrigger
+        render={
+          <IconButton label="Entry" variant="subtle" tone="neutral">
+            <Ellipsis />
+          </IconButton>
+        }
+      />
+      <MenuContent>
+        <MenuItem onSelect={nothing}>Copy</MenuItem>
+        <MenuItem render={<a href="#history">History</a>} />
+        <MenuSub>
+          <MenuSubTrigger>Move to</MenuSubTrigger>
+          <MenuContent>
+            <MenuItem onSelect={nothing}>January</MenuItem>
+            <MenuSub>
+              <MenuSubTrigger>Earlier</MenuSubTrigger>
+              <MenuContent>
+                <MenuEmpty>No other months</MenuEmpty>
+              </MenuContent>
+            </MenuSub>
+          </MenuContent>
+        </MenuSub>
+        <MenuItem disabled onSelect={nothing}>
+          Delete
+        </MenuItem>
+        <MenuSeparator />
+        <MenuGroup label="Show">
+          <MenuCheckboxItem defaultChecked>Show weekends</MenuCheckboxItem>
+          <MenuCheckboxItem>Show holidays</MenuCheckboxItem>
+        </MenuGroup>
+        <MenuRadioGroup label="Order" defaultValue="new">
+          <MenuRadioItem value="new">Newest first</MenuRadioItem>
+          <MenuRadioItem value="old">Oldest first</MenuRadioItem>
+        </MenuRadioGroup>
+      </MenuContent>
+    </Menu>
   );
 }
 
@@ -649,6 +713,70 @@ export const ManyTabs = (
   );
 };
 
+/** The states of the bar, by name. */
+export const barStates = {
+  empty: { kind: "progress", value: 0 },
+  "a little": { kind: "meter", value: 1 },
+  most: { kind: "meter", value: 1184300, max: 1500000 },
+  full: { kind: "progress", value: 100 },
+  over: { kind: "meter", value: 1800000, max: 1500000 },
+  "over nothing": { kind: "meter", value: 5000, max: 0 },
+  replaced: { kind: "meter", value: 3, max: 5, valueText: "3 of 5 days" },
+  endless: { kind: "progress", indeterminate: true },
+} satisfies Record<string, ComponentProps<typeof ProgressBar>>;
+
+/** Every state of the bar, on a card like in the design. */
+export const Bars = () => (
+  <Card>
+    {Object.entries(barStates).map(([name, state]) => (
+      <ProgressBar key={name} label={name} {...state} />
+    ))}
+    <ProgressBar kind="meter" aria-label="alone" value={79} />
+  </Card>
+);
+
+/** What is there before a list has loaded. */
+export const Loading = () => (
+  <MessagesProvider messages={koMessages}>
+    <SkeletonGroup>
+      <TideCard>
+        <Skeleton />
+        <Skeleton variant="box" />
+        <Skeleton />
+      </TideCard>
+    </SkeletonGroup>
+  </MessagesProvider>
+);
+
+/** A list without anything in it. */
+export const Nothing = () => (
+  <TideCard>
+    <EmptyState
+      icon={<Soup />}
+      description="Add the first one."
+      action={
+        <>
+          <Button size="small">Add</Button>
+          <Button size="small" variant="subtle">
+            Import
+          </Button>
+        </>
+      }
+      render={<h3>No expenses yet</h3>}
+    />
+  </TideCard>
+);
+
+export const bannerTones = ["info", "success", "warning", "danger"] as const;
+
+/** A banner of every kind, there from the start. */
+export const Banners = () =>
+  bannerTones.map((tone) => (
+    <Banner key={tone} tone={tone}>
+      {`${tone} message`}
+    </Banner>
+  ));
+
 /** Dates that the product holds. The browser writes the first one in a shorter way. */
 export function Dates({ onValue = () => {} }: { onValue?: (name: string, value: string) => void }) {
   const [values, setValues] = useState<Record<string, string>>({
@@ -680,6 +808,7 @@ export const Messages = () => (
 /** What the server can be asked to render. */
 export const fixtures = {
   menus: <TwoMenus />,
+  menu: <WholeMenu defaultOpen />,
   buttons: <Buttons />,
   iconButtons: <IconButtons />,
   icons: <Icons />,
@@ -696,4 +825,8 @@ export const fixtures = {
   bottomTabs: <MainTabs />,
   tabs: <TabStates />,
   toast: <Toast />,
+  bars: <Bars />,
+  loading: <Loading />,
+  nothing: <Nothing />,
+  banners: <Banners />,
 };

@@ -23,9 +23,6 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-/** The menu has no look of its own yet: ticket 17 takes it out. */
-const WITHOUT_PICTURE = ["Menu", "MenuContent", "MenuItem", "MenuTrigger"];
-
 /** The components of `names` that no code draws. Being named in a comment is not enough. */
 function findMissing(names: string[], code: string): string[] {
   // This also cuts code after a "//" in a text. That makes the test fail, not pass.
@@ -40,7 +37,7 @@ test("every public component is in a picture", () => {
     .map((file) => readFileSync(file, "utf8"))
     .join("\n");
   const components = Object.keys({ ...stable, ...experimental }).filter((it) => /^[A-Z]/.test(it));
-  expect(findMissing(components, code).sort()).toEqual(WITHOUT_PICTURE);
+  expect(findMissing(components, code)).toEqual([]);
 });
 
 test("a component that is only in a comment is not in a picture", () => {

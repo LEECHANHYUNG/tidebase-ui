@@ -14,9 +14,13 @@ export interface Prop {
   default: string | undefined;
 }
 
-/** Takes out what TypeScript adds to the names of React's types. */
+/**
+ * Takes out what TypeScript adds to the names of React's types, and says a function once that is
+ * required in one form of the props and optional in the other.
+ */
 const tidy = (type: string) =>
   type
+    .replace(/^(\(.+\)) \| \1$/, "$1")
     .replace(/\bReact\./g, "")
     .replace("ReactElement<unknown, string | JSXElementConstructor<any>>", "ReactElement");
 

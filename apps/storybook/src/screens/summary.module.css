@@ -1,0 +1,143 @@
+/* One below the other on a phone, and side by side from 688px. */
+.cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(20rem, 100%), 1fr));
+  gap: 16px;
+  align-items: start;
+}
+
+.spentTitle {
+  margin-block-end: 0;
+}
+
+/* What is measured with `cqi` below is a part of its width. */
+.spent {
+  container-type: inline-size;
+}
+
+/* 42px, unless `12,345,678원` would be wider than the card. In two lines it could be read as
+   another amount. */
+.total {
+  margin: 0 0 10px;
+  font-size: min(var(--tide-font-amount-total-size), 15.8cqi);
+  font-weight: var(--tide-font-amount-total-weight);
+  line-height: var(--tide-font-amount-total-line-height);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.won {
+  font-size: min(var(--tide-font-title-size), 0.6em);
+}
+
+/* With large text in the browser it grows only until the days would touch each other. */
+.days {
+  position: relative;
+  height: calc(3px + 1lh);
+  color: var(--tide-color-text-neutral-subtle);
+  font-size: min(var(--tide-font-caption-size), 5.6cqi);
+  line-height: var(--tide-font-caption-line-height);
+}
+
+.days > span {
+  position: absolute;
+  padding-block-start: 3px;
+  padding-inline-end: 5px;
+  border-inline-end: var(--tide-size-border-input) solid;
+  white-space: nowrap;
+}
+
+/* One below the other where an amount does not fit into one of two halves. */
+.budget {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin: 16px 0 10px;
+}
+
+.budget > div {
+  box-sizing: border-box;
+  flex: 1 1 8.5rem;
+  padding: 12px 14px;
+  border-radius: var(--tide-radius-input);
+  background: var(--tide-color-bg-inset);
+}
+
+.budget dt {
+  font-size: var(--tide-font-caption-size);
+  line-height: var(--tide-font-caption-line-height);
+}
+
+.budget dd {
+  margin: 0;
+  font-weight: var(--tide-font-emphasis-weight);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.perDay {
+  margin: 0;
+  color: var(--tide-color-text-neutral-subtle);
+  text-wrap: balance;
+}
+
+.shares {
+  display: flex;
+  gap: 3px;
+}
+
+.shares > span {
+  flex-basis: 0;
+  height: 22px;
+  border-radius: 6px;
+  /* Invisible, except in high contrast mode, where it is all that shows the parts. */
+  outline: 1px solid transparent;
+  outline-offset: -1px;
+}
+
+.list {
+  margin-block-start: 12px;
+}
+
+.percent {
+  color: var(--tide-color-text-neutral-subtle);
+  font-variant-numeric: tabular-nums;
+}
+
+/* While loading: about as wide as what comes, and as high. */
+.wide {
+  width: 70%;
+}
+
+.narrow {
+  width: 50%;
+}
+
+.barLoading {
+  height: var(--tide-size-progress-bar);
+}
+
+.sharesLoading {
+  height: 22px;
+}
+
+.rowLoading {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+}
+
+.circleLoading {
+  flex-shrink: 0;
+  width: 2.25rem;
+  height: 2.25rem;
+}
+
+.nameLoading {
+  width: 25%;
+}
+
+.amountLoading {
+  width: 30%;
+  margin-inline-start: auto;
+}

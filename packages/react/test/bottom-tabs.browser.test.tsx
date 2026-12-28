@@ -337,7 +337,8 @@ test.each([
       </BottomTabsItem>
     </BottomTabs>,
   );
-  await expect.poll(() => problems.join()).toContain(words);
+  // Without a tag to look at, it could still be on its way, so that takes a second.
+  await expect.poll(() => problems.join(), { timeout: 3000 }).toContain(words);
   expect(problems.join()).toContain("<BottomTabsItem render>");
 });
 

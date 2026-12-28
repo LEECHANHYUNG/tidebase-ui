@@ -331,7 +331,8 @@ describe("links", () => {
         }
       />,
     );
-    await expect.poll(() => problems.join()).toContain("<TabsTab render>");
+    // Without a tag to look at, it could still be on its way, so this takes a second.
+    await expect.poll(() => problems.join(), { timeout: 3000 }).toContain("<TabsTab render>");
   });
 
   test("a press chooses the tab, then runs `onClick` of React, and then opens the address", async () => {

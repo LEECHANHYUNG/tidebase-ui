@@ -36,6 +36,14 @@ test("a type, a default and a description are read as they are in the code", asy
   expect(props.find(({ name }) => name === "render")?.type).toBe("ReactElement");
 });
 
+test("a function that only one form of the props requires is listed once", async () => {
+  const props = await readProps("MenuItem");
+  expect(props.find(({ name }) => name === "onSelect")).toMatchObject({
+    type: "(() => void)",
+    isRequired: false,
+  });
+});
+
 test("a change in the code changes the table", async () => {
   const path = file("button.tsx");
   const before = readFileSync(path, "utf8");

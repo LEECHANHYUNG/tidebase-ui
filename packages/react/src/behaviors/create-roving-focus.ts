@@ -1,4 +1,5 @@
 import { createCheck } from "./create-check.ts";
+import { isRightToLeft } from "./elements.ts";
 import type { Optional, Part } from "./part.ts";
 
 /** The arrow keys to listen to. */
@@ -53,10 +54,15 @@ export interface RovingFocus<ItemRole extends string = string> {
   setCurrent(value: string | undefined): void;
   /** Which arrow keys move now. */
   keys(): ArrowKeys;
-  /** Changes which arrow keys move, for items that lie another way on a wide screen. */
-  update(changes: { keys: ArrowKeys }): void;
   /** The item an event happened in, if any. */
   itemOf(event: Event): HTMLElement | undefined;
+  /** The items that can have focus, in the order on the page. */
+  elements(): HTMLElement[];
+  /**
+   * Changes what is given and leaves the rest: whether it wraps, or which arrow keys move, for
+   * items that lie another way on a wide screen.
+   */
+  update(changes: Pick<RovingFocusOptions<ItemRole>, "keys" | "wrap">): void;
   /**
    * Listens for keys on the element that holds the items. `onMove` runs after a key has
    * moved focus, with the value of the item that has it now.
@@ -69,6 +75,9 @@ export interface RovingFocus<ItemRole extends string = string> {
   subscribe(listener: () => void): () => void;
 }
 
+/** Keys that a group has used already. One around it, as with a submenu, leaves them alone. */
+const used = new WeakSet<Event>();
+
 interface Mounted {
   element: HTMLElement;
   value: string | undefined;
@@ -79,8 +88,8 @@ interface Mounted {
 export function createRovingFocus<const ItemRole extends string>(
   options: RovingFocusOptions<ItemRole>,
 ): RovingFocus<ItemRole> {
-  const { itemRole, wrap = true, homeAndEnd = true } = options;
-  let { keys = "vertical" } = options;
+  const { itemRole, homeAndEnd = true } = options;
+  let { keys = "vertical", wrap = true } = options;
   const skipsDisabled = options.disabledItems === "skip";
   const isInTabOrder = !itemRole.startsWith("menuitem");
   const items = new Set<Mounted>();
@@ -205,12 +214,17 @@ export function createRovingFocus<const ItemRole extends string>(
       if (isInTabOrder) tabStop = findTabStop();
     },
     keys: () => keys,
+    itemOf: (event) => mountedOf(event)?.element,
+    elements: () =>
+      inOrder()
+        .filter(canHaveFocus)
+        .map(({ element }) => element),
     update(changes) {
-      if (changes.keys === keys) return;
+      wrap = changes.wrap ?? wrap;
+      if (changes.keys === undefined || changes.keys === keys) return;
       keys = changes.keys;
       notify();
     },
-    itemOf: (event) => mountedOf(event)?.element,
     subscribe(listener) {
       listeners.add(listener);
       return () => {
@@ -225,9 +239,10 @@ export function createRovingFocus<const ItemRole extends string>(
       container.addEventListener(
         "keydown",
         (event) => {
-          if (event.ctrlKey || event.metaKey || event.altKey) return;
+          if (used.has(event) || event.ctrlKey || event.metaKey || event.altKey) return;
           const target = targetOf(event, container);
           if (!target) return;
+          used.add(event);
           // Also at the end of a list that does not wrap, or the page would scroll.
           event.preventDefault();
           if (target === "none") return;
@@ -272,8 +287,7 @@ function stepOf(key: string, keys: ArrowKeys, container: HTMLElement): 1 | -1 | 
     if (key === "ArrowUp") return -1;
   }
   if (keys !== "vertical" && (key === "ArrowRight" || key === "ArrowLeft")) {
-    const isRightToLeft = getComputedStyle(container).direction === "rtl";
-    return (key === "ArrowRight") === isRightToLeft ? -1 : 1;
+    return (key === "ArrowRight") === isRightToLeft(container) ? -1 : 1;
   }
   return undefined;
 }

@@ -1,3 +1,6 @@
+/** How long something can take to appear on the page before that looks like a mistake, in ms. */
+export const PATIENCE = 1000;
+
 /**
  * Says in the console what no type can see, each problem once. It waits before it looks,
  * because parts are mounted one after another, and in any order. In a build for production
@@ -12,7 +15,7 @@ export function createCheck(
   let checking: ReturnType<typeof setTimeout> | undefined;
   const reported = new Set<string>();
   return {
-    later() {
+    later(delay = 0) {
       if (process.env.NODE_ENV === "production") return;
       clearTimeout(checking);
       checking = setTimeout(() => {
@@ -21,7 +24,7 @@ export function createCheck(
           reported.add(problem);
           console.error(`${name}: ${problem}`, element() ?? "");
         }
-      });
+      }, delay);
     },
     /** For when things are taken away, also one after another. */
     stop: () => clearTimeout(checking),

@@ -74,6 +74,22 @@ test("warnings for development are left out", async () => {
     expect(readFileSync(join(cwd, `dist/${name}.js`), "utf8")).toContain(warning);
     expect(list.js).not.toContain(warning);
   }
+  const states = await bundle(`
+    import { Banner, EmptyState, ProgressBar, Skeleton, SkeletonGroup } from "@tidebase-ui/react";
+    console.log(Banner, EmptyState, ProgressBar, Skeleton, SkeletonGroup);
+  `);
+  expect(states.js).toContain("data-tide-loading");
+  expect(states.js).not.toContain("console.error");
+  for (const [name, warning] of [
+    ["banner", "it has no text"],
+    ["empty-state", "it has no title"],
+    ["progress-bar", "it has no name"],
+    ["progress-bar", "so the bar is empty"],
+    ["skeleton", "nothing around it says"],
+  ] as const) {
+    expect(readFileSync(join(cwd, `dist/${name}.js`), "utf8")).toContain(warning);
+    expect(states.js).not.toContain(warning);
+  }
 });
 
 /** What a behavior says when a connection is missing. */
@@ -89,6 +105,12 @@ const WARNINGS = {
   ],
   "create-tab-panels": ["no panel has the value", "more than one panel has", "more than one list"],
   "create-roving-focus": ["was not called", "more than one element at the same time"],
+  "create-popup": [
+    "its trigger has no name for screen readers",
+    "nothing opens it",
+    "opened and closed without",
+    "that is not an item",
+  ],
 };
 
 test("warnings of the behaviors are left out, with React and without", async () => {
@@ -98,8 +120,8 @@ test("warnings of the behaviors are left out, with React and without", async () 
     for (const text of texts) expect(written).toContain(text);
   }
   const without = `
-    import { createSelection, createRovingFocus } from "@tidebase-ui/react/experimental/behaviors";
-    console.log(createSelection, createRovingFocus);
+    import * as all from "@tidebase-ui/react/experimental/behaviors";
+    console.log(all);
   `;
   const withReact = `
     import { FilterChips, SegmentedControl, Tabs, TabsTab } from "@tidebase-ui/react";
