@@ -1,7 +1,6 @@
 import { BottomTabs, BottomTabsItem, MessagesProvider } from "@tidebase-ui/react";
 import { ChartNoAxesColumn, Menu, Plus } from "lucide-react";
 import type { ReactNode } from "react";
-import "pretendard/dist/web/variable/pretendardvariable-dynamic-subset.css";
 import styles from "./screen.module.css";
 import type { Texts } from "./texts";
 
@@ -14,18 +13,23 @@ const tabs = [
 export interface ScreenProps {
   texts: Texts;
   title: string;
+  /** Next to the title, such as a button. */
+  end?: ReactNode;
   /** The tab of this screen. */
   current: (typeof tabs)[number]["id"];
   children: ReactNode;
 }
 
 /** What the sample screens share: the title, room for the cards, and the tabs at the bottom. */
-export function Screen({ texts, title, current, children }: ScreenProps) {
+export function Screen({ texts, title, end, current, children }: ScreenProps) {
   const screen = (
     // A product has a `<main>` around the body. Here two themes are on one page, and only one may.
     <div className={styles.screen} data-screen="" lang={texts.lang}>
       <div className={styles.body}>
-        <h1 className={styles.title}>{title}</h1>
+        <div className={styles.header}>
+          <h1 className={styles.title}>{title}</h1>
+          {end}
+        </div>
         {children}
       </div>
       <BottomTabs aria-label={texts.screens.label}>

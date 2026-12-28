@@ -9,6 +9,7 @@ import {
 } from "@tidebase-ui/react";
 import { categories, categoryIds, type Month } from "./sample-data";
 import { Screen } from "./screen";
+import screenStyles from "./screen.module.css";
 import styles from "./summary.module.css";
 import { add, daysIn, toPercents } from "./sums";
 import { type Texts, writeWon } from "./texts";
@@ -25,7 +26,7 @@ export function Summary({ texts, today, month }: SummaryProps) {
   const Cards = month ? "div" : SkeletonGroup;
   return (
     <Screen texts={texts} title={texts.summary.month(today)} current="summary">
-      <Cards className={styles.cards}>
+      <Cards className={screenStyles.cards}>
         <Spent texts={texts} today={today} month={month} />
         <Shares texts={texts} month={month} />
       </Cards>
@@ -37,7 +38,7 @@ function Spent({ texts, today, month }: SummaryProps) {
   const [before, after] = texts.won;
   // Today can still be spent on.
   const days = daysIn(today) - today.getDate() + 1;
-  const sums = month && toSums(month, days);
+  const sums = month && toSums(month);
   return (
     <Card>
       <div className={styles.spent}>
@@ -67,7 +68,7 @@ function Spent({ texts, today, month }: SummaryProps) {
         <dl className={styles.budget}>
           <div>
             <dt>{texts.summary.left}</dt>
-            <dd>{sums ? writeWon(sums.left, texts) : <Skeleton />}</dd>
+            <dd>{sums ? writeWon(Math.max(sums.left, 0), texts) : <Skeleton />}</dd>
           </div>
           <div>
             <dt>{texts.summary.budget}</dt>
@@ -76,7 +77,7 @@ function Spent({ texts, today, month }: SummaryProps) {
         </dl>
         <p className={styles.perDay}>
           {sums ? (
-            texts.summary.perDay(days, writeWon(sums.perDay, texts))
+            sayRest(sums, days, texts)
           ) : (
             <>
               <Skeleton className={styles.narrow} />
@@ -89,11 +90,16 @@ function Spent({ texts, today, month }: SummaryProps) {
   );
 }
 
-/** What is left is for `days` days, and rounded down, or else it would not last. */
-function toSums({ budget, spent: byCategory }: Month, days: number) {
+/** `left` is below 0 when more than the budget is spent. */
+function toSums({ budget, spent: byCategory }: Month) {
   const spent = add(Object.values(byCategory));
-  const left = budget - spent;
-  return { budget, spent, left, perDay: Math.floor(left / days) };
+  return { budget, spent, left: budget - spent };
+}
+
+/** What is left is for `days` days, and rounded down, or else it would not last. */
+function sayRest({ left }: ReturnType<typeof toSums>, days: number, texts: Texts) {
+  if (left < 0) return texts.summary.overspent(writeWon(-left, texts));
+  return texts.summary.perDay(days, writeWon(Math.floor(left / days), texts));
 }
 
 /** Where the bar above would be on some days, if every day cost the same. */
@@ -123,18 +129,20 @@ function LoadedShares({ texts, month }: { texts: Texts; month: Month }) {
   const percents = toPercents(categoryIds.map((id) => month.spent[id]));
   return (
     <>
-      {/* The list below says the same in words. */}
-      <div className={styles.shares} aria-hidden="true">
-        {categoryIds.map((id) => (
-          <span
-            key={id}
-            style={{
-              flexGrow: month.spent[id],
-              background: `var(--tide-color-category-${categories[id].color})`,
-            }}
-          />
-        ))}
-      </div>
+      {/* The list below says the same in words. Without expenses there is nothing to draw. */}
+      {percents.some((it) => it > 0) && (
+        <div className={styles.shares} aria-hidden="true">
+          {categoryIds.map((id) => (
+            <span
+              key={id}
+              style={{
+                flexGrow: month.spent[id],
+                background: `var(--tide-color-category-${categories[id].color})`,
+              }}
+            />
+          ))}
+        </div>
+      )}
       <ListItemGroup className={styles.list} aria-label={texts.summary.shares}>
         {categoryIds.map((id, index) => (
           <ListItem
