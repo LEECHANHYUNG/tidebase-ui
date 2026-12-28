@@ -82,6 +82,67 @@ export function checkDialogs(mode: "dev" | "start") {
     },
   );
 
+  test.each([
+    ["a finger", true],
+    ["the mouse", false],
+  ])(
+    "pressed often and fast with %s, the button that comes there is not pressed",
+    async (_by, isPhone) => {
+      const { page, problems, close } = await open("/dialog", isPhone);
+      await button(page, "안내").click();
+      await expect.poll(() => countOpen(page)).toBe(1);
+      const end = page.locator("dialog:modal").getByRole("button", { name: "확인", exact: true });
+      await end.scrollIntoViewIfNeeded();
+      const box = (await end.boundingBox())!;
+      await page.keyboard.press("Escape");
+      await expect.poll(() => countOpen(page)).toBe(0);
+      // What opens it is now where that button will be.
+      await button(page, "안내").evaluate((it, { x, y, width, height }) => {
+        const place = { position: "fixed", left: x, top: y, width, height, minWidth: 0 };
+        for (const [name, value] of Object.entries(place)) {
+          it.style.setProperty(
+            name.replace("W", "-w"),
+            typeof value === "number" ? `${value}px` : value,
+          );
+        }
+      }, box);
+      const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
+      const press = async (times: number) => {
+        if (!isPhone) return page.mouse.click(x, y, { clickCount: times });
+        for (let count = 0; count < times; count++) await page.touchscreen.tap(x, y);
+      };
+      await press(5);
+      await page.waitForTimeout(600);
+      expect(await countOpen(page)).toBe(1);
+      await press(1);
+      await expect.poll(() => countOpen(page)).toBe(0);
+      expect(problems).toEqual([]);
+      await close();
+    },
+  );
+
+  test("a scrollbar that takes room: the page stays as wide as it was", async () => {
+    // Playwright hides them.
+    const withBars = await chromium.launch({ ignoreDefaultArgs: ["--hide-scrollbars"] });
+    try {
+      const page = await withBars.newPage({ viewport: NARROW });
+      await page.goto(`${server.url}/dialog`, { waitUntil: "networkidle" });
+      const width = () => page.evaluate(() => document.body.getBoundingClientRect().width);
+      const before = await width();
+      expect(before).toBeLessThan(NARROW.width);
+      for (let times = 0; times < 2; times++) {
+        await button(page, "안내").click();
+        await expect.poll(() => countOpen(page)).toBe(1);
+        expect(await width()).toBe(before);
+        await page.keyboard.press("Escape");
+        await expect.poll(() => countOpen(page)).toBe(0);
+        expect(await width()).toBe(before);
+      }
+    } finally {
+      await withBars.close();
+    }
+  });
+
   test("one that starts open does so after the page has woken up, and the page waits behind", async () => {
     const { page, problems, close } = await open("/dialog?open");
     await expect.poll(() => countOpen(page)).toBe(1);
