@@ -223,14 +223,17 @@ function findMark(scroller: HTMLElement | null) {
   };
 }
 
-/** Is a part of the tab outside, although all of it would fit? */
-function isCutOff(scroller: HTMLElement, tab: Element | null) {
-  if (!tab) return false;
+function isInSight(scroller: HTMLElement, tab: Element) {
   const box = tab.getBoundingClientRect();
   const around = scroller.getBoundingClientRect();
   // Places are not always whole pixels.
-  const isOutside = box.left < around.left - 1 || box.right > around.right + 1;
-  return isOutside && box.width <= around.width;
+  return box.left >= around.left - 1 && box.right <= around.right + 1;
+}
+
+/** Is a part of the tab outside, although all of it would fit? */
+function isCutOff(scroller: HTMLElement, tab: Element | null) {
+  if (!tab || isInSight(scroller, tab)) return false;
+  return tab.getBoundingClientRect().width <= scroller.getBoundingClientRect().width;
 }
 
 /** Scrolls only as far as it takes to see the tab, and never the page. */
@@ -246,6 +249,17 @@ function reveal(scroller: HTMLElement, tab: Element | null) {
 }
 
 /**
+ * Has it moved since it was at `left`? Another size alone can only take it back to its new end.
+ * Counts down from 0 when the text runs from right to left.
+ */
+function isMoved(scroller: HTMLElement, left: number) {
+  const end = scroller.scrollWidth - scroller.clientWidth;
+  const expected = Math.min(Math.abs(left), end);
+  // Places are not always whole pixels.
+  return Math.abs(Math.abs(scroller.scrollLeft) - expected) > 1;
+}
+
+/**
  * Keeps the chosen tab and the one with focus in sight, and lets the mark slide to the chosen one.
  * CSS alone puts the mark where it belongs. This only makes it start from where the last one was,
  * so nothing can be left over.
@@ -256,6 +270,11 @@ function useMark(scroller: RefObject<HTMLElement | null>, pressed: Pressed) {
   const last = useRef<ReturnType<typeof findMark>>(undefined);
   /** Has the user scrolled away from the chosen tab, or from the one with focus? */
   const isAway = useRef(false);
+  /**
+   * Where the row was scrolled to when this last looked. Nothing while it is hidden: it says 0
+   * then, and the browser puts it back when it shows again.
+   */
+  const left = useRef<number>(undefined);
 
   // The behavior tells of a new value before React draws it, so the old mark is still there.
   useLayoutEffect(() => {
@@ -272,6 +291,7 @@ function useMark(scroller: RefObject<HTMLElement | null>, pressed: Pressed) {
     if (!scroller.current) return;
     isAway.current = false;
     reveal(scroller.current, scroller.current.querySelector("[data-selected]"));
+    left.current = scroller.current.clientWidth ? scroller.current.scrollLeft : undefined;
     const from = last.current;
     last.current = undefined;
     const to = findMark(scroller.current);
@@ -300,30 +320,39 @@ function useMark(scroller: RefObject<HTMLElement | null>, pressed: Pressed) {
     const list = node?.firstElementChild;
     if (!node || !list) return;
     const findChosen = () => node.querySelector("[data-selected]");
-    const measure = () => `${node.clientWidth} ${list.clientWidth}`;
-    let size = measure();
     // The browser scrolls by itself to what gets focus, but may leave a part of it outside. A
     // tab that is pressed must not move, or the press would end on another one.
     const findFocused = () => node.querySelector("[role=tab]:focus-visible");
+    const findKept = () => findFocused() ?? findChosen();
     const note = () => {
-      isAway.current = isCutOff(node, findFocused() ?? findChosen());
+      isAway.current = isCutOff(node, findKept());
+      left.current = node.scrollLeft;
     };
     const onFocusIn = () => {
       if (!pressed.current) reveal(node, findFocused());
       note();
     };
+    // The user can scroll it in the same frame in which its size changes.
+    const onScroll = () => {
+      if (left.current !== undefined && isMoved(node, left.current)) note();
+    };
     const observer = new ResizeObserver(() => {
-      size = measure();
-      if (isAway.current) return;
-      reveal(node, findChosen());
-      reveal(node, findFocused());
+      if (!node.clientWidth) {
+        left.current = undefined;
+        return;
+      }
+      onScroll();
+      // A wider screen can bring the tab back. From then on it is kept in sight again.
+      const kept = findKept();
+      if (kept && isInSight(node, kept)) isAway.current = false;
+      if (!isAway.current) {
+        reveal(node, findChosen());
+        reveal(node, findFocused());
+      }
+      left.current = node.scrollLeft;
     });
     observer.observe(node);
     observer.observe(list);
-    const onScroll = () => {
-      // Another size can scroll it as well, and the observer above has yet to hear of that.
-      if (size === measure()) note();
-    };
     node.addEventListener("scroll", onScroll, { passive: true });
     node.addEventListener("focusin", onFocusIn);
     return () => {
