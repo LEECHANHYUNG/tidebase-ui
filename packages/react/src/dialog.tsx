@@ -129,20 +129,22 @@ export function Dialog({ role = "dialog", children, ...options }: DialogProps) {
   );
 }
 
-type Renderable<Props, Rendered> =
-  | (Props & { children: ReactNode; render?: undefined })
-  | (Props & { children?: ReactNode } & Rendered);
-
-export type DialogTriggerProps = Renderable<
-  Omit<PropsOf<typeof Trigger>, "children" | "render">,
-  {
-    /**
-     * The button to draw, such as `<Button>Add</Button>`. It has to pass on every prop and end
-     * up as a `<button>`.
-     */
-    render: ReactElement;
-  }
->;
+export type DialogTriggerProps = Omit<PropsOf<typeof Trigger>, "children" | "render"> &
+  (
+    | {
+        /** What the button says. */
+        children: ReactNode;
+        render?: undefined;
+      }
+    | {
+        children?: ReactNode;
+        /**
+         * The button to draw, such as `<Button>Add</Button>`. It has to pass on every prop and
+         * end up as a `<button>`.
+         */
+        render: ReactElement;
+      }
+  );
 
 /** The button that opens the dialog. `onClick` runs once per press. */
 export const DialogTrigger: (props: DialogTriggerProps) => ReactNode = Trigger;

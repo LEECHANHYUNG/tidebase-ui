@@ -77,6 +77,7 @@ export const close = style({
 });
 
 export const title = style({
+  boxSizing: "border-box",
   margin: 0,
   color: text.neutral.default,
   fontFamily: "inherit",
