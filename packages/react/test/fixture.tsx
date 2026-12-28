@@ -33,11 +33,25 @@ import {
   TextField,
   Card as TideCard,
 } from "@tidebase-ui/react";
-import { Menu, MenuContent, MenuItem, MenuTrigger } from "@tidebase-ui/react/experimental";
+import {
+  Menu,
+  MenuCheckboxItem,
+  MenuContent,
+  MenuEmpty,
+  MenuGroup,
+  MenuItem,
+  MenuRadioGroup,
+  MenuRadioItem,
+  MenuSeparator,
+  MenuSub,
+  MenuSubTrigger,
+  MenuTrigger,
+} from "@tidebase-ui/react/experimental";
 import {
   Bus,
   ChartNoAxesColumn,
   Download,
+  Ellipsis,
   LayoutGrid,
   Menu as Lines,
   Plus,
@@ -66,6 +80,50 @@ export function TwoMenus({ onAction = () => {} }: { onAction?: (action: string) 
       <a href="#after">After</a>
       <p>Outside</p>
     </main>
+  );
+}
+
+/** A menu with every kind of item. */
+export function WholeMenu({ defaultOpen = false }: { defaultOpen?: boolean }) {
+  const nothing = () => {};
+  return (
+    <Menu defaultOpen={defaultOpen}>
+      <MenuTrigger
+        render={
+          <IconButton label="Entry" variant="subtle" tone="neutral">
+            <Ellipsis />
+          </IconButton>
+        }
+      />
+      <MenuContent>
+        <MenuItem onSelect={nothing}>Copy</MenuItem>
+        <MenuItem render={<a href="#history">History</a>} />
+        <MenuSub>
+          <MenuSubTrigger>Move to</MenuSubTrigger>
+          <MenuContent>
+            <MenuItem onSelect={nothing}>January</MenuItem>
+            <MenuSub>
+              <MenuSubTrigger>Earlier</MenuSubTrigger>
+              <MenuContent>
+                <MenuEmpty>No other months</MenuEmpty>
+              </MenuContent>
+            </MenuSub>
+          </MenuContent>
+        </MenuSub>
+        <MenuItem disabled onSelect={nothing}>
+          Delete
+        </MenuItem>
+        <MenuSeparator />
+        <MenuGroup label="Show">
+          <MenuCheckboxItem defaultChecked>Show weekends</MenuCheckboxItem>
+          <MenuCheckboxItem>Show holidays</MenuCheckboxItem>
+        </MenuGroup>
+        <MenuRadioGroup label="Order" defaultValue="new">
+          <MenuRadioItem value="new">Newest first</MenuRadioItem>
+          <MenuRadioItem value="old">Oldest first</MenuRadioItem>
+        </MenuRadioGroup>
+      </MenuContent>
+    </Menu>
   );
 }
 
@@ -749,6 +807,7 @@ export const Messages = () => (
 /** What the server can be asked to render. */
 export const fixtures = {
   menus: <TwoMenus />,
+  menu: <WholeMenu defaultOpen />,
   buttons: <Buttons />,
   iconButtons: <IconButtons />,
   icons: <Icons />,

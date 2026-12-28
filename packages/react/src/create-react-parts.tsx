@@ -7,6 +7,7 @@ import {
   type ReactNode,
   type Ref,
   type RefCallback,
+  type RefObject,
   use,
   useCallback,
   useId,
@@ -29,7 +30,10 @@ export type PartProps<
   Tag extends keyof HTMLElementTagNameMap,
   Written extends keyof PartAttributes = keyof PartAttributes,
 > = Omit<HTMLAttributes<HTMLElementTagNameMap[Tag]>, Written | "tabIndex"> &
-  Forbidden<Written> & { ref?: Ref<HTMLElementTagNameMap[Tag]> | undefined };
+  Forbidden<Written> & {
+    /** Receives the element that is drawn. */
+    ref?: Ref<HTMLElementTagNameMap[Tag]> | undefined;
+  };
 
 /**
  * In JSX any name with a hyphen passes, also one that is not in the type, so leaving those out
@@ -57,6 +61,20 @@ type WrittenOf<It> = It extends { attributes(options: never): infer Attributes }
   ? keyof Attributes & keyof PartAttributes
   : never;
 
+/** For a part that is more than a tag with attributes, such as one with a `render` prop. */
+export interface PartDrawing<Extra> {
+  /** What the part works on: a selector. On anything else it does nothing. */
+  selector?: string;
+  /**
+   * Draws the part. It is a hook, gets every prop that belongs on the tag, and those of `Extra`.
+   * `node` has to receive the tag. That can be another one later.
+   */
+  useDrawing(
+    props: Record<string, unknown> & Extra,
+    node: RefObject<HTMLElement | null>,
+  ): ReactNode;
+}
+
 /** What a part puts on its tag, under the names of React. */
 export type PartTag<Written extends keyof PartAttributes = keyof PartAttributes> = Pick<
   PartAttributes,
@@ -77,6 +95,20 @@ export interface ReactParts<Behavior extends Assembly, Options> {
   ): (
     props: PartProps<Tag, WrittenOf<Behavior["parts"][Name]>> &
       WithOptions<OptionsOf<Behavior["parts"][Name]>>,
+  ) => ReactNode;
+  /** The same, but drawn by the caller. `Extra` are the props that it adds. */
+  part<
+    Name extends keyof Behavior["parts"] & string,
+    Tag extends keyof HTMLElementTagNameMap,
+    Extra extends object,
+  >(
+    name: Name,
+    tag: Tag,
+    drawing: PartDrawing<Extra>,
+  ): (
+    props: PartProps<Tag, WrittenOf<Behavior["parts"][Name]>> &
+      WithOptions<OptionsOf<Behavior["parts"][Name]>> &
+      Extra,
   ) => ReactNode;
   /**
    * The same for a component that draws the tag by itself, such as a link of the product. All
@@ -131,7 +163,7 @@ export function createReactParts<Behavior extends Assembly, Options = void>(
   }
 
   // biome-ignore lint/correctness/noComponentHookFactories: called once per component, when its module loads.
-  function usePart(partName: string, options: unknown): PartTag {
+  function usePart(partName: string, options: unknown, selector = "*"): PartTag {
     const assembly = check(use(Context), `The "${partName}" part`);
     const current = assembly.parts[partName] as Part<unknown>;
     // Compared by value, so a part renders again when its own attributes change
@@ -140,19 +172,17 @@ export function createReactParts<Behavior extends Assembly, Options = void>(
     useSnapshot(assembly.subscribe, snapshot);
 
     const [connection] = useState(createConnection);
-    useLayoutEffect(() => connection.draw(current, options));
+    useLayoutEffect(() => connection.draw(current, options, selector));
     useLayoutEffect(() => connection.stop, [connection]);
     const { tabindex, ...attributes } = current.attributes(options);
     return { ...attributes, tabIndex: tabindex, ref: connection.ref };
   }
 
-  function part(partName: string, tag: keyof HTMLElementTagNameMap) {
+  type Given = { ref?: Ref<HTMLElement>; options?: unknown } & Record<string, unknown>;
+
+  function part(partName: string, tag: keyof HTMLElementTagNameMap, drawing?: PartDrawing<object>) {
     // biome-ignore lint/correctness/noComponentHookFactories: called once per part, when its module loads.
-    function PartComponent({
-      ref,
-      options,
-      ...props
-    }: { ref?: Ref<HTMLElement>; options?: unknown } & Record<string, unknown>) {
+    function PartComponent({ ref, options, ...props }: Given) {
       const { ref: connect, ...attributes } = usePart(partName, options);
       const setElement = useCallback(
         (node: HTMLElement | null) => {
@@ -164,8 +194,18 @@ export function createReactParts<Behavior extends Assembly, Options = void>(
       );
       return createElement(tag, { ...props, ...attributes, ref: setElement });
     }
-    PartComponent.displayName = `${name}.${partName}`;
-    return PartComponent;
+
+    // biome-ignore lint/correctness/noComponentHookFactories: called once per part, when its module loads.
+    function DrawnPart({ options, ...props }: Given) {
+      const { selector, useDrawing } = drawing as PartDrawing<object>;
+      const { ref: connect, ...attributes } = usePart(partName, options, selector);
+      const [node] = useState(() => passOn(connect));
+      return useDrawing({ ...props, ...attributes }, node);
+    }
+
+    return Object.assign(drawing ? DrawnPart : PartComponent, {
+      displayName: `${name}.${partName}`,
+    });
   }
 
   return { Root, part, usePart, useBehavior } as ReactParts<Behavior, Options>;
@@ -201,23 +241,30 @@ function useSnapshot<Value>(subscribe: Assembly["subscribe"], read: () => Value)
  */
 function createConnection() {
   let element: HTMLElement | null = null;
-  let wanted: { part: Part<unknown>; options: unknown; key: string | undefined } | undefined;
+  let wanted:
+    | { part: Part<unknown>; options: unknown; key: string | undefined; selector: string }
+    | undefined;
   let mounted:
     | (typeof wanted & { element: HTMLElement; unmount: ReturnType<Part["mount"]> })
     | undefined;
 
   function settle() {
+    const target = wanted && element?.matches(wanted.selector) ? element : null;
     if (
       mounted &&
-      mounted.element === element &&
+      mounted.element === target &&
       mounted.part === wanted?.part &&
       mounted.key === wanted.key
     )
       return;
     mounted?.unmount();
     mounted = undefined;
-    if (!element || !wanted) return;
-    mounted = { ...wanted, element, unmount: wanted.part.mount(element, wanted.options) };
+    if (!target || !wanted) return;
+    mounted = {
+      ...wanted,
+      element: target,
+      unmount: wanted.part.mount(target, wanted.options),
+    };
   }
 
   return {
@@ -227,13 +274,28 @@ function createConnection() {
       // that the old one is gone, so this waits for the new one.
       if (wanted) queueMicrotask(settle);
     },
-    draw(part: Part<unknown>, options: unknown) {
-      wanted = { part, options, key: JSON.stringify(options) };
+    /** The part does nothing on a tag that the selector leaves out. */
+    draw(part: Part<unknown>, options: unknown, selector: string) {
+      wanted = { part, options, key: JSON.stringify(options), selector };
       settle();
     },
     stop() {
       wanted = undefined;
       settle();
+    },
+  };
+}
+
+/** The same ref as an object, for whoever also has to read the tag. */
+function passOn(connect: RefCallback<HTMLElement>): RefObject<HTMLElement | null> {
+  let current: HTMLElement | null = null;
+  return {
+    get current() {
+      return current;
+    },
+    set current(node) {
+      current = node;
+      connect(node);
     },
   };
 }

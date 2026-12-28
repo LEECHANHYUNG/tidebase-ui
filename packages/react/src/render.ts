@@ -11,7 +11,9 @@ import {
   type SyntheticEvent,
   useCallback,
   useEffect,
+  useId,
 } from "react";
+import { PATIENCE } from "./behaviors/create-check.ts";
 
 type Props = Record<string, unknown>;
 
@@ -56,11 +58,19 @@ export function useRender(options: RenderOptions): ReactElement {
   const type = element?.type;
   const className = String(props.className ?? "");
 
+  const id = useId();
+
   useEffect(() => {
     if (process.env.NODE_ENV === "production" || !type) return;
-    const problem = findProblem(node.current, className, allowed);
-    if (problem) console.error(`<${component} render>: ${problem}`);
-  }, [type, component, allowed, className, node]);
+    const check = () => {
+      const problem = findProblem(node.current, id, className, allowed);
+      if (problem) console.error(`<${component} render>: ${problem}`);
+    };
+    if (node.current || findMarked(id)) return check();
+    // It may draw nothing yet.
+    const timer = setTimeout(check, PATIENCE);
+    return () => clearTimeout(timer);
+  }, [type, component, allowed, className, node, id]);
 
   const merged = {
     ...(element ? mergeProps(props, element.props) : props),
@@ -74,7 +84,7 @@ export function useRender(options: RenderOptions): ReactElement {
   if (!element) return createElement(tag, merged as ComponentProps<typeof tag>);
   return cloneElement(
     element,
-    process.env.NODE_ENV === "production" ? merged : { ...merged, [MARK]: "" },
+    process.env.NODE_ENV === "production" ? merged : { ...merged, [MARK]: id },
   );
 }
 
@@ -95,9 +105,18 @@ function keepFocus(event: SyntheticEvent) {
 /** Shows that an element passed on props it does not know. Only there in development. */
 const MARK = "data-tide-render";
 
-function findProblem(node: unknown, className: string, allowed: RenderOptions["allowed"]) {
+const findMarked = (id: string) => document.querySelector(`[${MARK}="${CSS.escape(id)}"]`);
+
+function findProblem(
+  node: unknown,
+  id: string,
+  className: string,
+  allowed: RenderOptions["allowed"],
+) {
   if (!(node instanceof Element)) {
-    return "the element does not pass on `ref`. Spread all props you get onto your tag.";
+    return findMarked(id)
+      ? "the element does not pass on `ref`. Spread all props you get onto your tag."
+      : "the element has not drawn a tag yet, or it does not pass on its props and `ref`. Spread all props you get onto your tag.";
   }
   const hasClasses = className.split(/\s+/).every((it) => !it || node.classList.contains(it));
   if (!node.hasAttribute(MARK) || !hasClasses) {

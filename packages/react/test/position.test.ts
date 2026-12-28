@@ -1,4 +1,4 @@
-import { expect, test } from "vitest";
+import { describe, expect, test } from "vitest";
 import { computePlacement, fixedOrigin, visibleArea } from "../src/behaviors/create-position.ts";
 
 const phone = { left: 0, top: 0, width: 390, height: 664 };
@@ -82,6 +82,79 @@ test("stays inside a zoomed-in view that no longer shows the anchor", () => {
   });
   expect(result.left).toBe(158);
   expect(result.top).toBe(308);
+});
+
+describe("next to the anchor, as for a submenu", () => {
+  const wide = { left: 0, top: 0, width: 1024, height: 768 };
+  const small = { width: 150, height: 200 };
+  const beside = { ...base, visible: wide, popup: small, side: "right" } as const;
+
+  test("lies on the side that was asked for, lined up with the top or the bottom", () => {
+    const anchor = button(300, 300);
+    expect(computePlacement({ ...beside, anchor })).toMatchObject({ left: 404, top: 300 });
+    expect(computePlacement({ ...beside, side: "left", anchor })).toMatchObject({ left: 146 });
+    expect(computePlacement({ ...beside, align: "end", anchor }).top).toBe(344 - 200);
+  });
+
+  test("goes to the other side where only that one has room", () => {
+    expect(computePlacement({ ...beside, anchor: button(900, 300) }).left).toBe(900 - 4 - 150);
+    expect(computePlacement({ ...beside, side: "left", anchor: button(20, 300) }).left).toBe(124);
+  });
+
+  test("moves up to stay on the screen, and can be as high as that", () => {
+    const result = computePlacement({ ...beside, anchor: button(300, 700) });
+    expect(result).toMatchObject({ left: 404, top: 768 - 8 - 200, maxHeight: 768 - 16 });
+  });
+
+  test.each([320, 390])("goes below where no side has room, %ipx wide", (width) => {
+    const visible = { ...phone, width };
+    // An item of a menu is as wide as the menu.
+    const item = (left: number, top: number) => ({ left, top, width: 200, height: 46 });
+    for (const side of ["left", "right"] as const) {
+      const it = { ...base, side, visible, alignOffset: -8 };
+      // Moving it along the edge was meant for lying next to the anchor.
+      expect(computePlacement({ ...it, anchor: item(90, 100) })).toMatchObject({
+        left: 90,
+        top: 150,
+      });
+      expect(computePlacement({ ...it, anchor: item(width - 200, 600) })).toMatchObject({
+        left: Math.min(width - 200, width - 8 - 180),
+        top: 600 - 4 - 200,
+      });
+    }
+  });
+
+  test("moves along the edge that it lines up with", () => {
+    const it = { ...beside, anchor: button(300, 300), alignOffset: -8 };
+    expect(computePlacement(it).top).toBe(292);
+    expect(computePlacement({ ...it, align: "end" }).top).toBe(344 + 8 - 200);
+    const below = { ...it, side: "bottom", alignOffset: 10 } as const;
+    expect(computePlacement(below).left).toBe(310);
+    expect(computePlacement({ ...below, edge: "right" }).left).toBe(400 - 10 - 150);
+  });
+});
+
+describe("a popup with a margin", () => {
+  const margin = { top: 10, bottom: 20, left: 30, right: 40 };
+
+  test("keeps it on the side of the anchor, and along the edge", () => {
+    const anchor = button(100, 100);
+    expect(computePlacement({ ...base, margin, anchor })).toMatchObject({ left: 130, top: 158 });
+    const above = computePlacement({ ...base, margin, side: "top", anchor: button(100, 400) });
+    expect(above.top).toBe(400 - 4 - 20 - 200);
+  });
+
+  test("counts it when it looks for room", () => {
+    // It fits below by 5px, but not with a margin of 10.
+    const anchor = button(100, 664 - 8 - 200 - 4 - 44 - 5);
+    expect(computePlacement({ ...base, anchor }).top).toBe(anchor.top + 48);
+    expect(computePlacement({ ...base, margin, anchor }).top).toBe(anchor.top - 4 - 20 - 200);
+  });
+
+  test("gives it up before it leaves the screen", () => {
+    const it = { ...base, margin: { ...margin, left: 300 }, anchor: button(100, 100) };
+    expect(computePlacement(it).left).toBe(390 - 8 - 180);
+  });
 });
 
 /** The `translate` that puts a fixed popup in place, from raw browser readings. */

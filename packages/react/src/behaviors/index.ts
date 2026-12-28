@@ -1,4 +1,18 @@
-export type { CloseReason, Popup, PopupOptions } from "./create-popup.ts";
+export type {
+  CloseReason,
+  MenuItemOptions,
+  MenuParts,
+  MenuPopupOptions,
+  OpenChangeDetails,
+  OpenOptions,
+  OpenReason,
+  Popup,
+  PopupName,
+  PopupOptions,
+  PopupSettings,
+  SubmenuParts,
+  SubmenuPopupOptions,
+} from "./create-popup.ts";
 export { createPopup } from "./create-popup.ts";
 export type { Position, PositionOptions } from "./create-position.ts";
 export { createPosition } from "./create-position.ts";
@@ -24,4 +38,6 @@ export type {
 export { createSelection } from "./create-selection.ts";
 export type { PanelItem, TabItem, TabPanels, TabPanelsOptions } from "./create-tab-panels.ts";
 export { createTabPanels } from "./create-tab-panels.ts";
+export type { Typeahead, TypeaheadOptions } from "./create-typeahead.ts";
+export { createTypeahead } from "./create-typeahead.ts";
 export type { Part, PartAttributes } from "./part.ts";

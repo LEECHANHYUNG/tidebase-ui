@@ -11,6 +11,7 @@ import BannerBasic from "./banner/basic";
 import BannerLater from "./banner/later";
 import BannerTone from "./banner/tone";
 import BehaviorsColorPicker from "./behaviors/color-picker";
+import BehaviorsPopup from "./behaviors/popup";
 import BottomTabsBasic from "./bottom-tabs/basic";
 import ButtonBasic from "./button/basic";
 import ButtonDisabled from "./button/disabled";
@@ -46,6 +47,14 @@ import ListItemBasic from "./list-item/basic";
 import ListItemButton from "./list-item/button";
 import ListItemCategory from "./list-item/category";
 import ListItemLinks from "./list-item/links";
+import MenuBasic from "./menu/basic";
+import MenuChoices from "./menu/choices";
+import MenuDisabled from "./menu/disabled";
+import MenuEmpty from "./menu/empty";
+import MenuIconButton from "./menu/icon-button";
+import MenuLinks from "./menu/links";
+import MenuOpen from "./menu/open";
+import MenuSubmenu from "./menu/submenu";
 import ProgressBarBarOnly from "./progress-bar/bar-only";
 import ProgressBarBasic from "./progress-bar/basic";
 import ProgressBarIndeterminate from "./progress-bar/indeterminate";
@@ -131,6 +140,14 @@ export const examples = {
   "list-item/button": ListItemButton,
   "list-item/amount-sign": ListItemAmountSign,
   "list-item/category": ListItemCategory,
+  "menu/basic": MenuBasic,
+  "menu/icon-button": MenuIconButton,
+  "menu/submenu": MenuSubmenu,
+  "menu/choices": MenuChoices,
+  "menu/links": MenuLinks,
+  "menu/disabled": MenuDisabled,
+  "menu/empty": MenuEmpty,
+  "menu/open": MenuOpen,
   "tabs/basic": TabsBasic,
   "tabs/value": TabsValue,
   "tabs/activation": TabsActivation,
@@ -153,6 +170,7 @@ export const examples = {
   "banner/tone": BannerTone,
   "banner/later": BannerLater,
   "behaviors/color-picker": BehaviorsColorPicker,
+  "behaviors/popup": BehaviorsPopup,
   "theme/picker": ThemePicker,
 } satisfies Record<string, ComponentType>;
 

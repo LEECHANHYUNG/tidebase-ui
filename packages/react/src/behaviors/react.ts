@@ -1,5 +1,6 @@
 export type {
   Assembly,
+  PartDrawing,
   PartProps,
   PartTag,
   ReactParts,
