@@ -270,8 +270,11 @@ function useMark(scroller: RefObject<HTMLElement | null>, pressed: Pressed) {
   const last = useRef<ReturnType<typeof findMark>>(undefined);
   /** Has the user scrolled away from the chosen tab, or from the one with focus? */
   const isAway = useRef(false);
-  /** Where the row was scrolled to when this last looked. */
-  const left = useRef(0);
+  /**
+   * Where the row was scrolled to when this last looked. Nothing while it is hidden: it says 0
+   * then, and the browser puts it back when it shows again.
+   */
+  const left = useRef<number>(undefined);
 
   // The behavior tells of a new value before React draws it, so the old mark is still there.
   useLayoutEffect(() => {
@@ -288,7 +291,7 @@ function useMark(scroller: RefObject<HTMLElement | null>, pressed: Pressed) {
     if (!scroller.current) return;
     isAway.current = false;
     reveal(scroller.current, scroller.current.querySelector("[data-selected]"));
-    left.current = scroller.current.scrollLeft;
+    left.current = scroller.current.clientWidth ? scroller.current.scrollLeft : undefined;
     const from = last.current;
     last.current = undefined;
     const to = findMark(scroller.current);
@@ -331,9 +334,13 @@ function useMark(scroller: RefObject<HTMLElement | null>, pressed: Pressed) {
     };
     // The user can scroll it in the same frame in which its size changes.
     const onScroll = () => {
-      if (isMoved(node, left.current)) note();
+      if (left.current !== undefined && isMoved(node, left.current)) note();
     };
     const observer = new ResizeObserver(() => {
+      if (!node.clientWidth) {
+        left.current = undefined;
+        return;
+      }
       onScroll();
       // A wider screen can bring the tab back. From then on it is kept in sight again.
       const kept = findKept();
