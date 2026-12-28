@@ -9,7 +9,7 @@ const MARKS = {
   iconButton: "icon-button_root",
   icon: "icon_root",
   menu: 'itemRole:"menuitem"',
-  popup: "A popup needs both its trigger",
+  popup: "content-hidden",
   toast: "toast_region",
 };
 
