@@ -84,12 +84,19 @@ function isFocusLost(): boolean {
 
 /** To there, or if it was in a menu that has closed, to the button of that. */
 function focusOn(target: Focusable | undefined) {
-  let it: Element | null = target ?? null;
-  while (it && !it.checkVisibility()) {
-    const popup: Element | null = it.closest("[popover][id]");
-    it = popup && document.querySelector(`[aria-controls~="${CSS.escape(popup.id)}"]`);
+  const ways: Element[] = target ? [target] : [];
+  const closed = new Set<Element>();
+  for (const it of ways) {
+    if (it.checkVisibility()) {
+      if (isFocusable(it)) it.focus({ preventScroll: true });
+      return;
+    }
+    const popup = it.closest("[popover][id]");
+    // What is in one of them can lead back to it. Looking twice would never end.
+    if (!popup || closed.has(popup)) continue;
+    closed.add(popup);
+    ways.push(...document.querySelectorAll(`[aria-controls~="${CSS.escape(popup.id)}"]`));
   }
-  if (isFocusable(it)) it.focus({ preventScroll: true });
 }
 
 /** A dialog that has opened while focus was on the toast, and has taken it. */

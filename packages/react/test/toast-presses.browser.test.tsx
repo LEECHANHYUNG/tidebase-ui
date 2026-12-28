@@ -497,6 +497,182 @@ function mouse([clientX, clientY]: Point, detail = 1) {
   };
 }
 
+describe("someone who goes on pressing", () => {
+  const press = (at: Point, detail: (times: number) => number, times: number) =>
+    mouse(at, detail(times)).press();
+
+  test.each([
+    ["each a click of its own", () => 1],
+    ["counted by the system", (times: number) => times],
+  ])("where a toast was presses what is there after a second, %s", async (_, detail) => {
+    const { undo } = await findPlaces();
+    const heard: number[] = [];
+    render(
+      <>
+        <button
+          type="button"
+          style={around(undo)}
+          onClick={() => heard.push(performance.now() - closedAt)}
+        >
+          More
+        </button>
+        <Toast />
+      </>,
+    );
+    showUndo();
+    await until(text, "Deleted");
+    press(undo, detail, 1);
+    const closedAt = performance.now();
+    for (let times = 2; times <= 14; times++) {
+      await wait(120);
+      press(undo, detail, times);
+    }
+    expect(heard.length).toBeGreaterThan(1);
+    expect(heard[0]).toBeGreaterThan(900);
+  });
+
+  test("for long before a toast comes there does not press its button", async () => {
+    const { undo } = await findPlaces();
+    const pressed = vi.fn();
+    render(
+      <>
+        <button type="button" style={around(undo)} onClick={pressed}>
+          Delete
+        </button>
+        <Toast />
+      </>,
+    );
+    await expect.element(page.getByRole("button", { name: "Delete" })).toBeVisible();
+    for (let times = 0; times < 8; times++) {
+      mouse(undo).press();
+      await wait(180);
+    }
+    expect(pressed).toHaveBeenCalledTimes(8);
+    const { onSelect } = showUndo();
+    await until(text, "Deleted");
+    for (let times = 0; times < 3; times++) {
+      mouse(undo).press();
+      await wait(100);
+    }
+    expect(onSelect).not.toHaveBeenCalled();
+  });
+
+  test("after a long press on its button does not press what is behind it", async () => {
+    const { undo } = await findPlaces();
+    const pressed = vi.fn();
+    render(
+      <>
+        <button type="button" style={around(undo)} onClick={pressed}>
+          Row
+        </button>
+        <Toast />
+      </>,
+    );
+    const { onSelect } = showUndo();
+    await until(text, "Deleted");
+    const it = finger(undo);
+    it.down();
+    await wait(1200);
+    it.up();
+    expect(onSelect).toHaveBeenCalledTimes(1);
+    await until(shown, null);
+    await wait(100);
+    const again = finger(undo);
+    again.down();
+    again.up();
+    expect(pressed).not.toHaveBeenCalled();
+  });
+
+  test.each(["{Enter}", " "])("the key %j presses what has focus after a second", async (key) => {
+    const pressed = vi.fn();
+    render(
+      <>
+        <button type="button" onClick={pressed}>
+          More
+        </button>
+        <Toast />
+      </>,
+    );
+    const more = page.getByRole("button", { name: "More" });
+    await expect.element(more).toBeVisible();
+    (more.element() as HTMLElement).focus();
+    showUndo();
+    await until(text, "Deleted");
+    await userEvent.keyboard("{F6}");
+    await userEvent.keyboard(TAB);
+    await userEvent.keyboard(key);
+    await userEvent.keyboard(key);
+    await expect.element(more).toHaveFocus();
+    expect(pressed).not.toHaveBeenCalled();
+    for (let times = 0; times < 12; times++) {
+      await wait(110);
+      await userEvent.keyboard(key);
+    }
+    expect(pressed).toHaveBeenCalled();
+  });
+});
+
+describe('a dialog with `closedby="any"`', () => {
+  async function openDialog() {
+    render(
+      <>
+        <Toast />
+        <dialog aria-label="Edit">Edit</dialog>
+      </>,
+    );
+    await expect.poll(() => document.querySelector("dialog")).not.toBeNull();
+    const dialog = document.querySelector("dialog")!;
+    dialog.setAttribute("closedby", "any");
+    const heard: string[] = [];
+    for (const type of ["cancel", "close"]) dialog.addEventListener(type, () => heard.push(type));
+    dialog.showModal();
+    return { dialog, heard };
+  }
+
+  test.each(["Undo", "Close"] as const)("stays open when %s is pressed twice", async (name) => {
+    const { undo, close } = await findPlaces();
+    const at = name === "Undo" ? undo : close;
+    const { dialog, heard } = await openDialog();
+    const { onSelect } = showUndo();
+    await until(() => dialog.contains(shown()), true);
+    await commands.pressAt(...at);
+    await until(shown, null);
+    for (let times = 0; times < 2; times++) {
+      await wait(120);
+      await commands.pressAt(...at);
+    }
+    await frames();
+    expect(onSelect).toHaveBeenCalledTimes(name === "Undo" ? 1 : 0);
+    expect([dialog.open, heard]).toEqual([true, []]);
+    // Whoever means it needs only one press.
+    await pause();
+    await commands.pressAt(...at);
+    await expect.poll(() => dialog.open).toBe(false);
+    expect(heard).toEqual(["cancel", "close"]);
+  });
+
+  test("closes at once with a press elsewhere, with Escape, or if the page asks it to", async () => {
+    const { undo } = await findPlaces();
+    const { dialog } = await openDialog();
+    for (const close of [
+      () => commands.pressAt(20, 20),
+      () => userEvent.keyboard("{Escape}"),
+      // Safari does not know it in every version.
+      async () => (dialog.requestClose ?? dialog.close).call(dialog),
+    ]) {
+      if (!dialog.open) dialog.showModal();
+      showUndo();
+      await until(() => dialog.contains(shown()), true);
+      await commands.pressAt(...undo);
+      await until(shown, null);
+      await commands.pressAt(...undo);
+      expect(dialog.open).toBe(true);
+      await close();
+      await expect.poll(() => dialog.open).toBe(false);
+    }
+  });
+});
+
 test("a double click that the system lets be slower is still one", async () => {
   const { undo } = await findPlaces();
   const pressed = vi.fn();
@@ -690,6 +866,63 @@ describe("the way back for focus", () => {
       await expect.element(shop).toHaveFocus();
     },
   );
+
+  test.each([
+    ["itself", "that shows it", false],
+    ["another one that is hidden as well", "that shows it", false],
+    ["itself", "nothing", true],
+    ["another one that is hidden as well", "nothing", true],
+  ])("from a popover with a button for %s, to %s", async (controlled, _, isLost) => {
+    const other = controlled === "itself" ? "own" : "other";
+    render(
+      <>
+        <div id="own" popover="manual">
+          <button type="button" aria-controls={other}>
+            Inside
+          </button>
+        </div>
+        <div id="other" popover="manual">
+          <button type="button" aria-controls="own">
+            In the other
+          </button>
+        </div>
+        {!isLost && (
+          <button type="button" aria-controls="own">
+            Outside
+          </button>
+        )}
+        <Toast />
+      </>,
+    );
+    await expect.poll(() => document.querySelector("#own")).not.toBeNull();
+    const own = document.querySelector<HTMLElement>("#own")!;
+    if (controlled === "itself") document.querySelector("#other")!.replaceChildren();
+    else if (!isLost) own.after(document.querySelector("#other")!);
+    own.showPopover();
+    own.querySelector("button")!.focus();
+    showUndo();
+    await until(text, "Deleted");
+    await userEvent.keyboard("{F6}");
+    await until(() => document.activeElement, shown());
+    own.hidePopover();
+    // One that never ends would take the whole tab with it, and this test could not say so.
+    let looks = 0;
+    const look = Element.prototype.checkVisibility;
+    vi.spyOn(Element.prototype, "checkVisibility").mockImplementation(function (this: Element, it) {
+      if (++looks > 1000) throw new Error("It never stops to look for the way back.");
+      return look.call(this, it);
+    });
+    try {
+      closeToast();
+      await until(shown, null);
+      await frames();
+    } finally {
+      vi.restoreAllMocks();
+    }
+    expect(looks).toBeLessThan(100);
+    const wanted = isLost ? document.body : page.getByText("Outside").element();
+    expect(document.activeElement).toBe(wanted);
+  });
 
   test("after two dialogs, one from the other, have taken it", async () => {
     render(

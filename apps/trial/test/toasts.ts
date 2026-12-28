@@ -1,4 +1,4 @@
-import { type Browser, chromium, type Page } from "playwright";
+import { type Browser, chromium, type Page, webkit } from "playwright";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import { startNext } from "./server";
 
@@ -153,6 +153,48 @@ export function checkToasts(mode: "dev" | "start") {
       await tapTwice();
       expect([await rows(), await isShown(page)]).toEqual([3, false]);
       await close();
+    },
+  );
+
+  // Safari closes it when the finger comes down, Chromium when it is lifted.
+  test.each([
+    ["Chromium", chromium],
+    ["Safari", webkit],
+  ])(
+    "two taps on its button leave a dialog open that a tap outside closes, in %s",
+    async (_, type) => {
+      const other = await type.launch();
+      try {
+        const page = await other.newPage({
+          viewport: { width: 390, height: 664 },
+          hasTouch: true,
+          isMobile: true,
+        });
+        await page.goto(`${server.url}/toast?tabs=no`, { waitUntil: "networkidle" });
+        const dialog = page.getByRole("dialog");
+        await page.evaluate(() =>
+          document.querySelector("dialog")!.setAttribute("closedby", "any"),
+        );
+        await button(page, "대화상자 열기").tap();
+        // Out of the way, so that only its backdrop is behind the toast.
+        await dialog.evaluate((it) => {
+          it.style.cssText = "margin: 0; top: 0; bottom: auto; max-height: 300px; overflow: auto";
+        });
+        await button(page, "대화상자에서 지우기").tap();
+        await settle(page);
+        const { x, y, width, height } = (await button(page, "되돌리기").boundingBox())!;
+        const tap = () => page.touchscreen.tap(x + width / 2, y + height / 2);
+        await tap();
+        await page.waitForTimeout(120);
+        await tap();
+        await page.waitForTimeout(200);
+        expect([await isShown(page), await dialog.isVisible()]).toEqual([false, true]);
+        await page.waitForTimeout(600);
+        await tap();
+        await expect.poll(() => dialog.isVisible()).toBe(false);
+      } finally {
+        await other.close();
+      }
     },
   );
 
