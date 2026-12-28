@@ -17,7 +17,7 @@ import {
   use,
   useState,
 } from "react";
-import { createPortal } from "react-dom";
+import { createPortal, flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { commands, page, userEvent } from "vitest/browser";
@@ -1095,6 +1095,39 @@ describe("a row that the user has scrolled", () => {
       .toBeTruthy();
     await settle();
     expect(isInSight("2월")).toBe(true);
+  });
+
+  test("stays there when a name changes in the same frame", async () => {
+    render(<Months />);
+    await expect.element(tab("1월")).toBeVisible();
+    await document.fonts.ready;
+    await settle();
+    // At once, so the browser cannot tell of the scrolling before the row has another size.
+    flushSync(() => {
+      scroller().scrollLeft = 150;
+      render(<Months first="1월 (12)" />);
+    });
+    expect(scroller().scrollLeft).toBe(150);
+    await settle();
+    expect(scroller().scrollLeft).toBe(150);
+  });
+
+  test("shorter names or a wider screen move it too, but that is not the user", async () => {
+    render(<Months value="12" first="A long name for a month" />);
+    await expect.element(tab("12월")).toBeInTheDocument();
+    await document.fonts.ready;
+    await settle();
+    const start = scroller().scrollLeft;
+    render(<Months value="12" />);
+    await settle();
+    await page.viewport(500, 664);
+    await settle();
+    expect(scroller().scrollLeft).toBeLessThan(start);
+    expect(isInSight("12월")).toBe(true);
+    await page.viewport(390, 664);
+    render(<Months value="12" first="A long name for a month" />);
+    await settle();
+    expect(isInSight("12월")).toBe(true);
   });
 
   test("a narrower screen does not push the chosen tab out", async () => {
