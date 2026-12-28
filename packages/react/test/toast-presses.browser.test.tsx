@@ -144,14 +144,25 @@ describe("a press on what comes under the mouse", () => {
     }
   });
 
+  test("after a key it is a new one, also at the same place", async () => {
+    const { undo } = await findPlaces();
+    render(<Toast />);
+    await commands.pressAt(...undo);
+    const { onSelect } = showUndo();
+    await until(text, "Deleted");
+    await userEvent.keyboard("{F6}");
+    await commands.pressAt(...undo);
+    expect(onSelect).toHaveBeenCalledTimes(1);
+  });
+
   test("a click without any pointer, as from a screen reader, runs at once", async () => {
     const { undo } = await findPlaces();
     for (const detail of [0, 1]) {
-      // The last press was far away, or nowhere.
-      await commands.pressAt(60, 50);
+      // Without a count it is no press, wherever the last one was. Else that has to be far away.
+      await commands.pressAt(...(detail === 0 ? undo : ([60, 50] as const)));
       const { onSelect } = showUndo();
       await until(text, "Deleted");
-      const [clientX, clientY] = detail === 0 ? [0, 0] : undo;
+      const [clientX, clientY] = undo;
       inToast("Undo").dispatchEvent(
         new MouseEvent("click", { bubbles: true, cancelable: true, detail, clientX, clientY }),
       );
