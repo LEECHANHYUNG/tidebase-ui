@@ -22,6 +22,13 @@ import {
   Card as TideCard,
 } from "@tidebase-ui/react";
 import {
+  Dialog,
+  DialogActions,
+  DialogClose,
+  DialogContent,
+  DialogDescription,
+  DialogTitle,
+  DialogTrigger,
   Menu,
   MenuCheckboxItem,
   MenuContent,
@@ -663,8 +670,28 @@ export const Messages = () => (
   </MessagesProvider>
 );
 
+/** A dialog with every part, as a question. */
+export const Question = ({ defaultOpen = false }: { defaultOpen?: boolean }) => (
+  <MessagesProvider messages={koMessages}>
+    <Dialog role="alertdialog" defaultOpen={defaultOpen}>
+      <DialogTrigger render={<Button tone="danger">Delete</Button>} />
+      <DialogContent>
+        <DialogTitle>Delete the entry?</DialogTitle>
+        <DialogClose />
+        <DialogDescription>It is gone for good.</DialogDescription>
+        <DialogActions>
+          <DialogClose render={<Button variant="subtle">Cancel</Button>} />
+          <Button tone="danger">Delete it</Button>
+        </DialogActions>
+      </DialogContent>
+    </Dialog>
+  </MessagesProvider>
+);
+
 /** What the server can be asked to render. */
 export const fixtures = {
+  question: <Question />,
+  openQuestion: <Question defaultOpen />,
   menus: <TwoMenus />,
   menu: <WholeMenu defaultOpen />,
   buttons: <Buttons />,

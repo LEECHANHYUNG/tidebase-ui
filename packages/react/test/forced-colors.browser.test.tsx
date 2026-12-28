@@ -21,7 +21,7 @@ import { Plus } from "lucide-react";
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
 import { commands, page, server, userEvent } from "vitest/browser";
 import "@tidebase-ui/react/styles.css";
-import { OwnIcon, WholeMenu } from "./fixture.tsx";
+import { OwnIcon, Question, WholeMenu } from "./fixture.tsx";
 import { TAB } from "./keys.ts";
 import { container, render } from "./render.tsx";
 
@@ -456,6 +456,22 @@ describe.skipIf(server.browser === "webkit")("high contrast mode", () => {
         expect([read("Canvas"), "rgba(0, 0, 0, 0)"]).not.toContain(outlineColor);
       }
     });
+  });
+
+  test("a dialog: its edge and the ring around itself show", async () => {
+    render(<Question defaultOpen />);
+    await expect.element(page.getByRole("alertdialog")).toBeVisible();
+    const dialog = page.getByRole("alertdialog").element() as HTMLElement;
+    const { borderStyle, borderColor, backgroundColor } = getComputedStyle(dialog);
+    expect([borderStyle, borderColor]).toEqual(["solid", read("CanvasText")]);
+    expect(backgroundColor).toBe(read("Canvas"));
+    await userEvent.keyboard(TAB);
+    dialog.focus();
+    const { outlineStyle, outlineColor } = getComputedStyle(dialog);
+    expect(outlineStyle).toBe("solid");
+    expect([read("Canvas"), "rgba(0, 0, 0, 0)"]).not.toContain(outlineColor);
+    const cross = dialog.querySelector("svg path") as SVGPathElement;
+    expect(getComputedStyle(cross).stroke).toBe(read("ButtonText"));
   });
 
   describe("a menu", () => {
