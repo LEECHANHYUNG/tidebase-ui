@@ -159,7 +159,8 @@ describe("a press on what comes under the mouse", () => {
     const { undo } = await findPlaces();
     for (const detail of [0, 1]) {
       // Without a count it is no press, wherever the last one was. Else that has to be far away.
-      await commands.pressAt(...(detail === 0 ? undo : ([60, 50] as const)));
+      const before: Point = detail === 0 ? undo : [60, 50];
+      await commands.pressAt(...before);
       const { onSelect } = showUndo();
       await until(text, "Deleted");
       const [clientX, clientY] = undo;
