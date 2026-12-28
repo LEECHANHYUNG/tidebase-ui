@@ -95,8 +95,19 @@ export function checkDialogs(mode: "dev" | "start") {
       await expect.poll(() => countOpen(page)).toBe(1);
       const end = page.locator("dialog:modal").getByRole("button", { name: "확인", exact: true });
       const box = (await end.boundingBox())!;
+      // It could also close, and open again with the press after that.
+      await page.evaluate(() => {
+        document.body.dataset.closed = "0";
+        const count = () => {
+          document.body.dataset.closed = `${Number(document.body.dataset.closed) + 1}`;
+        };
+        document.addEventListener("close", count, { capture: true });
+      });
+      const closed = () => page.evaluate(() => document.body.dataset.closed);
       await page.keyboard.press("Escape");
       await expect.poll(() => countOpen(page)).toBe(0);
+      // The browser says so only with the next picture, and that can take a while.
+      await expect.poll(closed).toBe("1");
       // What opens it is now where that button will be.
       await button(page, "안내").evaluate((it, { x, y, width, height }) => {
         const place = { position: "fixed", left: x, top: y, width, height, minWidth: 0 };
@@ -119,16 +130,9 @@ export function checkDialogs(mode: "dev" | "start") {
           ),
         );
       };
-      // It could also close, and open again with the press after that.
-      await page.evaluate(() => {
-        const count = () => {
-          document.body.dataset.closed = "yes";
-        };
-        document.addEventListener("close", count, { capture: true });
-      });
       await press(5);
       await page.waitForTimeout(600);
-      expect(await page.evaluate(() => document.body.dataset.closed)).toBeUndefined();
+      expect(await closed()).toBe("1");
       expect(await countOpen(page)).toBe(1);
       await press(1);
       await expect.poll(() => countOpen(page)).toBe(0);
