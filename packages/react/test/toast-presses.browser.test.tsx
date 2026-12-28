@@ -691,8 +691,9 @@ test("a double click that the system lets be slower is still one", async () => {
   await wait(700);
   mouse(undo, 2).press();
   expect(pressed).not.toHaveBeenCalled();
+  // But a third one is not, also if the system goes on to count.
   await wait(700);
-  mouse(undo).press();
+  mouse(undo, 3).press();
   expect(pressed).toHaveBeenCalledTimes(1);
   expect(onSelect).toHaveBeenCalledTimes(1);
 });
