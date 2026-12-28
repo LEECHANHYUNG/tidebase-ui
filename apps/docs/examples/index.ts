@@ -84,6 +84,8 @@ import TextFieldTypes from "./text-field/types";
 import TextFieldValue from "./text-field/value";
 import TextareaBasic from "./textarea/basic";
 import { ThemePicker } from "./theme/picker";
+import ToastBasic from "./toast/basic";
+import ToastUndo from "./toast/undo";
 
 /** Every example in the articles, by the path of its file. /checks/examples shows them all. */
 export const examples = {
@@ -156,6 +158,8 @@ export const examples = {
   "tabs/links": TabsLinks,
   "tabs/keep-mounted": TabsKeepMounted,
   "bottom-tabs/basic": BottomTabsBasic,
+  "toast/basic": ToastBasic,
+  "toast/undo": ToastUndo,
   "progress-bar/basic": ProgressBarBasic,
   "progress-bar/progress": ProgressBarProgress,
   "progress-bar/indeterminate": ProgressBarIndeterminate,

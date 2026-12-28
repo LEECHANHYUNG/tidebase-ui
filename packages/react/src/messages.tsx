@@ -15,6 +15,8 @@ export interface Messages {
   info: string;
   /** What screen readers say while something is still on its way. */
   loading: string;
+  /** What screen readers call the place where short messages show. */
+  notification: string;
   /** A share of nothing: a budget of 0 that money was spent on. */
   over100: string;
   /** What screen readers say while an action is running. */
@@ -36,6 +38,7 @@ const MessagesContext = createContext<Messages>({
   important: "Important",
   info: "Info",
   loading: "Loading",
+  notification: "Notification",
   over100: "Over 100%",
   pending: "In progress",
   required: "Required",

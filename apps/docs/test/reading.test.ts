@@ -85,7 +85,7 @@ test.each(named)(
   async ({ path, component }) => {
     const { page, close } = await open(url + path);
     const [first] = await codeOf(page);
-    // Among the imports at the very top. A menu also needs a button, which comes from elsewhere.
+    // Among the imports at the very top. A menu or a toast also needs a button, which comes from elsewhere.
     expect(first!.shown, path).toMatch(
       new RegExp(
         `^(?:import [^;]*;\\n)*import \\{[^}]*\\b${component}\\b[^}]*\\} from "@tidebase-ui/react`,

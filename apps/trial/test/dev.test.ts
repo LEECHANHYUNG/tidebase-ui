@@ -9,6 +9,7 @@ import { checkPages } from "./pages";
 import { checkStatuses } from "./statuses";
 import { checkTabs } from "./tabs";
 import { checkThemes } from "./themes";
+import { checkToasts } from "./toasts";
 
 // One after the other, because each of them starts a server.
 describe("pages", () => checkPages("dev"));
@@ -20,4 +21,5 @@ describe("choices", () => checkChoices("dev"));
 describe("lists", () => checkLists("dev"));
 describe("menus", () => checkMenus("dev"));
 describe("tabs", () => checkTabs("dev"));
+describe("toasts", () => checkToasts("dev"));
 describe("statuses", () => checkStatuses("dev"));
