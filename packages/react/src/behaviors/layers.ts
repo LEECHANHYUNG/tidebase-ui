@@ -1,4 +1,5 @@
 import { isComposing } from "../composition.ts";
+import { drawnParent } from "./drawn.ts";
 import { hasFocus, isFocusLost } from "./elements.ts";
 import { enterAtEnd, keepTabInside } from "./reachable.ts";
 
@@ -18,6 +19,8 @@ export interface Layer {
   noteFocus(): void;
   /** Moves focus to what opened it. True if that worked. */
   goBack(): boolean;
+  /** What it was opened from, if that was open itself. */
+  around: Layer | undefined;
 }
 
 /** A finger that moves further than this is scrolling, not pressing. */
@@ -39,9 +42,13 @@ const uncovered = () =>
     ),
   );
 
-/** The closest one that the element is in. */
-export const layerAround = (element: Element | undefined) =>
-  element && layers.findLast(({ content }) => content.contains(element));
+/** The closest one that the element is in, and that `content` was opened from. */
+export function layerAround(element: Element | undefined, content: HTMLElement): Layer | undefined {
+  const around = element && layers.findLast((it) => it.content.contains(element));
+  // Two dialogs can lead to each other. The way back is that of the first time.
+  for (let it = around; it; it = it.around) if (it.content === content) return it;
+  return around;
+}
 
 /** The ones whose content lies in there, the one on top first. */
 export const layersInside = (content: HTMLElement) =>
@@ -64,8 +71,11 @@ export function addLayer(layer: Layer): () => void {
   };
 }
 
-const isFrom = ({ trigger }: Layer, content: HTMLElement) =>
-  trigger !== undefined && content.contains(trigger);
+/** Those that were opened from there. For a moment, two dialogs can each have opened the other. */
+const openedFrom = (content: HTMLElement) =>
+  layers
+    .slice(layers.findIndex((it) => it.content === content) + 1)
+    .filter(({ trigger }) => trigger !== undefined && content.contains(trigger));
 
 /** Is it in the layer, or in one that was opened from there? */
 export function isWithin(layer: Pick<Layer, "trigger" | "content">, node: Node): boolean {
@@ -73,7 +83,7 @@ export function isWithin(layer: Pick<Layer, "trigger" | "content">, node: Node):
   return (
     content.contains(node) ||
     trigger?.contains(node) === true ||
-    layers.some((it) => it !== layer && isFrom(it, content) && isWithin(it, node))
+    openedFrom(content).some((it) => isWithin(it, node))
   );
 }
 
@@ -85,7 +95,7 @@ function isInside(layer: Layer, event: Event): boolean {
   return (
     [content, trigger, ...labels].some((it) => it && path.includes(it)) ||
     // Neither is one on something that was opened from there.
-    layers.some((it) => it !== layer && isFrom(it, content) && isInside(it, event))
+    openedFrom(content).some((it) => isInside(it, event))
   );
 }
 
@@ -117,19 +127,29 @@ function finishBackdropPress(layer: Layer, event: MouseEvent) {
   if (isPress && topLayer() === layer) layer.dismiss("outside-press");
 }
 
+function isDrawnIn(element: Element, around: Element): boolean {
+  for (let it: Element | null = element; it; it = drawnParent(it)) if (it === around) return true;
+  return false;
+}
+
 /**
  * Does the key belong to something on top that is none of these? The product, or another copy
  * of this package, can have opened a dialog, and the browser closes its own popovers.
  */
 function isForOthers(event: KeyboardEvent): boolean {
-  const target = event.composedPath()[0];
-  const modal = target instanceof Element ? target.closest("dialog:modal") : null;
-  if (modal && !layers.some(({ content }) => modal.contains(content))) return true;
+  // Also out of a shadow root.
+  const path = event.composedPath().filter((it) => it instanceof Element);
+  const modal = path.find((it) => it.matches("dialog:modal"));
+  if (modal && !layers.some(({ content }) => isDrawnIn(content, modal))) return true;
   const top = topLayer();
   if (event.key !== "Escape" || !top?.isModal) return false;
   // A modal closes those below it when it opens, except for the one that it lies in.
-  const popovers = document.querySelectorAll('[popover]:not([popover="manual"]):popover-open');
-  return [...popovers].some((it) => !it.contains(top.content));
+  const popovers = '[popover]:not([popover="manual"]):popover-open';
+  const all = [
+    ...document.querySelectorAll(popovers),
+    ...path.filter((it) => it.matches(popovers)),
+  ];
+  return all.some((it) => !isDrawnIn(top.content, it));
 }
 
 function dismissAll(outside: Layer[]) {

@@ -32,9 +32,11 @@ export function whenDrawn(element: Element, run: () => void): () => void {
     // It gets a size when it shows. The element itself may never have one.
     const observer = new ResizeObserver(look);
     observer.observe(hidden);
-    // Unless its size is fixed.
+    // Unless its size is fixed, or it has no box even then.
     const changes = new MutationObserver(look);
-    changes.observe(hidden, { attributes: true });
+    for (let it: Element | null = element; it; it = drawnParent(it)) {
+      changes.observe(it, { attributes: true });
+    }
     stop = () => {
       observer.disconnect();
       changes.disconnect();
@@ -43,3 +45,43 @@ export function whenDrawn(element: Element, run: () => void): () => void {
   wait();
   return () => stop();
 }
+
+/** Changes inline styles. The returned function brings back those that nobody has changed since. */
+export function override(element: HTMLElement, styles: Record<string, string>): () => void {
+  const { style } = element;
+  const changed = Object.entries(styles).map(([name, value]) => {
+    const before = [style.getPropertyValue(name), style.getPropertyPriority(name)] as const;
+    style.setProperty(name, value);
+    return { name, before, written: style.getPropertyValue(name) };
+  });
+  return () => {
+    for (const { name, before, written } of changed) {
+      if (style.getPropertyValue(name) === written) style.setProperty(name, ...before);
+    }
+    if (element.getAttribute("style") === "") element.removeAttribute("style");
+  };
+}
+
+/** What `display` is of the element and of everything around it. */
+export function displaysAround(element: Element): Map<Element, string> {
+  const displays = new Map<Element, string>();
+  for (let it: Element | null = element; it; it = drawnParent(it)) {
+    displays.set(it, getComputedStyle(it).display);
+  }
+  return displays;
+}
+
+/** Shows what is around the element, as it was when it could be seen. Returns the way back. */
+export function showAround(element: Element, seen?: Map<Element, string>): () => void {
+  const undo: (() => void)[] = [];
+  for (const [it, display] of displaysAround(element)) {
+    const before = seen?.get(it) ?? "block";
+    if (display !== "none" || before === "none") continue;
+    undo.push(override(it as HTMLElement, { display: before }));
+  }
+  return () => {
+    for (const it of undo) it();
+  };
+}
+
+export const isSeen = (element: Element) => element.checkVisibility({ visibilityProperty: true });

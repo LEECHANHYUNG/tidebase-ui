@@ -31,8 +31,9 @@ export const content = style({
   overflowX: "hidden",
   overflowY: "auto",
   outline: "none",
-  // Also where the page around it takes no presses.
+  // Also where the page around it takes no presses, or is hidden without the mouse.
   pointerEvents: "auto",
+  visibility: "visible",
   backgroundColor: bg.raised.default,
   boxShadow: vars.shadow.high,
   color: text.neutral.default,

@@ -76,6 +76,23 @@ export const glideMouse: BrowserCommand<
   }
 };
 
+/** Presses the only match, and what comes to that place, as often as asked and without a pause. */
+export const pressOften: BrowserCommand<[selector: string, times: number, delay?: number]> = async (
+  { page, iframe },
+  selector,
+  times,
+  delay = 60,
+) => {
+  const box = await iframe.locator(selector).boundingBox();
+  if (!box) throw new Error(`${selector} is not on the page.`);
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  for (let clickCount = 1; clickCount <= times; clickCount++) {
+    await page.mouse.down({ clickCount });
+    await page.mouse.up({ clickCount });
+    await page.waitForTimeout(delay);
+  }
+};
+
 /** What the pages of the tests load. Without the list Vite finds it late, and reloads them. */
 export const optimizeDeps = {
   include: [
@@ -116,7 +133,14 @@ export default defineConfig({
             screenshotFailures: false,
             provider: playwright(),
             instances: [{ browser, viewport: { width: 390, height: 664 } }],
-            commands: { renderOnServer, emulateMedia, holdMouse, releaseMouse, glideMouse },
+            commands: {
+              renderOnServer,
+              emulateMedia,
+              holdMouse,
+              releaseMouse,
+              glideMouse,
+              pressOften,
+            },
           },
         },
       },

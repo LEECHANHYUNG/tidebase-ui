@@ -140,10 +140,12 @@ describe("deleting a row from its menu", () => {
     );
   });
 
-  test("the last row is gone: on to what comes after the list", async () => {
+  test("the last row is gone: focus is on the list, and Tab goes on from there", async () => {
     render(<Rows kind="kept" delay={0} names={["Rent"]} />);
     await askFor("Rent");
     await userEvent.keyboard(`${TAB}{Enter}`);
+    await expect.poll(() => document.activeElement?.localName).toBe("ul");
+    await userEvent.keyboard(TAB);
     await expect.element(button("Add")).toHaveFocus();
   });
 

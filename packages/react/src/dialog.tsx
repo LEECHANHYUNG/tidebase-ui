@@ -91,7 +91,8 @@ interface DialogOwnProps {
   initialFocus?: RefObject<HTMLElement | null> | undefined;
   /**
    * What gets focus when it closes. Without it that is what had focus before. If that was
-   * deleted, it is the same button of the next row, or whatever is closest.
+   * deleted, it is the menu button of the next row, or whatever opened the same thing there.
+   * And if there is none, the list itself, where Enter does nothing.
    */
   returnFocus?: RefObject<HTMLElement | null> | undefined;
   /** A `<DialogContent>`, and a `<DialogTrigger>` if a button next to it opens it. */

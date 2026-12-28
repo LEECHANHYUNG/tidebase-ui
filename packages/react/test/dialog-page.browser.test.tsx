@@ -414,7 +414,9 @@ describe("after it has closed", () => {
     <div style={{ height: 5000 }}>
       {rows.map((name) => (
         <div key={name}>
-          <button onClick={() => set({ rows, open: true })}>{name}</button>
+          <button aria-haspopup="dialog" onClick={() => set({ rows, open: true })}>
+            {name}
+          </button>
         </div>
       ))}
       <Dialog open={open} onOpenChange={() => set({ rows, open: false })}>
@@ -440,10 +442,7 @@ describe("after it has closed", () => {
     window.scrollTo(0, 0);
   });
 
-  test.each([
-    ["nothing", false],
-    ["Add", true],
-  ])("the last row of the page goes: focus is on %s, not in the header", async (goal, hasAdd) => {
+  test("the last row of the page goes: focus is on the list, and not on some button", async () => {
     render(
       <Held initial={{ rows: ["a"], open: false }}>
         {({ rows, open }) => (
@@ -452,14 +451,14 @@ describe("after it has closed", () => {
               <a href="#home">Home</a>
             </header>
             <main>
-              <ul>
+              <ul aria-label="Entries">
                 {rows.map((name) => (
                   <li key={name}>
                     <button onClick={() => set({ rows, open: true })}>{name}</button>
                   </li>
                 ))}
               </ul>
-              {hasAdd && <button>Add</button>}
+              <button>Add</button>
             </main>
             <Dialog open={open}>
               <DialogContent aria-label="Question">
@@ -474,7 +473,9 @@ describe("after it has closed", () => {
     await button("Yes").click();
     await expect.poll(shown).toEqual([]);
     await settle();
-    expect(focused()).toBe(goal);
+    expect(focused()).toBe("Entries");
+    await userEvent.keyboard(TAB);
+    await expect.element(button("Add")).toHaveFocus();
   });
 
   test("rows go one after the other: on to the next one that is left", async () => {
@@ -493,7 +494,7 @@ describe("after it has closed", () => {
     render(
       <Held initial={{ open: false, busy: false }}>
         {({ open, busy }) => (
-          <>
+          <section aria-label="Draft">
             <button disabled={busy} onClick={() => set({ open: true, busy: false })}>
               Publish
             </button>
@@ -503,7 +504,7 @@ describe("after it has closed", () => {
                 <button onClick={() => set({ open: false, busy: true })}>Yes</button>
               </DialogContent>
             </Dialog>
-          </>
+          </section>
         )}
       </Held>,
     );
@@ -511,7 +512,7 @@ describe("after it has closed", () => {
     await button("Yes").click();
     await expect.poll(shown).toEqual([]);
     await settle();
-    expect(focused()).toBe("nothing");
+    expect(focused()).toBe("Draft");
   });
 
   test("in a shadow root: back, and on to the next row", async () => {

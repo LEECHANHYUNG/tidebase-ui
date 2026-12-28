@@ -1,3 +1,4 @@
+import { isSeen, override, showAround } from "./drawn.ts";
 import { hasFocus } from "./elements.ts";
 
 const CANDIDATES = [
@@ -15,11 +16,15 @@ const CANDIDATES = [
   "[tabindex]",
 ].join();
 
+/** Part of a drawing can have focus just as well, and does not differ in what is used here. */
+const isFocusable = (element: Element): element is HTMLElement =>
+  element instanceof HTMLElement || element instanceof SVGElement;
+
 /** What has focus, also inside of a shadow root. Nothing if it is only the page. */
 export function focusedElement(): HTMLElement | undefined {
   let active = document.activeElement;
   while (active?.shadowRoot?.activeElement) active = active.shadowRoot.activeElement;
-  return active instanceof HTMLElement && active !== document.body ? active : undefined;
+  return active && isFocusable(active) && active !== document.body ? active : undefined;
 }
 
 const isRadio = (element: Element): element is HTMLInputElement =>
@@ -43,7 +48,7 @@ function isPassedOver(element: Element): boolean {
 /** Does Tab stop at it? */
 export function isReachable(element: Element): element is HTMLElement {
   return (
-    element instanceof HTMLElement &&
+    isFocusable(element) &&
     element.matches(CANDIDATES) &&
     !element.matches(":disabled, [inert], [inert] *") &&
     !(element.hasAttribute("tabindex") && element.tabIndex < 0) &&
@@ -82,10 +87,18 @@ export function isInSight(element: Element): boolean {
 
 /** The page does not move if any of it can be seen already. True if it has focus now. */
 export function tryFocus(element: HTMLElement, { mayScroll = true } = {}): boolean {
+  const focus = () => element.focus({ preventScroll: !mayScroll || isInSight(element) });
+  if (isSeen(element)) focus();
+  // It can be one that shows only while it has focus. Not in these: they have to be opened.
+  else if (!element.closest("dialog:not([open]), [popover]:not(:popover-open)")) {
+    const hideAgain = [showAround(element), override(element, { visibility: "visible" })];
+    focus();
+    for (const it of hideAgain) it();
+  }
+  if (isSeen(element)) return hasFocus(element);
   // Some browsers say for a moment that something has focus which was just hidden.
-  if (!element.checkVisibility()) return false;
-  element.focus({ preventScroll: !mayScroll || isInSight(element) });
-  return hasFocus(element);
+  if (hasFocus(element)) element.blur();
+  return false;
 }
 
 /** Moves focus to where Tab comes in: the first thing, or the last one with Shift. */

@@ -1,85 +1,82 @@
+import { drawnParent, findHidden } from "./drawn.ts";
 import { isFocusLost } from "./elements.ts";
-import { focusedElement, isInSight, isReachable, tryFocus } from "./reachable.ts";
+import { focusedElement, isReachable, tryFocus } from "./reachable.ts";
 
-/** Pressing one of these by mistake does not change a value. */
-const SAFE = "a[href]:not([role]), button:not([role], [aria-pressed], [aria-checked])";
+/** Where something is on the page: what it lies in, from the inside to the outside. */
+type Place = { element: Element; parent: ParentNode | null; siblings: Element[] }[];
 
-/** Parts of the page that have nothing to do with a list next to them. */
-const ELSEWHERE = "main, nav, header, footer, aside";
-
-function safeOnesIn(node: Node): HTMLElement[] {
-  if (!(node instanceof HTMLElement)) return [];
-  const inside = [...node.querySelectorAll<HTMLElement>(SAFE)];
-  return node.matches(SAFE) ? [node, ...inside] : inside;
+function placeOf(element: Element): Place {
+  const place: Place = [];
+  for (let it: Element | null = element; it; it = drawnParent(it)) {
+    const parent = it.parentNode;
+    place.push({ element: it, parent, siblings: [...(parent?.children ?? [])] });
+  }
+  return place;
 }
 
-/** Where something was before it left the page. */
-interface Place {
-  parent: Node;
-  next: Node | null;
-  /** The name of the tag that has left. */
-  tag: string;
-  /** How many buttons and links came before it, in what has left. */
-  index: number;
-  /** What has come at the same moment. */
-  added: Set<Node>;
+/**
+ * The buttons in there that open the same kind of thing. All that Enter does on one of them is
+ * to open it. Not those in something that opens itself.
+ */
+function openersIn(row: Element, kind: string): Element[] {
+  const all = [...row.querySelectorAll(`[aria-haspopup="${CSS.escape(kind)}"]`)];
+  if (row.getAttribute("aria-haspopup") === kind) all.unshift(row);
+  return all.filter((it) => {
+    const around = it.closest('dialog, [popover], [role="menu"]');
+    return !around || !row.contains(around);
+  });
 }
 
-/** The children, the closest to where something was first, and those after it before the others. */
-function closestTo(parent: Element, next: Node | null): Element[] {
-  const siblings = [...parent.children];
-  while (next && !(next instanceof Element)) next = next.nextSibling;
-  const at = next ? siblings.indexOf(next) : siblings.length;
-  return [...siblings.slice(at), ...siblings.slice(0, at).reverse()];
-}
-
-/** Has something come right where it was? Then the product may show its next page. */
-function isReplaced({ parent, next, added }: Place): boolean {
-  const before = next ? next.previousSibling : parent.lastChild;
-  return before !== null && added.has(before);
-}
-
-/** The same button of the next row, or else of the one before. */
-function findInRows(place: Place): HTMLElement | undefined {
-  const { parent, next, tag, index, added } = place;
-  if (!(parent instanceof Element && parent.isConnected)) return undefined;
-  // Other tags are not only for rows. What is next to a page can be anything.
-  if (tag !== "li" && tag !== "tr" && isReplaced(place)) return undefined;
-  for (const row of closestTo(parent, next)) {
-    if (row.localName !== tag || added.has(row)) continue;
-    const all = safeOnesIn(row);
-    const same = all[index];
-    const found = same && isReachable(same) ? same : all.find(isReachable);
-    if (found) return found;
+/**
+ * What opens the same for the next row, or else for the one before, once that of `opener` is
+ * gone. Only if there is no doubt: every other button can do something at once.
+ */
+function findNextOpener(opener: Element, row: Element, rows: Element[]): HTMLElement | undefined {
+  const kind = opener.getAttribute("aria-haspopup");
+  if (!kind) return undefined;
+  const own = openersIn(row, kind);
+  const at = rows.indexOf(row);
+  for (const other of [...rows.slice(at + 1), ...rows.slice(0, at).reverse()]) {
+    if (!other.isConnected || other.localName !== row.localName) continue;
+    const all = openersIn(other, kind);
+    const found = all.length === own.length ? all[own.indexOf(opener)] : undefined;
+    if (found && isReachable(found)) return found;
   }
   return undefined;
 }
 
-const isAround = (part: Element | null, { parent }: Place) => !part || part.contains(parent);
+/** Has something else come right where it was? Then it is no row, but the next page. */
+function isReplaced({ element: row, parent, siblings: rows }: Place[number]): boolean {
+  const now = [...(parent?.children ?? [])];
+  const at = rows.indexOf(row);
+  const before = rows.slice(0, at).findLast((it) => now.includes(it));
+  const next = now[before ? now.indexOf(before) + 1 : 0];
+  return next !== undefined && !rows.includes(next);
+}
 
-/** After the last row, whatever is closest, if the user can see it and nothing has come instead. */
-function findNearby(place: Place, limit: Element): HTMLElement | undefined {
-  let { parent, next } = place;
-  const { added } = place;
-  if ([...added].some((it) => it.parentNode === parent)) return undefined;
-  while (parent instanceof Element && parent.isConnected) {
-    for (const it of closestTo(parent, next)) {
-      const found = safeOnesIn(it).find(
-        (one) => isAround(one.closest(ELSEWHERE), place) && isReachable(one) && isInSight(one),
-      );
-      if (found) return found;
-    }
-    if (parent === limit || !parent.parentNode) return undefined;
-    next = parent.nextSibling;
-    parent = parent.parentNode;
+/** Enter does nothing there, and Tab goes on from there. It can have focus only for that long. */
+function focusAround(element: Element): boolean {
+  let around: Element | null = element;
+  while (around && (!around.checkVisibility() || isReachable(around))) around = drawnParent(around);
+  if (!(around instanceof HTMLElement) || around === document.body) return false;
+  const target = around;
+  if (!target.hasAttribute("tabindex")) {
+    target.tabIndex = -1;
+    const clean = () => {
+      // It still has it when the user only goes to another window.
+      if (focusedElement() === target) return;
+      target.removeAttribute("tabindex");
+      target.removeEventListener("blur", clean);
+    };
+    target.addEventListener("blur", clean);
   }
-  return undefined;
+  return tryFocus(target, { mayScroll: false });
 }
 
 export interface WayBack {
   /**
    * Moves focus back. Should the place be taken away a little later, as when a server has
-   * deleted the row, focus moves on to what is next to it, unless the user has gone elsewhere.
+   * deleted the row, focus moves on to the next row, unless the user has gone elsewhere.
    */
   go(): boolean;
   stop(): void;
@@ -87,7 +84,6 @@ export interface WayBack {
 
 /** Something else that is open, and that this was opened from. */
 export interface Around {
-  content: HTMLElement;
   goBack(): boolean;
 }
 
@@ -100,76 +96,58 @@ export function createWayBack(
   trigger: () => HTMLElement | undefined,
   around: Around | undefined,
 ): WayBack {
-  const observer = new MutationObserver((records) => {
-    // The user can have scrolled on by now.
-    if (note(records) && goal && isFocusLost()) goOn({ mayScroll: false });
-  });
   let watched = opener;
-  let place: Place | undefined;
-  /** What got focus back. */
-  let goal: HTMLElement | undefined;
+  let place = opener && placeOf(opener);
   let listening: AbortController | undefined;
   const isFromTrigger = !opener || opener === trigger();
 
-  /** True if the element that is watched was taken away, or moved. */
-  function note(records: MutationRecord[]): boolean {
-    let isMoved = false;
-    for (const { target, removedNodes, nextSibling } of records) {
-      for (const node of removedNodes) {
-        const isOwn = watched !== undefined && node.contains(watched);
-        if (isOwn || (place && node.contains(place.parent))) {
-          isMoved = true;
-          const index = isOwn ? safeOnesIn(node).indexOf(watched as HTMLElement) : 0;
-          place = {
-            parent: target,
-            next: nextSibling,
-            tag: node.nodeName.toLowerCase(),
-            index: Math.max(index, 0),
-            added: new Set(records.flatMap((it) => [...it.addedNodes])),
-          };
-        } else if (place?.next === node) place.next = nextSibling;
-      }
-    }
-    return isMoved;
-  }
-
+  /** It cannot have focus any more. */
   function goOn(options?: { mayScroll: boolean }): boolean {
     stop();
-    if (watched?.isConnected && tryFocus(watched, options)) return true;
-    // What is still there, but out of use, says nothing about what is next to it.
-    const left = watched?.isConnected ? undefined : place;
-    const next = left && (findInRows(left) ?? findNearby(left, around?.content ?? document.body));
-    return (next && tryFocus(next, options)) || (around?.goBack() ?? false);
-  }
-
-  /** Changes in a shadow root are not told outside of it. */
-  function observe(element: HTMLElement) {
-    for (const root of new Set([document, element.getRootNode()])) {
-      observer.observe(root, { childList: true, subtree: true });
-    }
+    const at = place?.findIndex(({ element }) => element.isConnected) ?? -1;
+    const parent = place?.[at]?.element;
+    const row = place?.[at - 1];
+    // It is what covers the page that is gone, and not something in there.
+    const isShown = parent && !findHidden(parent);
+    if (!watched || !isShown) return around?.goBack() ?? false;
+    if (!row) return focusAround(drawnParent(parent) ?? parent);
+    if (isReplaced(row)) return false;
+    const next = findNextOpener(watched, row.element, row.siblings);
+    return (next && tryFocus(next, options)) || focusAround(parent);
   }
 
   function stop() {
-    observer.disconnect();
     listening?.abort();
   }
 
-  if (opener) observe(opener);
+  /** The row can be taken away a little later. */
+  function watch(element: HTMLElement) {
+    watched = element;
+    place = placeOf(element);
+    listening = new AbortController();
+    const { signal } = listening;
+    const observer = new MutationObserver(() => {
+      // The user can have scrolled on by now.
+      if (!element.isConnected && isFocusLost()) goOn({ mayScroll: false });
+    });
+    // Changes in a shadow root are not told outside of it.
+    for (const root of new Set([document, element.getRootNode()])) {
+      observer.observe(root, { childList: true, subtree: true });
+    }
+    signal.addEventListener("abort", () => observer.disconnect());
+    const always = { capture: true, signal };
+    document.addEventListener("focusin", () => focusedElement() !== element && stop(), always);
+    document.addEventListener("pointerdown", stop, always);
+  }
 
   return {
     stop,
     go() {
-      note(observer.takeRecords());
       stop();
-      for (const it of [wanted(), isFromTrigger ? trigger() : opener]) {
+      // Taken away together with the dialog, the trigger goes first. It is still on the page.
+      for (const it of [wanted(), (isFromTrigger && trigger()) || opener]) {
         if (!it?.isConnected || !tryFocus(it)) continue;
-        if (it !== watched) place = undefined;
-        [goal, watched] = [it, it];
-        listening = new AbortController();
-        const always = { capture: true, signal: listening.signal };
-        document.addEventListener("focusin", () => focusedElement() !== it && stop(), always);
-        document.addEventListener("pointerdown", stop, always);
-        observe(it);
+        watch(it);
         return true;
       }
       return goOn();

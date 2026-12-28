@@ -15,5 +15,7 @@ declare module "vitest/browser" {
     releaseMouse: () => Promise<void>;
     /** From one point of the page to another, in that many milliseconds. */
     glideMouse: (from: [number, number], to: [number, number], duration: number) => Promise<void>;
+    /** At one place, with that many milliseconds in between. */
+    pressOften: (selector: string, times: number, delay?: number) => Promise<void>;
   }
 }

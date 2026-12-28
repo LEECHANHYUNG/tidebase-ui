@@ -16,6 +16,7 @@ import { addLayer, isWithin, type Layer, layerAround, layersInside, topLayer } f
 import { closeModal, coverPage, isModal, showModal } from "./modal.ts";
 import type { Optional, Part, PartAttributes } from "./part.ts";
 import { HOVER_DELAY, isMouseMove, isOnTheWay, type Point, REST_DELAY } from "./pointing.ts";
+import { ignoreHeldKey, ignoreLatePresses } from "./presses.ts";
 import { findReachable, focusedElement, tryFocus } from "./reachable.ts";
 import { createWayBack, type WayBack } from "./way-back.ts";
 
@@ -107,8 +108,9 @@ export interface DialogSettings extends PopupSettings {
   initialFocus?: (() => HTMLElement | null | undefined) | undefined;
   /**
    * What gets focus when it closes. Without it that is what had focus before it opened. If
-   * that is gone, such as the menu of a row that was deleted, it is the same button of the
-   * next row, or whatever is closest.
+   * that is gone, such as the menu of a row that was deleted, it is the button of the next row
+   * that has the same `aria-haspopup`. And if there is none, what the row was in, where Enter
+   * does nothing.
    */
   returnFocus?: (() => HTMLElement | null | undefined) | undefined;
 }
@@ -267,64 +269,6 @@ const ANSWER_DELAY = 500;
 const NAMELESS_TRIGGER =
   "its trigger has no name for screen readers. Give it a text, or an `aria-label` if there is only an icon in it.";
 
-/** Keys that press something, or close it. */
-const PRESSES = new Set(["Enter", " ", "Escape"]);
-let ignoring: AbortController | undefined;
-
-/**
- * A key that is still down after it has moved focus, by choosing an item or by opening or
- * closing a dialog, must not press what has focus now, nor write into it. Firefox even clicks
- * a button when Space is let go. Without a key that is down, it ends with the next one.
- */
-function ignoreHeldKey() {
-  ignoring?.abort();
-  const listening = new AbortController();
-  ignoring = listening;
-  const always = { capture: true, signal: listening.signal };
-  const stop = () => listening.abort();
-  document.addEventListener(
-    "keydown",
-    (event) => {
-      if (!event.repeat) return stop();
-      if (!PRESSES.has(event.key)) return;
-      event.preventDefault();
-      event.stopImmediatePropagation();
-    },
-    always,
-  );
-  document.addEventListener(
-    "keyup",
-    (event) => {
-      if (!PRESSES.has(event.key)) return;
-      event.preventDefault();
-      stop();
-    },
-    always,
-  );
-  // Without `capture`, or every element that loses focus would end it.
-  window.addEventListener("blur", stop, { signal: listening.signal });
-}
-
-let ignoringClick: AbortController | undefined;
-
-/** The second half of a double click would press what a dialog has just covered, or left behind. */
-function ignoreHeldPress() {
-  ignoreHeldKey();
-  ignoringClick?.abort();
-  const listening = new AbortController();
-  ignoringClick = listening;
-  document.addEventListener(
-    "click",
-    (event) => {
-      listening.abort();
-      if (event.detail < 2) return;
-      event.preventDefault();
-      event.stopImmediatePropagation();
-    },
-    { capture: true, signal: listening.signal },
-  );
-}
-
 /**
  * Opens and closes something that lies on top of the page, moves focus there and back, and
  * says so to assistive technology.
@@ -393,6 +337,7 @@ export function createPopup(
   /** What had focus before a dialog opened, and the way back there. */
   let opener: HTMLElement | undefined;
   let wayBack: WayBack | undefined;
+  let layerBelow: Layer | undefined;
   /** What had focus last in a dialog. */
   let focusedLast: HTMLElement | undefined;
 
@@ -572,8 +517,9 @@ export function createPopup(
     stopWaiting?.();
     stopWaiting = undefined;
     const around = drawnParent(content);
-    const isHidden = dialog ? findHidden(around) : around?.closest("dialog:not([open])");
-    if (!around || !isHidden) return false;
+    if (!around || !findHidden(around)) return false;
+    // A menu can be open in what comes back later. It does not block anything.
+    if (menu && !around.closest("dialog:not([open])")) return false;
     stopWaiting = whenDrawn(around, sync);
     return true;
   }
@@ -606,7 +552,17 @@ export function createPopup(
     }
     shown = content;
     hadContent = true;
-    const around = layerAround(opener);
+    if (dialog) {
+      const around = layerAround(opener, content);
+      wayBack?.stop();
+      wayBack = createWayBack(
+        opener,
+        () => settings.returnFocus?.(),
+        () => trigger,
+        around,
+      );
+      layerBelow = around;
+    }
     const removeLayer = addLayer(layer(content));
     const stopSurface =
       trigger && menu ? position.start(trigger, content) : coverPage(content, hideWithPage);
@@ -617,16 +573,9 @@ export function createPopup(
       stopHidden();
     };
     if (dialog) {
-      ignoreHeldPress();
+      ignoreLatePresses();
       // Safari forgets this if it has not found out yet how far it was scrolled.
       if (!interrupted && content.scrollTop > 0) content.scrollTop = 0;
-      wayBack?.stop();
-      wayBack = createWayBack(
-        opener,
-        () => settings.returnFocus?.(),
-        () => trigger,
-        around,
-      );
       check.later();
     }
     menu?.typeahead?.reset();
@@ -661,7 +610,7 @@ export function createPopup(
     isLeaving = true;
     if (dialog || surface.isShown(closing)) surface.hide(closing);
     isLeaving = false;
-    if (dialog) ignoreHeldPress();
+    if (dialog) ignoreLatePresses();
     // From here a focus listener may open the popup again.
     if (!returnsFocus) wayBack?.stop();
     else if (wayBack) wayBack.go();
@@ -689,7 +638,9 @@ export function createPopup(
 
   function settleSoon() {
     queueMicrotask(() => {
-      if (interrupted && !shown && Boolean(trigger) !== Boolean(content)) close("unmount");
+      // A dialog can do without a trigger, and then nothing tells the two apart.
+      const isTorn = dialog ? trigger && !content : Boolean(trigger) !== Boolean(content);
+      if (interrupted && !shown && isTorn) close("unmount");
     });
   }
 
@@ -704,10 +655,11 @@ export function createPopup(
 
   /** Unless something in it has focus already. */
   function focusDialog(content: HTMLElement) {
-    if (hasFocus(content)) return;
+    const isDone = () => hasFocus(content) && focusedElement() !== content;
+    if (isDone()) return;
     const wanted = settings.initialFocus?.();
     if (wanted && content.contains(wanted)) tryFocus(wanted);
-    if (hasFocus(content)) return;
+    if (isDone() || (wanted === content && hasFocus(content))) return;
     const isAlert = role === "alertdialog";
     const found = findReachable(content, "first", (it) => closers.has(it) === isAlert);
     const { bottom } = content.getBoundingClientRect();
@@ -748,7 +700,8 @@ export function createPopup(
     if (event.relatedTarget instanceof Node) leave(event.relatedTarget);
   }
 
-  const layer = (content: HTMLElement): Layer => ({
+  const layer = (content: HTMLElement, back = wayBack): Layer => ({
+    around: layerBelow,
     trigger: menu ? trigger : opener,
     content,
     isModal: dialog !== undefined,
@@ -765,7 +718,7 @@ export function createPopup(
     enter(to) {
       if (!returnToChosen()) menu?.items.focus(to);
     },
-    goBack: () => (wayBack ? wayBack.go() : trigger !== undefined && tryFocus(trigger)),
+    goBack: () => (back ? back.go() : trigger !== undefined && tryFocus(trigger)),
     noteFocus() {
       hadFocus = hasFocus(content);
       if (hadFocus) focusedLast = focusedIn(content) ?? undefined;
@@ -833,7 +786,11 @@ export function createPopup(
           if (!parent || by !== "mouse") close("trigger");
         } else if (!isOff(element)) {
           // Safari leaves focus where it was, and this is where it has to come back to.
-          if (dialog) element.focus({ preventScroll: true });
+          if (dialog) {
+            element.focus({ preventScroll: true });
+            // What it shows can still be loading, and a second press would close it.
+            ignoreLatePresses();
+          }
           const isTouch = by === "touch" || by === "pen";
           const staysInField = isTouch && isTextField(document.activeElement);
           open("trigger", { focus: staysInField || (parent && by === "mouse") ? "keep" : "first" });
