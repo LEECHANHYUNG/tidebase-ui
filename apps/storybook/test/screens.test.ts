@@ -69,7 +69,7 @@ async function findViolations(page: Page, theme: Theme) {
 test("the stories of the summary are there", () => {
   expect(stories).toEqual(
     expect.arrayContaining(
-      ["default", "loading", "large-amounts", "over-budget", "long-english"].map(
+      ["default", "loading", "large-amounts", "over-budget", "nothing-spent", "long-english"].map(
         (it) => `screens-summary--${it}`,
       ),
     ),
@@ -207,6 +207,15 @@ test("a budget that is overspent says by how much", async () => {
   expect(text).toContain("남은 예산 0원 한 달 예산 1,000,000원");
   expect(text).toContain("예산보다 184,300원 더 썼어요");
   expect(text).not.toMatch(/[-−]\d|쓸 수 있어요/);
+  await page.close();
+});
+
+test("a month without expenses has a share of 0% for every category", async () => {
+  const { page } = await open("screens-summary--nothing-spent");
+  const text = await read(page);
+  expect(text).toContain("이번 달 쓴 돈 0원");
+  expect(text).not.toContain("NaN");
+  expect(text.match(/\d+(?=%)/g)).toEqual(["0", "0", "0", "0", "0"]);
   await page.close();
 });
 

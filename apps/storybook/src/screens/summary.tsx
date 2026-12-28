@@ -128,18 +128,20 @@ function LoadedShares({ texts, month }: { texts: Texts; month: Month }) {
   const percents = toPercents(categoryIds.map((id) => month.spent[id]));
   return (
     <>
-      {/* The list below says the same in words. */}
-      <div className={styles.shares} aria-hidden="true">
-        {categoryIds.map((id) => (
-          <span
-            key={id}
-            style={{
-              flexGrow: month.spent[id],
-              background: `var(--tide-color-category-${categories[id].color})`,
-            }}
-          />
-        ))}
-      </div>
+      {/* The list below says the same in words. Without expenses there is nothing to draw. */}
+      {percents.some((it) => it > 0) && (
+        <div className={styles.shares} aria-hidden="true">
+          {categoryIds.map((id) => (
+            <span
+              key={id}
+              style={{
+                flexGrow: month.spent[id],
+                background: `var(--tide-color-category-${categories[id].color})`,
+              }}
+            />
+          ))}
+        </div>
+      )}
       <ListItemGroup className={styles.list} aria-label={texts.summary.shares}>
         {categoryIds.map((id, index) => (
           <ListItem
