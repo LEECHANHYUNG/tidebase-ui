@@ -22,7 +22,7 @@ const wait = (time = 60) => new Promise((done) => setTimeout(done, time));
 const said = () => document.querySelector("[data-tide-announcer]")?.textContent ?? "";
 const alerts = () => [...document.querySelectorAll('[role="alert"]')].map((it) => it.textContent);
 const tab = (name: string) => page.getByRole("tab", { name, exact: true });
-const panel = () => container.querySelector("[role=tabpanel]:not([hidden])")!;
+const panel = () => container.querySelector<HTMLElement>("[role=tabpanel]:not([hidden])")!;
 const chosen = () => container.querySelector('[role=tab][aria-selected="true"]')?.textContent;
 const focused = () => document.activeElement as HTMLElement;
 
@@ -224,7 +224,7 @@ describe("content that is still loading", () => {
     render(<Months>{ui}</Months>);
     await expect.element(tab("B")).toBeVisible();
     await wait();
-    (panel() as HTMLElement).focus();
+    panel().focus();
     startTransition(finish);
     await expect.element(page.getByText("Rice 8,500")).toBeVisible();
     await wait();
