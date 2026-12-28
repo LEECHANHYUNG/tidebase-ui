@@ -17,7 +17,7 @@ import {
   use,
   useState,
 } from "react";
-import { createPortal } from "react-dom";
+import { createPortal, flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { commands, page, userEvent } from "vitest/browser";
@@ -1095,6 +1095,157 @@ describe("a row that the user has scrolled", () => {
       .toBeTruthy();
     await settle();
     expect(isInSight("2월")).toBe(true);
+  });
+
+  test("stays there when a name changes in the same frame", async () => {
+    render(<Months />);
+    await expect.element(tab("1월")).toBeVisible();
+    await document.fonts.ready;
+    await settle();
+    // At once, so the browser cannot tell of the scrolling before the row has another size.
+    flushSync(() => {
+      scroller().scrollLeft = 150;
+      render(<Months first="1월 (12)" />);
+    });
+    expect(scroller().scrollLeft).toBe(150);
+    await settle();
+    expect(scroller().scrollLeft).toBe(150);
+  });
+
+  test("shorter names or a wider screen move it too, but that is not the user", async () => {
+    render(<Months value="12" first="A long name for a month" />);
+    await expect.element(tab("12월")).toBeInTheDocument();
+    await document.fonts.ready;
+    await settle();
+    const start = scroller().scrollLeft;
+    render(<Months value="12" />);
+    await settle();
+    await page.viewport(500, 664);
+    await settle();
+    expect(scroller().scrollLeft).toBeLessThan(start);
+    expect(isInSight("12월")).toBe(true);
+    await page.viewport(390, 664);
+    render(<Months value="12" first="A long name for a month" />);
+    await settle();
+    expect(isInSight("12월")).toBe(true);
+  });
+
+  test.each([
+    ["6", "end", 9999],
+    ["12", "start", 0],
+  ])(
+    "a phone that is turned and turned back shows tab %s again, from the %s",
+    async (value, _side, left) => {
+      await page.viewport(200, 664);
+      render(<Months value={value} />);
+      await expect.element(tab(`${value}월`)).toBeInTheDocument();
+      await document.fonts.ready;
+      await settle();
+      scroller().scrollLeft = left;
+      await settle();
+      expect(isInSight(`${value}월`)).toBe(false);
+      await page.viewport(1000, 664);
+      await settle();
+      expect(scroller().scrollWidth).toBe(scroller().clientWidth);
+      await page.viewport(200, 664);
+      await settle();
+      expect(isInSight(`${value}월`)).toBe(true);
+    },
+  );
+
+  test("stays there on a screen that shows only a part of the chosen tab", async () => {
+    const name = "A long name for a month";
+    render(<Months first={name} />);
+    await expect.element(tab(name)).toBeVisible();
+    await document.fonts.ready;
+    await settle();
+    scroller().scrollLeft = 9999;
+    await settle();
+    // Wider than the row is now, so the tab can never be in sight as a whole.
+    await page.viewport(120, 664);
+    await settle();
+    expect(boxOf(tab(name).element()).width).toBeGreaterThan(boxOf(scroller()).width);
+    expect(isInSight(name)).toBe(false);
+    expect(scroller().scrollLeft).toBeGreaterThan(300);
+  });
+
+  describe("in a panel that was hidden for a while", () => {
+    const Page = ({
+      view = "months",
+      ...props
+    }: { view?: string } & Parameters<typeof Months>[0]) => (
+      <Tabs value={view}>
+        <TabsList aria-label="Pages">
+          <TabsTab value="months">Months</TabsTab>
+          <TabsTab value="other">Other</TabsTab>
+        </TabsList>
+        <TabsPanel value="months" keepMounted>
+          <Months {...props} />
+        </TabsPanel>
+        <TabsPanel value="other">other</TabsPanel>
+      </Tabs>
+    );
+    const row = () => container.querySelector("[role=tablist][aria-label=Months]")!.parentElement!;
+    const isShown = (name: string) => {
+      const [box, around] = [boxOf(tab(name).element()), boxOf(row())];
+      return box.width > 0 && box.left >= around.left - 0.5 && box.right <= around.right + 0.5;
+    };
+    const start = async (props: Parameters<typeof Months>[0]) => {
+      render(<Page {...props} />);
+      await expect.element(tab(`${props.value}월`)).toBeInTheDocument();
+      await document.fonts.ready;
+      await settle();
+    };
+    const hide = async (props: Parameters<typeof Months>[0]) => {
+      render(<Page view="other" {...props} />);
+      await expect.poll(() => row().clientWidth).toBe(0);
+      await settle();
+    };
+
+    test("the chosen tab is in sight on a screen that got narrower", async () => {
+      await page.viewport(500, 664);
+      await start({ value: "12" });
+      expect(isShown("12월")).toBe(true);
+      await hide({ value: "12" });
+      await page.viewport(390, 664);
+      await settle();
+      render(<Page value="12" />);
+      await settle();
+      expect(isShown("12월")).toBe(true);
+    });
+
+    test("so is one that the product chose meanwhile", async () => {
+      await start({ value: "12" });
+      await hide({ value: "12" });
+      await hide({ value: "1" });
+      render(<Page value="1" />);
+      await settle();
+      expect(isShown("1월")).toBe(true);
+    });
+
+    test("so it is when a name got longer meanwhile", async () => {
+      const first = "A long name for a month";
+      await start({ value: "12" });
+      await hide({ value: "12" });
+      await hide({ value: "12", first });
+      render(<Page value="12" first={first} />);
+      await settle();
+      expect(isShown("12월")).toBe(true);
+    });
+
+    test("the row is where the user left it, also when a name changes after", async () => {
+      await start({ value: "1" });
+      row().scrollLeft = 150;
+      await settle();
+      expect(isShown("1월")).toBe(false);
+      await hide({ value: "1" });
+      render(<Page value="1" />);
+      await settle();
+      expect(row().scrollLeft).toBe(150);
+      render(<Page value="1" first="1월 (12)" />);
+      await settle();
+      expect(row().scrollLeft).toBe(150);
+    });
   });
 
   test("a narrower screen does not push the chosen tab out", async () => {

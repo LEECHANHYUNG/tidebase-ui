@@ -1,29 +1,23 @@
-import {
-  type Browser,
-  type BrowserContextOptions,
-  type BrowserType,
-  chromium,
-  firefox,
-  type Page,
-  webkit,
-} from "playwright";
+import type { BrowserContextOptions, Page } from "playwright";
 import { afterAll, beforeAll, expect, test } from "vitest";
+import { type Browsers, closeBrowsers, startBrowsers } from "./browsers";
 import { startNext } from "./server";
 
 export function checkAmounts(mode: "dev" | "start") {
   let server: Awaited<ReturnType<typeof startNext>>;
-  let browser: Browser;
+  let browsers: Browsers;
 
   beforeAll(async () => {
-    [server, browser] = await Promise.all([startNext(mode), chromium.launch()]);
+    server = await startNext(mode);
+    browsers = await startBrowsers(server.url);
   });
   afterAll(async () => {
-    await browser?.close();
+    await closeBrowsers(browsers);
     await server?.stop();
   });
 
-  async function visit(options: BrowserContextOptions = {}, other?: Browser) {
-    const context = await (other ?? browser).newContext({
+  async function visit(options: BrowserContextOptions = {}, name: keyof Browsers = "Chromium") {
+    const context = await browsers[name].newContext({
       viewport: { width: 390, height: 664 },
       ...options,
     });
@@ -66,33 +60,29 @@ export function checkAmounts(mode: "dev" | "start") {
   );
 
   // The server only knows what Node knows. What the browser prefers must not change the page.
-  const everywhere: [string, BrowserType, string][] = [
-    ["Chromium", chromium, "de-DE"],
-    ["Chromium", chromium, "ar-EG"],
-    ["Firefox", firefox, "fr-FR"],
-    ["Safari", webkit, "fr-FR"],
+  const everywhere: [keyof Browsers, string][] = [
+    ["Chromium", "de-DE"],
+    ["Chromium", "ar-EG"],
+    ["Firefox", "fr-FR"],
+    ["Safari", "fr-FR"],
   ];
   test.each(everywhere)(
     "in %s, a browser in another language shows the same amounts",
-    async (_name, type, locale) => {
-      const other = await type.launch();
-      try {
-        const { page, problems } = await visit({ locale }, other);
-        await page.goto(`${server.url}/amount`, { waitUntil: "networkidle" });
-        await expect.poll(() => isReady(page)).toBe(true);
-        expect(await page.evaluate(() => navigator.language)).toBe(locale);
-        // Or else the browser would write amounts as here, and nothing was tested.
-        expect(await page.evaluate(() => (12345678.5).toLocaleString())).not.toBe("12,345,678.5");
-        expect(await page.getByLabel("좁은 카드").inputValue()).toBe("12,345,678");
-        expect(await trip(page).inputValue()).toBe("12.50");
-        await amount(page).click();
-        await page.keyboard.type("1234567");
-        expect(await amount(page).inputValue()).toBe("1,234,567");
-        // React says so when the page of the server was another one.
-        expect(problems).toEqual([]);
-      } finally {
-        await other.close();
-      }
+    async (name, locale) => {
+      const { context, page, problems } = await visit({ locale }, name);
+      await page.goto(`${server.url}/amount`, { waitUntil: "networkidle" });
+      await expect.poll(() => isReady(page)).toBe(true);
+      expect(await page.evaluate(() => navigator.language)).toBe(locale);
+      // Or else the browser would write amounts as here, and nothing was tested.
+      expect(await page.evaluate(() => (12345678.5).toLocaleString())).not.toBe("12,345,678.5");
+      expect(await page.getByLabel("좁은 카드").inputValue()).toBe("12,345,678");
+      expect(await trip(page).inputValue()).toBe("12.50");
+      await amount(page).click();
+      await page.keyboard.type("1234567");
+      expect(await amount(page).inputValue()).toBe("1,234,567");
+      // React says so when the page of the server was another one.
+      expect(problems).toEqual([]);
+      await context.close();
     },
   );
 
@@ -128,13 +118,10 @@ export function checkAmounts(mode: "dev" | "start") {
 
   // People read these numbers on a phone. After an action React resets the form, and browsers
   // then put new text into an <output>.
-  test.each<[string, BrowserType]>([
-    ["Firefox", firefox],
-    ["Safari", webkit],
-  ])("in %s, the page shows every answer of the server", async (_name, type) => {
-    const other = await type.launch();
-    try {
-      const { page, problems } = await visit({}, other);
+  test.each(["Firefox", "Safari"] as const)(
+    "in %s, the page shows every answer of the server",
+    async (name) => {
+      const { context, page, problems } = await visit({}, name);
       await page.goto(`${server.url}/amount`, { waitUntil: "networkidle" });
       for (const [count, digits] of ["500", "600", "700"].entries()) {
         await amount(page).fill(digits);
@@ -143,10 +130,9 @@ export function checkAmounts(mode: "dev" | "start") {
         await expect.poll(() => said(page, "받은 답")).toBe(`${count + 1}번`);
       }
       expect(problems).toEqual([]);
-    } finally {
-      await other.close();
-    }
-  });
+      await context.close();
+    },
+  );
 
   test("text that is dropped on it is read like a paste", async () => {
     const { context, page, problems } = await visit();

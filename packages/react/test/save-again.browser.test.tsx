@@ -14,7 +14,6 @@ import { flushSync } from "react-dom";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import "@tidebase-ui/react/styles.css";
-import { pressSave } from "./press.ts";
 import { container, render } from "./render.tsx";
 
 // Someone saves, the form is empty again, and they enter the same once more. The product holds
@@ -246,7 +245,7 @@ const kinds: Record<string, Kind<any>> = {
 };
 
 const sends = {
-  "the button": pressSave,
+  "the button": () => page.getByRole("button", { name: "Save" }).click(),
   Enter: async () => {
     tag().focus();
     await userEvent.keyboard("{Enter}");

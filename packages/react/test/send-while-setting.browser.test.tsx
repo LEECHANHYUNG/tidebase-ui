@@ -15,7 +15,6 @@ import { beforeEach, describe, expect, test, vi } from "vitest";
 import { page, server, userEvent } from "vitest/browser";
 import "@tidebase-ui/react/styles.css";
 import { send as sendToBrowser, UNDO } from "./amount.ts";
-import { pressSave } from "./press.ts";
 import { container, render, watchProblems } from "./render.tsx";
 
 // The product holds the value. In one function it sets values, sends the form and changes other
@@ -1172,7 +1171,7 @@ describe("the product sends another form of the page", () => {
       await isReady(kind, start);
       await kind.act();
       await settle();
-      await pressSave();
+      await page.getByRole("button", { name: "Save" }).click();
       await settle();
       expect(otherSent.mock.calls).toEqual([[right]]);
       expect(state(kind)).toEqual(all(right));
@@ -1187,7 +1186,7 @@ describe("the product sends another form of the page", () => {
       }
       await kind.act();
       await expect.poll(kind.shown).toBe(right);
-      await pressSave();
+      await page.getByRole("button", { name: "Save" }).click();
       await settle();
       expect(state(kind)).toEqual(all(old));
       expect(heard).toHaveBeenCalledTimes(1);

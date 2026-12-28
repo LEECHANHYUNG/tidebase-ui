@@ -150,6 +150,13 @@ export const optimizeDeps = {
   ],
 };
 
+/**
+ * Firefox opens a list of what was sent before under a text field, about 50 ms after something is
+ * typed. A press that arrives at that moment never reaches the page, only its end does. Nobody is
+ * that fast, but a test is.
+ */
+const launchOptions = { firefoxUserPrefs: { "browser.formfill.enable": false } };
+
 /** Chromium, unless a script asks for "firefox" or "webkit". */
 const browser = (process.env.TEST_BROWSER ?? "chromium") as "chromium" | "firefox" | "webkit";
 
@@ -174,7 +181,7 @@ export default defineConfig({
             enabled: true,
             headless: true,
             screenshotFailures: false,
-            provider: playwright(),
+            provider: playwright({ launchOptions }),
             instances: [{ browser, viewport: { width: 390, height: 664 } }],
             commands: {
               renderOnServer,

@@ -27,7 +27,6 @@ import "pretendard/dist/web/variable/pretendardvariable-dynamic-subset.css";
 import { box, look, paste, put, REDO, send, tag, UNDO } from "./amount.ts";
 import { expectAccessible } from "./axe.ts";
 import { AmountFields, AmountsFromServer } from "./fixture.tsx";
-import { pressSave } from "./press.ts";
 import { container, hydrate, hydrateFully, render, watchProblems } from "./render.tsx";
 
 type Props = ComponentProps<typeof AmountField>;
@@ -1333,7 +1332,7 @@ describe("a form", () => {
         await put("|");
         await paste("8500");
         await expect.element(box()).toHaveValue("8,500");
-        await pressSave();
+        await page.getByRole("button", { name: "Save" }).click();
         await settle();
         expect(saved.mock.calls).toEqual(Array(times).fill(["8500", "8,500", 8500]));
         expect([tag().value, sent()]).toEqual(["", ""]);

@@ -1,29 +1,23 @@
-import {
-  type Browser,
-  type BrowserContextOptions,
-  type BrowserType,
-  chromium,
-  firefox,
-  type Page,
-  webkit,
-} from "playwright";
+import type { BrowserContextOptions, Page } from "playwright";
 import { afterAll, beforeAll, expect, test } from "vitest";
+import { type Browsers, closeBrowsers, startBrowsers } from "./browsers";
 import { startNext } from "./server";
 
 export function checkChecks(mode: "dev" | "start") {
   let server: Awaited<ReturnType<typeof startNext>>;
-  let browser: Browser;
+  let browsers: Browsers;
 
   beforeAll(async () => {
-    [server, browser] = await Promise.all([startNext(mode), chromium.launch()]);
+    server = await startNext(mode);
+    browsers = await startBrowsers(server.url);
   });
   afterAll(async () => {
-    await browser?.close();
+    await closeBrowsers(browsers);
     await server?.stop();
   });
 
-  async function visit(options: BrowserContextOptions = {}, other?: Browser) {
-    const context = await (other ?? browser).newContext({
+  async function visit(options: BrowserContextOptions = {}, name: keyof Browsers = "Chromium") {
+    const context = await browsers[name].newContext({
       viewport: { width: 390, height: 664 },
       ...options,
     });
@@ -47,61 +41,58 @@ export function checkChecks(mode: "dev" | "start") {
       Object.keys(it).some((key) => key.startsWith("__react")),
     );
 
-  const everywhere: [string, BrowserType, string][] = [
-    ["Chromium", chromium, "/check"],
-    ["Chromium", chromium, "/check?theme=dark"],
-    ["Firefox", firefox, "/check"],
-    ["Safari", webkit, "/check"],
+  const everywhere: [keyof Browsers, string][] = [
+    ["Chromium", "/check"],
+    ["Chromium", "/check?theme=dark"],
+    ["Firefox", "/check"],
+    ["Safari", "/check"],
   ];
   test.each(everywhere)(
     "in %s it hydrates under a strict policy without a warning, and is sent",
-    async (_name, type, path) => {
+    async (name, path) => {
       const response = await fetch(server.url + path);
       expect(response.headers.get("content-security-policy")).toContain("'strict-dynamic'");
       expect(await response.text()).not.toMatch(/<[^>]+\sstyle=/);
 
-      const other = await type.launch();
-      try {
-        const { page, problems } = await visit(
-          type === firefox ? {} : { hasTouch: true, isMobile: true },
-          other,
-        );
-        const press = (name: string) =>
-          type === firefox ? text(page, name).click() : text(page, name).tap();
-        await page.goto(server.url + path, { waitUntil: "networkidle" });
-        await expect.poll(() => isReady(page)).toBe(true);
-        expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
+      const hasTouch = name !== "Firefox";
+      const { context, page, problems } = await visit(
+        hasTouch ? { hasTouch, isMobile: true } : {},
+        name,
+      );
+      const press = (label: string) =>
+        hasTouch ? text(page, label).tap() : text(page, label).click();
+      await page.goto(server.url + path, { waitUntil: "networkidle" });
+      await expect.poll(() => isReady(page)).toBe(true);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
 
-        await save(page).click();
-        await expect.poll(() => text(page, "동의해야 저장할 수 있어요.").count()).toBe(1);
-        await expect.poll(() => text(page, "하나 이상 골라 주세요.").count()).toBe(1);
-        expect(await box(page, "약관에 동의").evaluate((it) => it === document.activeElement)).toBe(
-          true,
-        );
-        for (const name of ["약관에 동의", "지출 알림", "읽기 전용", "토요일", "일요일"]) {
-          await press(name);
-        }
-        await save(page).click();
-        await expect.poll(() => said(page, "받은 답"), { timeout: 5000 }).toBe("1번");
-        expect(await said(page, "보낸 값")).toBe("on /  / on / sat+sun");
-        // React has reset the form by now, and everything is as the user left it.
-        expect(await text(page, "일요일은 이미 쉬는 날이에요.").count()).toBe(1);
-        expect(await box(page, "일요일").isChecked()).toBe(true);
-        expect(await box(page, "지출 알림").isChecked()).toBe(false);
-        await press("일요일");
-        await expect.poll(() => text(page, "일요일은 이미 쉬는 날이에요.").count()).toBe(0);
-        await save(page).click();
-        await expect.poll(() => said(page, "받은 답"), { timeout: 5000 }).toBe("2번");
-        expect(await said(page, "보낸 값")).toBe("on /  / on / sat");
-
-        await press("역 앞 빵집");
-        await press("예산 정하기");
-        expect(await said(page, "제품이 아는 값")).toBe("모퉁이 식당+역 앞 빵집 / true");
-        expect(await box(page, "모두").isChecked()).toBe(true);
-        expect(problems).toEqual([]);
-      } finally {
-        await other.close();
+      await save(page).click();
+      await expect.poll(() => text(page, "동의해야 저장할 수 있어요.").count()).toBe(1);
+      await expect.poll(() => text(page, "하나 이상 골라 주세요.").count()).toBe(1);
+      expect(await box(page, "약관에 동의").evaluate((it) => it === document.activeElement)).toBe(
+        true,
+      );
+      for (const label of ["약관에 동의", "지출 알림", "읽기 전용", "토요일", "일요일"]) {
+        await press(label);
       }
+      await save(page).click();
+      await expect.poll(() => said(page, "받은 답"), { timeout: 5000 }).toBe("1번");
+      expect(await said(page, "보낸 값")).toBe("on /  / on / sat+sun");
+      // React has reset the form by now, and everything is as the user left it.
+      expect(await text(page, "일요일은 이미 쉬는 날이에요.").count()).toBe(1);
+      expect(await box(page, "일요일").isChecked()).toBe(true);
+      expect(await box(page, "지출 알림").isChecked()).toBe(false);
+      await press("일요일");
+      await expect.poll(() => text(page, "일요일은 이미 쉬는 날이에요.").count()).toBe(0);
+      await save(page).click();
+      await expect.poll(() => said(page, "받은 답"), { timeout: 5000 }).toBe("2번");
+      expect(await said(page, "보낸 값")).toBe("on /  / on / sat");
+
+      await press("역 앞 빵집");
+      await press("예산 정하기");
+      expect(await said(page, "제품이 아는 값")).toBe("모퉁이 식당+역 앞 빵집 / true");
+      expect(await box(page, "모두").isChecked()).toBe(true);
+      expect(problems).toEqual([]);
+      await context.close();
     },
   );
 
