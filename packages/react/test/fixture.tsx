@@ -1,10 +1,14 @@
 import {
   AmountField,
   Badge,
+  Banner,
+  BottomTabs,
+  BottomTabsItem,
   Button,
   CardTitle,
   Checkbox,
   CheckboxGroup,
+  EmptyState,
   Field,
   FilterChips,
   FilterChipsItem,
@@ -14,9 +18,17 @@ import {
   ListItem,
   ListItemGroup,
   MessagesProvider,
+  ProgressBar,
   SegmentedControl,
   SegmentedControlItem,
+  Skeleton,
+  SkeletonGroup,
   Switch,
+  Tabs,
+  TabsList,
+  TabsPanel,
+  type TabsProps,
+  TabsTab,
   Textarea,
   TextField,
   Card as TideCard,
@@ -44,9 +56,11 @@ import {
 } from "@tidebase-ui/react/experimental";
 import {
   Bus,
+  ChartNoAxesColumn,
   Download,
   Ellipsis,
   LayoutGrid,
+  Menu as Lines,
   Plus,
   ShoppingBasket,
   Soup,
@@ -642,6 +656,133 @@ export const Rows = () => (
   </TideCard>
 );
 
+const screenIcons = [<ChartNoAxesColumn />, <Lines />, <Plus />];
+
+/** The links to the main screens at the bottom of the design. The second one shows now. */
+export const MainTabs = ({
+  names = ["요약", "내역", "추가"],
+  ...props
+}: { names?: string[] } & Omit<ComponentProps<typeof BottomTabs>, "children">) => (
+  <BottomTabs {...props}>
+    {names.map((name, index) => (
+      <BottomTabsItem
+        key={name}
+        icon={screenIcons[index % 3]}
+        current={index === 1}
+        render={<a href={`#${name}`} />}
+      >
+        {name}
+      </BottomTabsItem>
+    ))}
+  </BottomTabs>
+);
+
+/** Tabs in both directions, with one that is chosen, disabled, or a link. */
+export const TabStates = () =>
+  (["horizontal", "vertical"] as const).map((orientation) => (
+    <Tabs key={orientation} defaultValue="month" orientation={orientation}>
+      <TabsList aria-label={`Period ${orientation}`}>
+        <TabsTab value="month">월별</TabsTab>
+        <TabsTab value="year">연도별 Year</TabsTab>
+        <TabsTab value="link" render={<a href="#link" />}>
+          링크
+        </TabsTab>
+        <TabsTab value="week" disabled>
+          주별
+        </TabsTab>
+      </TabsList>
+      {["month", "year", "link", "week"].map((value) => (
+        <TabsPanel key={value} value={value} keepMounted={value === "year"}>
+          {value === "year" ? <a href="#year">{value}</a> : value}
+        </TabsPanel>
+      ))}
+    </Tabs>
+  ));
+
+/** The months of a year: more than fit on a phone. */
+export const ManyTabs = (
+  props: Pick<TabsProps, "activation" | "orientation" | "onValueChange"> &
+    ({ value: string } | { defaultValue: string }),
+) => {
+  const months = Array.from({ length: 12 }, (_, index) => `${index + 1}`);
+  return (
+    <Tabs {...props}>
+      <TabsList aria-label="Months">
+        {months.map((month) => (
+          <TabsTab key={month} value={month}>{`${month}월`}</TabsTab>
+        ))}
+      </TabsList>
+      {months.map((month) => (
+        <TabsPanel key={month} value={month}>{`${month}월에 쓴 돈`}</TabsPanel>
+      ))}
+    </Tabs>
+  );
+};
+
+/** The states of the bar, by name. */
+export const barStates = {
+  empty: { kind: "progress", value: 0 },
+  "a little": { kind: "meter", value: 1 },
+  most: { kind: "meter", value: 1184300, max: 1500000 },
+  full: { kind: "progress", value: 100 },
+  over: { kind: "meter", value: 1800000, max: 1500000 },
+  "over nothing": { kind: "meter", value: 5000, max: 0 },
+  replaced: { kind: "meter", value: 3, max: 5, valueText: "3 of 5 days" },
+  endless: { kind: "progress", indeterminate: true },
+} satisfies Record<string, ComponentProps<typeof ProgressBar>>;
+
+/** Every state of the bar, on a card like in the design. */
+export const Bars = () => (
+  <Card>
+    {Object.entries(barStates).map(([name, state]) => (
+      <ProgressBar key={name} label={name} {...state} />
+    ))}
+    <ProgressBar kind="meter" aria-label="alone" value={79} />
+  </Card>
+);
+
+/** What is there before a list has loaded. */
+export const Loading = () => (
+  <MessagesProvider messages={koMessages}>
+    <SkeletonGroup>
+      <TideCard>
+        <Skeleton />
+        <Skeleton variant="box" />
+        <Skeleton />
+      </TideCard>
+    </SkeletonGroup>
+  </MessagesProvider>
+);
+
+/** A list without anything in it. */
+export const Nothing = () => (
+  <TideCard>
+    <EmptyState
+      icon={<Soup />}
+      description="Add the first one."
+      action={
+        <>
+          <Button size="small">Add</Button>
+          <Button size="small" variant="subtle">
+            Import
+          </Button>
+        </>
+      }
+      render={<h3>No expenses yet</h3>}
+    />
+  </TideCard>
+);
+
+export const bannerTones = ["info", "success", "warning", "danger"] as const;
+
+/** A banner of every kind, there from the start. */
+export const Banners = () =>
+  bannerTones.map((tone) => (
+    <Banner key={tone} tone={tone}>
+      {`${tone} message`}
+    </Banner>
+  ));
+
 /** Dates that the product holds. The browser writes the first one in a shorter way. */
 export function Dates({ onValue = () => {} }: { onValue?: (name: string, value: string) => void }) {
   const [values, setValues] = useState<Record<string, string>>({
@@ -707,4 +848,10 @@ export const fixtures = {
   badges: <Badges />,
   history: <History />,
   rows: <Rows />,
+  bottomTabs: <MainTabs />,
+  tabs: <TabStates />,
+  bars: <Bars />,
+  loading: <Loading />,
+  nothing: <Nothing />,
+  banners: <Banners />,
 };

@@ -20,10 +20,13 @@ afterEach(() => {
   document.dispatchEvent(new KeyboardEvent("keydown", { key: "F13" }));
 });
 
-/** Renders, or renders again with other props. */
-export function render(ui: ReactNode) {
+/**
+ * Renders, or renders again with other props. In strict mode, as in development, React runs
+ * every effect twice. A page that is built for its users is not in it.
+ */
+export function render(ui: ReactNode, { isStrict = true } = {}) {
   root ??= createRoot(container);
-  root.render(<StrictMode>{ui}</StrictMode>);
+  root.render(isStrict ? <StrictMode>{ui}</StrictMode> : ui);
 }
 
 /** Collects everything React and tidebase complain about from now on. */

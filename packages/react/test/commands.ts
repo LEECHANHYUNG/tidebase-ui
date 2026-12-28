@@ -17,5 +17,6 @@ declare module "vitest/browser" {
     glideMouse: (from: [number, number], to: [number, number], duration: number) => Promise<void>;
     /** At one place, or a few pixels beside it. */
     pressOften: (selector: string, times: number, isShaky?: boolean) => Promise<void>;
+    pressAt: (x: number, y: number) => Promise<void>;
   }
 }

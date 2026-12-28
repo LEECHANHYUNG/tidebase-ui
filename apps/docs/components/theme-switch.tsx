@@ -13,11 +13,12 @@ const choices: { theme: Theme; label: string; icon: ReactNode }[] = [
 /**
  * Quieter than the buttons of tidebase, because it is next to every article. The line under the
  * one that is picked is a border: high contrast mode of Windows keeps those, and no backgrounds.
+ * In the menu it is at the end of its line. The bar of the landing page has a place for it.
  */
 export function ThemeSwitch() {
   const current = useTheme();
   return (
-    <div className="ms-auto flex">
+    <div className="ms-auto flex [#nd-nav_&]:ms-0">
       {choices.map(({ theme, label, icon }) => (
         <button
           key={theme}
