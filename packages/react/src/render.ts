@@ -131,7 +131,7 @@ export function mergeProps(own: Props, element: Props): Props {
 
 type MaybeRef = Ref<HTMLElement> | undefined;
 
-/** One ref that sets three. */
+/** One ref that sets all of them. */
 export function useMergedRefs(
   first: MaybeRef,
   second: MaybeRef,

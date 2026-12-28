@@ -11,6 +11,7 @@ import BannerBasic from "./banner/basic";
 import BannerLater from "./banner/later";
 import BannerTone from "./banner/tone";
 import BehaviorsColorPicker from "./behaviors/color-picker";
+import BottomTabsBasic from "./bottom-tabs/basic";
 import ButtonBasic from "./button/basic";
 import ButtonDisabled from "./button/disabled";
 import ButtonLink from "./button/link";
@@ -60,6 +61,13 @@ import SkeletonLoad from "./skeleton/load";
 import SwitchBasic from "./switch/basic";
 import SwitchStates from "./switch/states";
 import SwitchValue from "./switch/value";
+import TabsActivation from "./tabs/activation";
+import TabsBasic from "./tabs/basic";
+import TabsDisabled from "./tabs/disabled";
+import TabsKeepMounted from "./tabs/keep-mounted";
+import TabsLinks from "./tabs/links";
+import TabsOrientation from "./tabs/orientation";
+import TabsValue from "./tabs/value";
 import TextFieldBasic from "./text-field/basic";
 import TextFieldIcon from "./text-field/icon";
 import TextFieldStates from "./text-field/states";
@@ -123,6 +131,14 @@ export const examples = {
   "list-item/button": ListItemButton,
   "list-item/amount-sign": ListItemAmountSign,
   "list-item/category": ListItemCategory,
+  "tabs/basic": TabsBasic,
+  "tabs/value": TabsValue,
+  "tabs/activation": TabsActivation,
+  "tabs/orientation": TabsOrientation,
+  "tabs/disabled": TabsDisabled,
+  "tabs/links": TabsLinks,
+  "tabs/keep-mounted": TabsKeepMounted,
+  "bottom-tabs/basic": BottomTabsBasic,
   "progress-bar/basic": ProgressBarBasic,
   "progress-bar/progress": ProgressBarProgress,
   "progress-bar/indeterminate": ProgressBarIndeterminate,

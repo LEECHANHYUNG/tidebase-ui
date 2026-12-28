@@ -2,6 +2,8 @@ import {
   AmountField,
   Badge,
   Banner,
+  BottomTabs,
+  BottomTabsItem,
   Button,
   Card,
   Checkbox,
@@ -18,6 +20,10 @@ import {
   Skeleton,
   SkeletonGroup,
   Switch,
+  Tabs,
+  TabsList,
+  TabsPanel,
+  TabsTab,
   Textarea,
   TextField,
 } from "@tidebase-ui/react";
@@ -458,6 +464,86 @@ describe.skipIf(server.browser === "webkit")("high contrast mode", () => {
           outlineWidth: "3px",
         });
         expect([read("Canvas"), "rgba(0, 0, 0, 0)"]).not.toContain(outlineColor);
+      }
+    });
+  });
+
+  describe("tabs", () => {
+    const ui = (
+      <>
+        <a href="#before" {...named("before")}>
+          Before
+        </a>
+        <Tabs defaultValue="on" activation="manual">
+          <TabsList aria-label="Views">
+            <TabsTab value="on" {...named("tab on")}>
+              On
+            </TabsTab>
+            <TabsTab value="off" {...named("tab off")}>
+              Off
+            </TabsTab>
+            <TabsTab value="disabled" disabled {...named("tab disabled")}>
+              Disabled
+            </TabsTab>
+          </TabsList>
+          <TabsPanel value="on" {...named("panel")}>
+            Content
+          </TabsPanel>
+        </Tabs>
+        <BottomTabs>
+          {["current", "other"].map((name) => (
+            <BottomTabsItem
+              key={name}
+              icon={<Plus />}
+              current={name === "current"}
+              render={link}
+              {...named(name)}
+            >
+              {name}
+            </BottomTabsItem>
+          ))}
+        </BottomTabs>
+      </>
+    );
+    const invisible = () => [read("Canvas"), "rgba(0, 0, 0, 0)"];
+
+    test("the chosen tab has its mark, and a disabled one another color", async () => {
+      render(ui);
+      await expect.element(page.getByTestId("tab on")).toBeVisible();
+      const markOf = (name: string) => find(name).lastElementChild!;
+      expect(["tab on", "tab off"].map((it) => markOf(it).checkVisibility())).toEqual([
+        true,
+        false,
+      ]);
+      expect(getComputedStyle(markOf("tab on")).backgroundColor).toBe(read("SelectedItem"));
+      expect(invisible()).not.toContain(getComputedStyle(markOf("tab on")).backgroundColor);
+      expect(getComputedStyle(find("tab disabled")).color).toBe(read("GrayText"));
+    });
+
+    test("the current screen has another color, with its icon, and the bar has an edge", async () => {
+      render(ui);
+      await expect.element(page.getByTestId("current")).toBeVisible();
+      const [current, other] = ["current", "other"].map((it) => getComputedStyle(find(it)));
+      expect(current!.backgroundColor).toBe(read("SelectedItem"));
+      expect(current!.color).toBe(read("SelectedItemText"));
+      expect(current!.backgroundColor).not.toBe(other!.backgroundColor);
+      const icon = getComputedStyle(find("current").querySelector("svg")!);
+      expect(icon.stroke).toBe(read("SelectedItemText"));
+      const bar = getComputedStyle(find("current").closest("ul")!);
+      expect([bar.outlineStyle, bar.outlineWidth]).toEqual(["solid", "1px"]);
+      expect(invisible()).not.toContain(bar.outlineColor);
+    });
+
+    test("the focus ring shows", async () => {
+      render(ui);
+      await expect.element(page.getByTestId("other")).toBeVisible();
+      (find("before") as HTMLElement).focus();
+      for (const name of ["tab on", "panel", "current", "other"]) {
+        await userEvent.keyboard(TAB);
+        expect(document.activeElement).toBe(find(name));
+        const { outlineStyle, outlineWidth, outlineColor } = getComputedStyle(find(name));
+        expect([outlineStyle, outlineWidth]).toEqual(["solid", "3px"]);
+        expect(invisible()).not.toContain(outlineColor);
       }
     });
   });

@@ -6,10 +6,12 @@ import {
   type HTMLAttributes,
   type ReactNode,
   type Ref,
+  type RefCallback,
   use,
   useCallback,
   useId,
   useLayoutEffect,
+  useReducer,
   useRef,
   useState,
   useSyncExternalStore,
@@ -55,6 +57,12 @@ type WrittenOf<It> = It extends { attributes(options: never): infer Attributes }
   ? keyof Attributes & keyof PartAttributes
   : never;
 
+/** What a part puts on its tag, under the names of React. */
+export type PartTag<Written extends keyof PartAttributes = keyof PartAttributes> = Pick<
+  PartAttributes,
+  Exclude<Written, "tabindex">
+> & { tabIndex: number | undefined; ref: RefCallback<HTMLElement> };
+
 export interface ReactParts<Behavior extends Assembly, Options> {
   /** Holds one assembly for the parts inside. Renders no element. */
   Root(props: RootProps<Options>): ReactNode;
@@ -70,6 +78,15 @@ export interface ReactParts<Behavior extends Assembly, Options> {
     props: PartProps<Tag, WrittenOf<Behavior["parts"][Name]>> &
       WithOptions<OptionsOf<Behavior["parts"][Name]>>,
   ) => ReactNode;
+  /**
+   * The same for a component that draws the tag by itself, such as a link of the product. All
+   * of it goes on the tag, after all other props. Call it while drawing. `ref` is a function
+   * that always stays the same. It may get another tag at any time.
+   */
+  usePart<Name extends keyof Behavior["parts"] & string>(
+    name: Name,
+    options: OptionsOf<Behavior["parts"][Name]>,
+  ): PartTag<WrittenOf<Behavior["parts"][Name]>>;
   /**
    * Reads something from the assembly around it, and draws again when that changes. `read`
    * has to return the same object as long as nothing has changed.
@@ -110,7 +127,23 @@ export function createReactParts<Behavior extends Assembly, Options = void>(
   function useBehavior<Value>(read: (behavior: Behavior) => Value): Value {
     const assembly = check(use(Context), "What reads the behavior");
     const snapshot = () => read(assembly);
-    return useSyncExternalStore(assembly.subscribe, snapshot, snapshot);
+    return useSnapshot(assembly.subscribe, snapshot);
+  }
+
+  // biome-ignore lint/correctness/noComponentHookFactories: called once per component, when its module loads.
+  function usePart(partName: string, options: unknown): PartTag {
+    const assembly = check(use(Context), `The "${partName}" part`);
+    const current = assembly.parts[partName] as Part<unknown>;
+    // Compared by value, so a part renders again when its own attributes change
+    // and not on every notification.
+    const snapshot = () => JSON.stringify(current.attributes(options));
+    useSnapshot(assembly.subscribe, snapshot);
+
+    const [connection] = useState(createConnection);
+    useLayoutEffect(() => connection.draw(current, options));
+    useLayoutEffect(() => connection.stop, [connection]);
+    const { tabindex, ...attributes } = current.attributes(options);
+    return { ...attributes, tabIndex: tabindex, ref: connection.ref };
   }
 
   function part(partName: string, tag: keyof HTMLElementTagNameMap) {
@@ -120,42 +153,87 @@ export function createReactParts<Behavior extends Assembly, Options = void>(
       options,
       ...props
     }: { ref?: Ref<HTMLElement>; options?: unknown } & Record<string, unknown>) {
-      const assembly = check(use(Context), `The "${partName}" part`);
-      const current = assembly.parts[partName] as Part<unknown>;
-      // Compared by value, so a part renders again when its own attributes change
-      // and not on every notification.
-      const snapshot = () => JSON.stringify(current.attributes(options));
-      useSyncExternalStore(assembly.subscribe, snapshot, snapshot);
-
-      const element = useRef<HTMLElement | null>(null);
-      const optionsKey = JSON.stringify(options);
-      // Not done in the ref: a caller's inline ref changes on every render, and
-      // mounting again would close the menu.
-      // biome-ignore lint/correctness/useExhaustiveDependencies: `options` is a new object every time, so its content decides.
-      useLayoutEffect(
-        () => (element.current ? current.mount(element.current, options) : undefined),
-        [current, optionsKey],
-      );
+      const { ref: connect, ...attributes } = usePart(partName, options);
       const setElement = useCallback(
         (node: HTMLElement | null) => {
-          element.current = node;
+          connect(node);
           if (typeof ref === "function") return ref(node);
           if (ref) ref.current = node;
         },
-        [ref],
+        [ref, connect],
       );
-
-      const { tabindex, ...attributes } = current.attributes(options);
-      return createElement(tag, {
-        ...props,
-        ...attributes,
-        tabIndex: tabindex,
-        ref: setElement,
-      });
+      return createElement(tag, { ...props, ...attributes, ref: setElement });
     }
     PartComponent.displayName = `${name}.${partName}`;
     return PartComponent;
   }
 
-  return { Root, part, useBehavior } as ReactParts<Behavior, Options>;
+  return { Root, part, usePart, useBehavior } as ReactParts<Behavior, Options>;
+}
+
+/**
+ * `useSyncExternalStore` that also hears of what the Root hands on as the parts come to the page.
+ * React only subscribes after the browser has painted. When an `<Activity>` shows again, the parts
+ * would be there for a frame as they were when it was hidden.
+ */
+function useSnapshot<Value>(subscribe: Assembly["subscribe"], read: () => Value): Value {
+  const value = useSyncExternalStore(subscribe, read, read);
+  const [, drawAgain] = useReducer((times: number) => times + 1, 0);
+  const drawn = useRef({ value, read });
+  useLayoutEffect(() => {
+    drawn.current = { value, read };
+  });
+  useLayoutEffect(() => {
+    const stop = subscribe(() => {
+      if (!Object.is(drawn.current.value, drawn.current.read())) drawAgain();
+    });
+    // By then the Root has handed them on, and all of it is drawn again before the browser paints.
+    queueMicrotask(stop);
+    return stop;
+  }, [subscribe]);
+  return value;
+}
+
+/**
+ * Mounts a part on its tag, and again when that is another tag or the options say something
+ * else. Nothing happens when the same tag only goes and comes back, as with an inline ref of the
+ * product on every render: mounting again would close a menu.
+ */
+function createConnection() {
+  let element: HTMLElement | null = null;
+  let wanted: { part: Part<unknown>; options: unknown; key: string | undefined } | undefined;
+  let mounted:
+    | (typeof wanted & { element: HTMLElement; unmount: ReturnType<Part["mount"]> })
+    | undefined;
+
+  function settle() {
+    if (
+      mounted &&
+      mounted.element === element &&
+      mounted.part === wanted?.part &&
+      mounted.key === wanted.key
+    )
+      return;
+    mounted?.unmount();
+    mounted = undefined;
+    if (!element || !wanted) return;
+    mounted = { ...wanted, element, unmount: wanted.part.mount(element, wanted.options) };
+  }
+
+  return {
+    ref(node: HTMLElement | null) {
+      element = node;
+      // A link of the product can change its tag without the part being drawn. React says first
+      // that the old one is gone, so this waits for the new one.
+      if (wanted) queueMicrotask(settle);
+    },
+    draw(part: Part<unknown>, options: unknown) {
+      wanted = { part, options, key: JSON.stringify(options) };
+      settle();
+    },
+    stop() {
+      wanted = undefined;
+      settle();
+    },
+  };
 }

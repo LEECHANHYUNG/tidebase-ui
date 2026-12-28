@@ -100,7 +100,10 @@ const WARNINGS = {
     "more than one item has the value",
     "no item has the value",
     "has to be a <button>",
+    "a tab has to be",
+    "the `keys` of its items are",
   ],
+  "create-tab-panels": ["no panel has the value", "more than one panel has", "more than one list"],
   "create-roving-focus": ["was not called", "more than one element at the same time"],
 };
 
@@ -115,8 +118,8 @@ test("warnings of the behaviors are left out, with React and without", async () 
     console.log(createSelection, createRovingFocus);
   `;
   const withReact = `
-    import { FilterChips, SegmentedControl } from "@tidebase-ui/react";
-    console.log(FilterChips, SegmentedControl);
+    import { FilterChips, SegmentedControl, Tabs, TabsTab } from "@tidebase-ui/react";
+    console.log(FilterChips, SegmentedControl, Tabs, TabsTab);
   `;
   const menu = `
     import { Menu, MenuContent, MenuItem } from "@tidebase-ui/react/experimental";

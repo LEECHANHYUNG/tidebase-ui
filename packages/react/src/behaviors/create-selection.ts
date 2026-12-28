@@ -1,5 +1,6 @@
 import { createCheck } from "./create-check.ts";
 import type { RovingAttribute, RovingFocus } from "./create-roving-focus.ts";
+import type { PanelPart, TabItem, TabPanels, TabPart } from "./create-tab-panels.ts";
 import type { Part } from "./part.ts";
 
 /** What can change while the selection is there. */
@@ -15,7 +16,9 @@ export interface SelectionSettings<Value> {
   disabled?: boolean | undefined;
   /**
    * Runs once for each change that the user makes, after the selection and its listeners
-   * have it. Never for `update()`, and not for a press that changes nothing.
+   * have it. Never for `update()`, and not for a press that changes nothing. If someone else
+   * keeps the value and has not taken the last one, a press on the one that is still chosen
+   * counts as a change, because the last one could be on its way.
    */
   onValueChange?: ((value: Value) => void) | undefined;
 }
@@ -47,6 +50,31 @@ export interface RadioGroupOptions extends RadioSettings {
 export interface ToggleGroupOptions extends SelectionSettings<readonly string[]> {
   role: "group";
   name: SelectionName;
+}
+
+export interface TabListSettings extends Omit<SelectionSettings<string>, "disabled"> {
+  /**
+   * `automatic` chooses every tab that an arrow key moves to. With `manual` the keys only move
+   * focus, and Space, Enter or a press chooses.
+   * @default "automatic"
+   */
+  activation?: "automatic" | "manual" | undefined;
+}
+
+/**
+ * One of several tabs, each with a panel. Every connection is required, so leaving one out is
+ * a type error.
+ */
+export interface TabListOptions extends TabListSettings {
+  role: "tablist";
+  name: SelectionName;
+  /**
+   * The tabs, and how arrow keys move between them. Its `keys` say how they lie, `horizontal`
+   * or `vertical`, and screen readers hear the same.
+   */
+  items: RovingFocus<"tab">;
+  /** The panels, and what links them to their tabs. */
+  panels: TabPanels;
 }
 
 /** What tells one item from another. */
@@ -92,37 +120,59 @@ export interface Selection<Settings extends { value: unknown }> {
   subscribe(listener: () => void): () => void;
 }
 
-/**
- * Remembers what is chosen, and says so to assistive technology. Other roles, such as tabs,
- * will need other connections and get their own type.
- */
+type TabListPart = Part<void, "role" | "aria-orientation">;
+
+export interface TabSelection extends Omit<Selection<TabListSettings>, "parts"> {
+  /**
+   * Every `item` is a `<button>` or a link, inside of the element of `group`. There is one
+   * `panel` for each value, outside of it. One that is not chosen is `hidden`, or may be taken
+   * off the page.
+   */
+  parts: { group: TabListPart; item: TabPart; panel: PanelPart };
+}
+
+/** Remembers what is chosen, and says so to assistive technology. */
 export function createSelection(options: RadioGroupOptions): Selection<RadioSettings>;
 export function createSelection(
   options: ToggleGroupOptions,
 ): Selection<SelectionSettings<readonly string[]>>;
+export function createSelection(options: TabListOptions): TabSelection;
 export function createSelection(
-  options: RadioGroupOptions | ToggleGroupOptions,
-): Selection<RadioSettings> | Selection<SelectionSettings<readonly string[]>> {
+  options: RadioGroupOptions | ToggleGroupOptions | TabListOptions,
+): Selection<RadioSettings> | Selection<SelectionSettings<readonly string[]>> | TabSelection {
   const { role, name, ...rest } = options;
-  const { items: roving, ...given } = rest as Partial<RadioGroupOptions>;
-  // From here on the two kinds differ only in the shape of the value.
+  const {
+    items: roving,
+    panels,
+    ...given
+  } = rest as Partial<Omit<RadioGroupOptions, "items"> & Pick<TabListOptions, "items" | "panels">>;
+  // From here on the kinds differ in the shape of the value, and tabs also have panels.
   type Settings = Omit<RadioSettings, "value" | "onValueChange"> &
+    Pick<TabListSettings, "activation"> &
     SelectionSettings<string | readonly string[]>;
   const settings = given as Settings;
   const listeners = new Set<() => void>();
-  const items = new Set<{ element: HTMLElement } & SelectionItem>();
+  const items = new Set<{ element: HTMLElement } & TabItem>();
   let group: HTMLElement | undefined;
+  /** What the user chose last, while someone else keeps the value and has another one. */
+  let asked: string | undefined;
 
   const notify = () => {
     for (const listener of listeners) listener();
   };
   const isSelected = (item: string) =>
     typeof settings.value === "string" ? settings.value === item : settings.value.includes(item);
+  /** Is it chosen, and is there nothing on its way that would change that? */
+  const isSettled = (item: string) => settings.value === item && (asked ?? item) === item;
   const showCurrent = () => {
     if (typeof settings.value === "string") roving?.setCurrent(settings.value);
   };
   showCurrent();
   roving?.subscribe(notify);
+  panels?.connect(isSelected, () => {
+    notify();
+    if (group) check.later();
+  });
 
   function select(item: string) {
     const { value, controlled, disabled, readOnly } = settings;
@@ -131,13 +181,25 @@ export function createSelection(
     let next: string | readonly string[] = item;
     if (typeof value !== "string") {
       next = isSelected(item) ? value.filter((it) => it !== item) : [...value, item];
-    } else if (value === item) return;
-    if (!controlled) {
+    } else if (isSettled(item)) return;
+    if (controlled) {
+      asked = item;
+    } else {
       settings.value = next;
       showCurrent();
       notify();
     }
     settings.onValueChange?.(next);
+    check.later();
+  }
+
+  /** Runs after an arrow key has moved focus to an item. */
+  function follow(value: string) {
+    if (settings.activation === "manual") return;
+    const link = [...items].find((it) => it.value === value && it.tag === "a");
+    if (!link) select(value);
+    // Pressing it is what opens it, so the address goes along with the tab.
+    else if (!link.disabled && !isSettled(value)) link.element.click();
   }
 
   function update(changes: Partial<Settings>) {
@@ -146,6 +208,7 @@ export function createSelection(
     );
     if (!isChange) return;
     Object.assign(settings, changes);
+    if (!settings.controlled || settings.value === asked) asked = undefined;
     showCurrent();
     notify();
     check.later();
@@ -172,16 +235,26 @@ export function createSelection(
     if (typeof settings.value === "string" && items.size > 0 && !values.includes(settings.value)) {
       problems.push(`no item has the value "${settings.value}", so none is chosen.`);
     }
-    if ([...items].some(({ element }) => element.localName !== "button")) {
-      problems.push("every item has to be a <button>, or Space and `disabled` do nothing.");
+    if ([...items].some(({ element, tag = "button" }) => element.localName !== tag)) {
+      problems.push(
+        panels
+          ? 'a tab has to be a <button>, or a link with `tag: "a"`, or Space does nothing.'
+          : "every item has to be a <button>, or Space and `disabled` do nothing.",
+      );
     }
-    return problems;
+    if (panels && roving?.keys() === "both") {
+      problems.push(
+        'the `keys` of its items are "both". Tabs lie in one direction, and the arrow keys of the other one scroll the page.',
+      );
+    }
+    return [...problems, ...(panels?.findProblems(values) ?? [])];
   }
 
-  const groupPart: GroupPart = {
+  const groupPart: GroupPart & TabListPart = {
     attributes: () => ({
       role,
       ...("label" in name && { "aria-label": name.label }),
+      ...(panels && { "aria-orientation": roving?.keys() === "vertical" ? "vertical" : undefined }),
       "aria-disabled": settings.disabled ? true : undefined,
       "data-disabled": settings.disabled ? "" : undefined,
       ...(role === "radiogroup" && {
@@ -193,7 +266,7 @@ export function createSelection(
     }),
     mount(element) {
       group = element;
-      const unmountItems = roving?.mountContainer(element, select);
+      const unmountItems = roving?.mountContainer(element, follow);
       check.later();
       return () => {
         group = undefined;
@@ -203,25 +276,38 @@ export function createSelection(
     },
   };
 
-  const itemPart: ItemPart = {
-    attributes({ value, disabled }) {
-      const isOff = disabled || settings.disabled;
+  const itemPart: ItemPart & TabPart = {
+    attributes(item) {
+      const { value } = item;
+      const isOff = Boolean(item.disabled || settings.disabled);
       const isOn = isSelected(value);
       return {
         ...(roving
-          ? { ...roving.item.attributes({ value, disabled: isOff }), "aria-checked": isOn }
+          ? {
+              ...roving.item.attributes({ value, disabled: isOff }),
+              ...(!panels && { "aria-checked": isOn }),
+            }
           : { disabled: isOff ? true : undefined, "aria-pressed": isOn }),
         type: "button",
         "data-selected": isOn ? "" : undefined,
+        ...panels?.tab.attributes(item, isOff, group !== undefined),
       };
     },
-    mount(element, item) {
+    mount(element, item: TabItem) {
       const mounted = { element, ...item };
       const listening = new AbortController();
+      const { signal } = listening;
       items.add(mounted);
       const unmountFocus = roving?.item.mount(element, item);
+      panels?.tab.mount(element, item, signal);
       // Space and Enter on a button arrive as a click too.
-      element.addEventListener("click", () => select(item.value), { signal: listening.signal });
+      element.addEventListener(
+        "click",
+        (event) => {
+          if (!panels?.tab.isOpenedElsewhere(item, event)) select(item.value);
+        },
+        { signal },
+      );
       check.later();
       return () => {
         items.delete(mounted);
@@ -233,7 +319,7 @@ export function createSelection(
   };
 
   return {
-    parts: { group: groupPart, item: itemPart },
+    parts: { group: groupPart, item: itemPart, ...(panels && { panel: panels.panel }) },
     value: () => settings.value,
     select,
     update,

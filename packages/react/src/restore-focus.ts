@@ -7,8 +7,16 @@ const CONTROL =
  */
 const HEARS_KEYS =
   '[role="application"], [role="combobox"], [role="grid"], [role="listbox"], [role="menu"], [role="menubar"], [role="radiogroup"], [role="scrollbar"], [role="slider"], [role="spinbutton"], [role="tablist"], [role="textbox"], [role="toolbar"], [role="tree"], [role="treegrid"]';
+/** On a tag whose script gives the focus that it gets to something in it. */
+export const PASSES_FOCUS_ON = "data-tide-passes-focus";
 /** What screen readers skip, and what they only listen to. Nobody would know where they are. */
 const NO_PLACE = `${HEARS_KEYS}, [aria-hidden="true"], [aria-live], [role="alert"], [role="log"], [role="status"]`;
+
+/**
+ * The content of a tab. Tab can stop at it, but no key does anything there, and it has a name. So
+ * it is a place, even with nothing in it.
+ */
+const PANEL = '[role="tabpanel"]';
 
 /** What Tab does not stop at, even if it is one of `CONTROL`. */
 const NO_STOP = ':disabled, [tabindex="-1"], [inert], [inert] *';
@@ -46,7 +54,8 @@ export function rememberPlace(leaving: Element): Place {
       level.before.push(it);
     }
   }
-  const focusContent = (element: Element) => hasContent(element) && focusPlace(element);
+  const focusContent = (element: Element) =>
+    (hasContent(element) || element.matches(PANEL)) && focusPlace(element);
   return {
     isTaken: () => {
       const rest = parents.find((it) => it.isConnected);
@@ -75,8 +84,9 @@ const parentOf = (element: Element): Element | null =>
 const hasContent = (element: Element) =>
   !!element.textContent?.trim() || !!element.querySelector("img, svg, canvas, input, textarea");
 
-/** It gives focus to the first thing in it that takes it, such as a button. */
-const passesFocusOn = (element: Element) => !!element.shadowRoot?.delegatesFocus;
+/** It gives focus to something in it, such as a button, or the chosen tab of a `<TabsList>`. */
+const passesFocusOn = (element: Element) =>
+  !!element.shadowRoot?.delegatesFocus || element.hasAttribute(PASSES_FOCUS_ON);
 
 /** Whether Tab stops there, or at something that is in it. */
 const isStop = (element: Element) =>
@@ -90,7 +100,8 @@ const isStop = (element: Element) =>
 function focusPlace(element: Element): boolean {
   const view = element.ownerDocument.defaultView;
   if (!view || !(element instanceof view.HTMLElement) || !element.isConnected) return false;
-  if (element.matches(CONTROL) || element.closest(NO_PLACE) || passesFocusOn(element)) return false;
+  if (element.matches(`:is(${CONTROL}):not(${PANEL})`)) return false;
+  if (element.closest(NO_PLACE) || passesFocusOn(element)) return false;
   const isOwn = !element.hasAttribute("tabindex");
   if (isOwn) element.tabIndex = -1;
   // It is next to where the user is already.
@@ -98,7 +109,11 @@ function focusPlace(element: Element): boolean {
   const isFocused = (element.getRootNode() as Document | ShadowRoot).activeElement === element;
   if (isOwn) {
     if (isFocused) {
-      element.addEventListener("blur", () => element.removeAttribute("tabindex"), { once: true });
+      const undo = () => {
+        // The content of a tab can have got one of its own in the meantime.
+        if (element.tabIndex === -1) element.removeAttribute("tabindex");
+      };
+      element.addEventListener("blur", undo, { once: true });
     } else element.removeAttribute("tabindex");
   }
   return isFocused;
