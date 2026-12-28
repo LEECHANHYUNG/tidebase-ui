@@ -317,6 +317,19 @@ describe("the sign of an amount", () => {
     expect(shown()).toBe("Lunch ");
   });
 
+  // With and without decimals, because the check for a large amount depends on them.
+  test.each([
+    ["KRW", Number.POSITIVE_INFINITY],
+    ["KRW", Number.NEGATIVE_INFINITY],
+    ["USD", Number.POSITIVE_INFINITY],
+    ["USD", Number.NEGATIVE_INFINITY],
+  ])("in %s %d is no amount: nothing shows, and it is reported", async (currency, amount) => {
+    const problems = watchProblems();
+    render(item({ amount, amountSign: "none", currency }));
+    await expect.poll(shown).toBe("Lunch ");
+    await expect.poll(() => problems.join()).toContain(`cannot show the amount ${amount}`);
+  });
+
   test("without Korean messages the won has its symbol", async () => {
     render(item({ amount: 8500, amountSign: "minus" }));
     await expect.poll(shown).toBe("−₩8,500");

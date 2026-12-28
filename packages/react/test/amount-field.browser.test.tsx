@@ -1029,11 +1029,13 @@ describe("the product holds the amount", () => {
     expect([look(), sent()]).toEqual(["100|", "100"]);
   });
 
-  test.each([-1, Number.NaN, Number.POSITIVE_INFINITY, 2 ** 53])(
-    "%d is not an amount: the field is empty and says so while developing",
-    async (value) => {
+  const wrong = [-1, Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY, 2 ** 53];
+  // With and without decimals, because the check for a large amount depends on them.
+  test.each(["KRW", "USD"].flatMap((currency) => wrong.map((value) => [value, currency] as const)))(
+    "%d is not an amount in %s: the field is empty and says so while developing",
+    async (value, currency) => {
       const problems = watchProblems();
-      render(inForm({ value }));
+      render(inForm({ value, currency }));
       await expect.element(box()).toHaveValue("");
       expect(sent()).toBe("");
       expect(String(problems)).toContain("it cannot show");
