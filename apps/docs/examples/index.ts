@@ -24,6 +24,11 @@ import CheckboxAll from "./checkbox/all";
 import CheckboxBasic from "./checkbox/basic";
 import CheckboxGroup from "./checkbox/group";
 import CheckboxStates from "./checkbox/states";
+import DialogBasic from "./dialog/basic";
+import DialogDelete from "./dialog/delete";
+import DialogMenu from "./dialog/menu";
+import DialogOpen from "./dialog/open";
+import DialogSave from "./dialog/save";
 import FieldBasic from "./field/basic";
 import FieldServerError from "./field/server-error";
 import FieldValidate from "./field/validate";
@@ -127,6 +132,11 @@ export const examples = {
   "menu/disabled": MenuDisabled,
   "menu/empty": MenuEmpty,
   "menu/open": MenuOpen,
+  "dialog/basic": DialogBasic,
+  "dialog/delete": DialogDelete,
+  "dialog/menu": DialogMenu,
+  "dialog/save": DialogSave,
+  "dialog/open": DialogOpen,
   "behaviors/color-picker": BehaviorsColorPicker,
   "behaviors/popup": BehaviorsPopup,
   "theme/picker": ThemePicker,

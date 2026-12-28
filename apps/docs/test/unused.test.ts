@@ -10,6 +10,7 @@ const MARKS = {
   icon: "icon_root",
   menu: 'itemRole:"menuitem"',
   popup: "showPopover",
+  dialog: "dialog_content",
 };
 
 useBrowser();
@@ -21,7 +22,11 @@ async function partsOf(path: string) {
   for (const button of await page
     .locator('main button:not(:disabled, [aria-disabled="true"])')
     .all()) {
+    // Those in a dialog that is closed.
+    if (!(await button.isVisible())) continue;
     await button.click();
+    // A dialog would keep the next button from being pressed.
+    if (await page.locator("dialog:modal").count()) await page.keyboard.press("Escape");
   }
   await page.waitForLoadState("networkidle");
   const code = await readScripts();
