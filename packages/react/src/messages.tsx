@@ -13,12 +13,15 @@ export interface Messages {
   required: string;
   /** What shows after an amount in won. */
   won: string;
+  /** What screen readers call a button that only closes something, such as a dialog. */
+  close: string;
 }
 
 const MessagesContext = createContext<Messages>({
   pending: "In progress",
   required: "Required",
   won: "₩",
+  close: "Close",
 });
 
 export interface MessagesProviderProps {
