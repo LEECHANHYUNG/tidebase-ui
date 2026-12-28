@@ -2,7 +2,7 @@ import { createCheck, PATIENCE } from "./create-check.ts";
 import { createPosition, type PositionOptions } from "./create-position.ts";
 import type { RovingAttribute, RovingFocus } from "./create-roving-focus.ts";
 import type { Typeahead } from "./create-typeahead.ts";
-import { drawnParent, findHidden, whenDrawn } from "./drawn.ts";
+import { drawnParent, findHidden, looksAround, whenDrawn } from "./drawn.ts";
 import {
   focusedIn,
   hasFocus,
@@ -535,6 +535,9 @@ export function createPopup(
       // Closed a moment ago, some browsers still say that focus is in here.
       if (!content.contains(active ?? null)) opener ??= active;
     }
+    // It takes focus away from there, and then that can be hidden already.
+    const from = opener ?? trigger;
+    const seen = dialog && from && looksAround(from);
     try {
       if (!surface.isShown(content)) surface.show(content);
     } catch (error) {
@@ -560,6 +563,7 @@ export function createPopup(
         () => settings.returnFocus?.(),
         () => trigger,
         around,
+        seen,
       );
       layerBelow = around;
     }

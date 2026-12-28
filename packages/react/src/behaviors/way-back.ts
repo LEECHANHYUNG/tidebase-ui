@@ -1,4 +1,4 @@
-import { drawnParent, findHidden, isSeen } from "./drawn.ts";
+import { drawnParent, findHidden, isSeen, type Looks } from "./drawn.ts";
 import { isFocusLost } from "./elements.ts";
 import { focusedElement, isReachable, tryFocus } from "./reachable.ts";
 
@@ -45,7 +45,7 @@ function findNextOpener(opener: Element, row: Element, rows: Element[]): HTMLEle
   return undefined;
 }
 
-/** Has something else come right where it was? Then it is no row, but the next page. */
+/** Has something else come right where it was? Then it can be the next page. */
 function isReplaced({ element: row, parent, siblings: rows }: Place[number]): boolean {
   const now = [...(parent?.children ?? [])];
   const at = rows.indexOf(row);
@@ -99,6 +99,7 @@ export function createWayBack(
   /** Where to go if nothing had focus. It can be drawn as another tag in the meantime. */
   trigger: () => HTMLElement | undefined,
   around: Around | undefined,
+  seen: Looks | undefined,
 ): WayBack {
   let watched = opener;
   let place = opener && placeOf(opener);
@@ -117,9 +118,10 @@ export function createWayBack(
     // It can also be a button that shows only while the mouse is there.
     if (!isShown) return around?.goBack() || focusAround(parent);
     if (!row) return focusAround(drawnParent(parent) ?? parent);
-    if (isReplaced(row)) return false;
+    // All of these were there before, so that nothing on another page is among them.
     const next = findNextOpener(watched, row.element, row.siblings);
-    return (next && tryFocus(next, options)) || focusAround(parent);
+    if (next && tryFocus(next, options)) return true;
+    return !isReplaced(row) && focusAround(parent);
   }
 
   function stop() {
@@ -159,7 +161,7 @@ export function createWayBack(
       stop();
       // Taken away together with the dialog, the trigger goes first. It is still on the page.
       for (const it of [wanted(), (isFromTrigger && trigger()) || opener]) {
-        if (!it?.isConnected || !tryFocus(it)) continue;
+        if (!it?.isConnected || !tryFocus(it, { seen })) continue;
         watch(it);
         return true;
       }

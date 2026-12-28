@@ -1,4 +1,4 @@
-import { isSeen, override, showAround } from "./drawn.ts";
+import { isOnlyLeft, isSeen, type Looks, override, showAround } from "./drawn.ts";
 import { hasFocus } from "./elements.ts";
 
 const CANDIDATES = [
@@ -85,15 +85,29 @@ export function isInSight(element: Element): boolean {
   return bottom > 0 && right > 0 && top < window.innerHeight && left < window.innerWidth;
 }
 
-/** The page does not move if any of it can be seen already. True if it has focus now. */
-export function tryFocus(element: HTMLElement, { mayScroll = true } = {}): boolean {
-  const focus = () => element.focus({ preventScroll: !mayScroll || isInSight(element) });
-  if (isSeen(element)) focus();
-  // It can be one that shows only while it has focus. Not in these: they have to be opened.
-  else if (!element.closest("dialog:not([open]), [popover]:not(:popover-open)")) {
-    const hideAgain = [showAround(element), override(element, { visibility: "visible" })];
-    focus();
+/**
+ * The page does not move if any of it can be seen already. True if it has focus now. With what
+ * it was like before, it can also be something that shows only while it has focus.
+ */
+export function tryFocus(
+  element: HTMLElement,
+  { mayScroll = true, seen }: { mayScroll?: boolean; seen?: Looks | undefined } = {},
+): boolean {
+  if (isSeen(element)) {
+    element.focus({ preventScroll: !mayScroll || isInSight(element) });
+  } else if (
+    seen &&
+    isOnlyLeft(element, seen) &&
+    // These have to be opened.
+    !element.closest("dialog:not([open]), [popover]:not(:popover-open)")
+  ) {
+    const hideAgain = [showAround(element, seen), override(element, { visibility: "visible" })];
+    element.focus({ preventScroll: true });
     for (const it of hideAgain) it();
+    // Only now it is known whether there is anything to see.
+    if (mayScroll && isSeen(element) && !isInSight(element)) {
+      element.scrollIntoView({ block: "nearest" });
+    }
   }
   if (isSeen(element)) return hasFocus(element);
   // Some browsers say for a moment that something has focus which was just hidden.

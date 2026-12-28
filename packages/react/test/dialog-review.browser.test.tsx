@@ -456,6 +456,212 @@ test.each([0, 150])("a dialog in each row, which goes %i ms after the press", as
   await expect.element(button("Delete Bus")).toHaveFocus();
 });
 
+describe("a list that shows only the latest three, and fills up", () => {
+  type Kind = "a menu" | "a dialog" | "a dialog, in a <div>";
+  const Latest = ({ kind, delay }: { kind: Kind; delay: number }) => {
+    const [rows, setRows] = useState(["One", "Two", "Three", "Four", "Five"]);
+    const [asking, ask] = useState("");
+    const remove = (name: string) => {
+      const go = () => setRows((all) => all.filter((it) => it !== name));
+      if (delay === 0) go();
+      else setTimeout(go, delay);
+    };
+    const [List, Row] = kind.endsWith("<div>")
+      ? (["div", "div"] as const)
+      : (["ul", "li"] as const);
+    return (
+      <>
+        <List>
+          {rows.slice(0, 3).map((name) => (
+            <Row key={name} data-row="">
+              {kind === "a menu" ? (
+                <Menu>
+                  <MenuTrigger>{`More ${name}`}</MenuTrigger>
+                  <MenuContent>
+                    <MenuItem onSelect={() => ask(name)}>Delete</MenuItem>
+                  </MenuContent>
+                </Menu>
+              ) : (
+                <Dialog>
+                  <DialogTrigger>{`More ${name}`}</DialogTrigger>
+                  <DialogContent aria-label="Delete it?">
+                    <DialogClose render={<button>Yes</button>} onClick={() => remove(name)} />
+                  </DialogContent>
+                </Dialog>
+              )}
+            </Row>
+          ))}
+        </List>
+        <Dialog open={asking !== ""} onOpenChange={() => ask("")}>
+          <DialogContent aria-label="Delete it?">
+            <DialogClose render={<button>Yes</button>} onClick={() => remove(asking)} />
+          </DialogContent>
+        </Dialog>
+      </>
+    );
+  };
+
+  test.each<[Kind, number]>([
+    ["a menu", 0],
+    ["a menu", 300],
+    ["a dialog", 0],
+    ["a dialog", 300],
+    ["a dialog, in a <div>", 0],
+  ])(
+    "each row has %s, and the last one goes after %i ms: on to the one before",
+    async (kind, delay) => {
+      render(<Latest kind={kind} delay={delay} />);
+      await expect.element(button("More Three")).toBeVisible();
+      (button("More Three").element() as HTMLElement).focus();
+      await userEvent.keyboard(kind === "a menu" ? "{Enter}{Enter}" : "{Enter}");
+      await expect.poll(shown).toEqual(["Delete it?"]);
+      (
+        page.getByRole("dialog").getByRole("button", { name: "Yes" }).element() as HTMLElement
+      ).focus();
+      await userEvent.keyboard("{Enter}");
+      // The fourth has come to where the third was.
+      await expect.element(button("More Four")).toBeVisible();
+      await expect.element(button("More Two")).toHaveFocus();
+    },
+  );
+});
+
+test("the next page has a button of the same kind: it does not get focus", async () => {
+  const Page = ({ name, onDelete }: { name: string; onDelete?: () => void }) => (
+    <section>
+      <Dialog>
+        <DialogTrigger>{`More ${name}`}</DialogTrigger>
+        <DialogContent aria-label="Delete it?">
+          <DialogClose render={<button>Yes</button>} {...(onDelete && { onClick: onDelete })} />
+        </DialogContent>
+      </Dialog>
+    </section>
+  );
+  render(
+    <Held initial={1}>
+      {(step) => (
+        <>
+          {step === 1 ? (
+            <Page key="1" name="Entry" onDelete={() => set(2)} />
+          ) : (
+            <Page key="2" name="List" />
+          )}
+          <section>Foot</section>
+        </>
+      )}
+    </Held>,
+  );
+  await expect.element(button("More Entry")).toBeVisible();
+  (button("More Entry").element() as HTMLElement).focus();
+  await userEvent.keyboard("{Enter}");
+  await expect.poll(shown).toEqual(["Delete it?"]);
+  (button("Yes").element() as HTMLElement).focus();
+  await userEvent.keyboard("{Enter}");
+  await expect.element(button("More List")).toBeVisible();
+  await settle();
+  expect(focused()).toBe("nothing");
+});
+
+test.each([
+  ["its own attribute", "[hidden] { display: none }"],
+  ["a class around it", ".second .panel { display: none }"],
+])(
+  "the tab that it was opened from is hidden by %s: the page stays at the top",
+  async (by, css) => {
+    const focusedAgain = vi.fn();
+    render(
+      <Held initial={{ open: false, isSecond: false }}>
+        {({ open, isSecond }) => (
+          <main className={isSecond ? "second" : ""} style={{ minHeight: 5000 }}>
+            <style>{css}</style>
+            <p style={{ height: 2500 }}>What both tabs have</p>
+            <div className="panel" hidden={isSecond && by === "its own attribute"}>
+              <button onClick={() => set({ open: true, isSecond })} onFocus={focusedAgain}>
+                Move
+              </button>
+            </div>
+            <Dialog open={open}>
+              <DialogContent aria-label="Move it?">
+                <button
+                  onClick={() => {
+                    set({ open: false, isSecond: true });
+                    window.scrollTo(0, 0);
+                  }}
+                >
+                  Yes
+                </button>
+              </DialogContent>
+            </Dialog>
+          </main>
+        )}
+      </Held>,
+    );
+    await button("Move").click();
+    await expect.element(button("Yes")).toHaveFocus();
+    focusedAgain.mockClear();
+    await userEvent.keyboard("{Enter}");
+    await expect.poll(shown).toEqual([]);
+    await settle();
+    expect(window.scrollY).toBe(0);
+    if (by === "its own attribute") expect(focusedAgain).not.toHaveBeenCalled();
+  },
+);
+
+test.each([
+  ["the mouse", ".row:hover .act"],
+  ["focus", ".row:focus-within .act"],
+])(
+  "buttons that show with %s, and the row gets a class as it opens: it stays open",
+  async (by, on) => {
+    const changed = vi.fn();
+    const Row = () => {
+      const [open, setOpen] = useState(false);
+      const [isActive, setActive] = useState(false);
+      return (
+        <div className={isActive ? "row active" : "row"} style={{ padding: 20 }}>
+          <a href="#rent">Rent</a>
+          <div className="act">
+            <Dialog
+              open={open}
+              onOpenChange={(next) => {
+                setOpen(next);
+                // As with whatever the product does in an effect.
+                setTimeout(() => setActive(next));
+                changed(next);
+              }}
+            >
+              <DialogTrigger>Edit</DialogTrigger>
+              <DialogContent aria-label="Edit it">Text</DialogContent>
+            </Dialog>
+          </div>
+        </div>
+      );
+    };
+    render(
+      <>
+        <style>{`.act { display: none } ${on} { display: flex }`}</style>
+        <Row />
+      </>,
+    );
+    if (by === "the mouse") {
+      await page.getByText("Rent").hover();
+      await button("Edit").click();
+    } else {
+      await expect.element(page.getByRole("link")).toBeVisible();
+      (page.getByRole("link").element() as HTMLElement).focus();
+      await userEvent.keyboard(`${TAB}{Enter}`);
+    }
+    await expect.poll(shown).toEqual(["Edit it"]);
+    await commands.glideMouse([20, 20], [300, 300], 50);
+    await settle(200);
+    expect(shown()).toEqual(["Edit it"]);
+    expect(changed.mock.calls).toEqual([[true]]);
+    await userEvent.keyboard("{Escape}");
+    await expect.poll(shown).toEqual([]);
+    expect(isLocked()).toBe(false);
+  },
+);
+
 test("two that lead to each other: Escape goes back to what opened the first one", async () => {
   const Steps = () => {
     const [one, setOne] = useState(false);

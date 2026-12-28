@@ -62,22 +62,46 @@ export function override(element: HTMLElement, styles: Record<string, string>): 
   };
 }
 
-/** What `display` is of the element and of everything around it. */
-export function displaysAround(element: Element): Map<Element, string> {
-  const displays = new Map<Element, string>();
+/** What the element and everything around it are like while it can be seen. */
+export type Looks = Map<Element, { display: string; written: string }>;
+
+/** All that the product can write on it to hide it. The rest comes from this package. */
+const writtenOn = (element: Element) =>
+  [...element.attributes]
+    .filter(({ name }) => !name.startsWith("aria-"))
+    .map(({ name, value }) => `${name}=${value}`)
+    .join();
+
+export function looksAround(element: Element): Looks {
+  const looks: Looks = new Map();
   for (let it: Element | null = element; it; it = drawnParent(it)) {
-    displays.set(it, getComputedStyle(it).display);
+    looks.set(it, { display: getComputedStyle(it).display, written: writtenOn(it) });
   }
-  return displays;
+  return looks;
+}
+
+/**
+ * A row can show its buttons only while the mouse or focus is in it. Then they are gone without
+ * anything new on what hides them. Else the product has done that, as with another tab.
+ */
+export function isOnlyLeft(element: Element, seen: Looks): boolean {
+  let hidden = findHidden(element);
+  if (!hidden) {
+    for (let it: Element | null = element; it; it = drawnParent(it)) {
+      if (getComputedStyle(it).visibility === "visible") break;
+      hidden = it;
+    }
+  }
+  return hidden !== undefined && seen.get(hidden)?.written === writtenOn(hidden);
 }
 
 /** Shows what is around the element, as it was when it could be seen. Returns the way back. */
-export function showAround(element: Element, seen?: Map<Element, string>): () => void {
+export function showAround(element: Element, seen: Looks): () => void {
   const undo: (() => void)[] = [];
-  for (const [it, display] of displaysAround(element)) {
-    const before = seen?.get(it) ?? "block";
-    if (display !== "none" || before === "none") continue;
-    undo.push(override(it as HTMLElement, { display: before }));
+  for (let it: Element | null = element; it; it = drawnParent(it)) {
+    const { display } = seen.get(it) ?? {};
+    if (!display || display === "none" || getComputedStyle(it).display !== "none") continue;
+    undo.push(override(it as HTMLElement, { display }));
   }
   return () => {
     for (const it of undo) it();

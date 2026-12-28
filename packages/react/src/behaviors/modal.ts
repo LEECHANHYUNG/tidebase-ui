@@ -1,22 +1,29 @@
-import { displaysAround, drawnParent, findHidden, override, showAround } from "./drawn.ts";
+import {
+  drawnParent,
+  findHidden,
+  isOnlyLeft,
+  type Looks,
+  looksAround,
+  override,
+  showAround,
+} from "./drawn.ts";
 import { hasFocus, isFocusLost } from "./elements.ts";
 import { focusedElement } from "./reachable.ts";
 
 export const isModal = (content: HTMLElement) => content.matches(":modal");
 
 /** What was around a dialog when it opened, and what was done to keep it there. */
-const surroundings = new WeakMap<
-  HTMLElement,
-  { displays: Map<Element, string>; undo: (() => void)[] }
->();
+const surroundings = new WeakMap<HTMLElement, { seen: Looks; undo: (() => void)[] }>();
 
 /**
- * A row can show its buttons only while the mouse or focus is in it. What is in a dialog does
- * not count for that, also if the dialog lies between those buttons. True if that was it.
+ * What is in a dialog does not count as in the row, also if the dialog lies between buttons
+ * that show only with the mouse or focus in there. True if that was it.
  */
 function keepAround(content: HTMLElement): boolean {
   const around = surroundings.get(content);
-  around?.undo.push(showAround(content, around.displays));
+  const parent = drawnParent(content);
+  if (!around || !parent || !isOnlyLeft(parent, around.seen)) return false;
+  around.undo.push(showAround(content, around.seen));
   return content.checkVisibility();
 }
 
@@ -35,7 +42,7 @@ export function showModal(content: HTMLElement) {
   // It can still count as open after it was moved in the document.
   if (content.open) content.close();
   const wasInert = content.inert;
-  surroundings.set(content, { displays: displaysAround(content), undo: [] });
+  surroundings.set(content, { seen: looksAround(content), undo: [] });
   // Or else the browser moves focus back there when it closes, before anyone can choose.
   focusedElement()?.blur();
   content.inert = true;
@@ -131,13 +138,10 @@ function followVisibleArea(content: HTMLElement): () => void {
 /** Looks after what no event tells of. */
 function watch(content: HTMLElement, onHidden: () => void): () => void {
   let isLost = false;
-  let isChanged = false;
   let frame = requestAnimationFrame(update);
   const changes = new MutationObserver((records) => {
-    isChanged = true;
     // The product may want it hidden now, and must not be overruled.
-    const isOther = records.some(({ attributeName }) => attributeName !== "style");
-    if (isOther) letGo(content);
+    if (records.some(({ attributeName }) => attributeName !== "style")) letGo(content);
   });
   for (let it = drawnParent(content); it; it = drawnParent(it)) {
     changes.observe(it, { attributes: true });
@@ -147,8 +151,7 @@ function watch(content: HTMLElement, onHidden: () => void): () => void {
     const isHidden =
       isModal(content) && !content.checkVisibility() && findHidden(drawnParent(content));
     // If the product has done that, it would still block the page.
-    if (isHidden && (isChanged || !keepAround(content))) return onHidden();
-    isChanged = false;
+    if (isHidden && !keepAround(content)) return onHidden();
     const wasLost = isLost;
     // What has focus can be taken away, such as the button that leads to the next step. A
     // dialog below another one is inert, so that it takes nothing from it.
