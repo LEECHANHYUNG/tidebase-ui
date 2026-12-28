@@ -84,8 +84,11 @@ test("the first example of a component comes before any other code, and says wha
   for (const { path, component } of named) {
     const { page, close } = await open(url + path);
     const [first] = await codeOf(page);
+    // Among the imports at the very top. A toast also needs a button, which comes from elsewhere.
     expect(first!.shown, path).toMatch(
-      new RegExp(`^import \\{[^}]*\\b${component}\\b[^}]*\\} from "@tidebase-ui/react`),
+      new RegExp(
+        `^(?:import [^;]*;\\n)*import \\{[^}]*\\b${component}\\b[^}]*\\} from "@tidebase-ui/react`,
+      ),
     );
     const isFirst = await page
       .locator("#nd-page")

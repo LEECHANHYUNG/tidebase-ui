@@ -5,22 +5,22 @@ import { showToast } from "@tidebase-ui/react/experimental";
 import { useState } from "react";
 
 export default function Undo() {
-  const [isThere, setIsThere] = useState(true);
+  const [count, setCount] = useState(12);
 
   function remove() {
-    setIsThere(false);
+    setCount((count) => count - 1);
     showToast({
       title: "내역을 지웠어요",
       description: "모퉁이 식당 8,500원",
-      action: { label: "되돌리기", onSelect: () => setIsThere(true) },
+      action: { label: "되돌리기", onSelect: () => setCount((count) => count + 1) },
     });
   }
 
   return (
     <>
-      <span>{isThere ? "모퉁이 식당 8,500원" : "내역이 없어요"}</span>
-      <Button tone="danger" variant="subtle" disabled={!isThere} onClick={remove}>
-        지우기
+      <span>내역 {count}개</span>
+      <Button tone="danger" variant="subtle" disabled={count === 0} onClick={remove}>
+        하나 지우기
       </Button>
     </>
   );

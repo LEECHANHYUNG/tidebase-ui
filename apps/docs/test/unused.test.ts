@@ -9,7 +9,8 @@ const MARKS = {
   iconButton: "icon-button_root",
   icon: "icon_root",
   menu: 'itemRole:"menuitem"',
-  popup: "showPopover",
+  popup: "A popup needs both its trigger",
+  toast: "toast_region",
 };
 
 useBrowser();
@@ -32,7 +33,7 @@ async function partsOf(path: string) {
     .map(([name]) => name);
 }
 
-// Both pages import the button from a file that also passes on the icon button and the menu.
+// Both pages import the button from a file that also passes on the icon button, the menu and the toast.
 test.each(["/checks/unused/server", "/checks/unused/client"])(
   "%s loads the button and nothing else",
   async (path) => {
@@ -45,5 +46,5 @@ test("/checks/menu, from the same file, loads the menu and not the button", asyn
 });
 
 test("every mark is found on a page that uses its part", async () => {
-  expect(await partsOf("/checks/examples")).toEqual(["button", "iconButton", "icon"]);
+  expect(await partsOf("/checks/examples")).toEqual(["button", "iconButton", "icon", "toast"]);
 });
