@@ -115,8 +115,16 @@ export function checkDialogs(mode: "dev" | "start") {
           else await page.mouse.click(x + (count % 2) * 6, y);
         }
       };
+      // It could also close, and open again with the press after that.
+      await page.evaluate(() => {
+        const count = () => {
+          document.body.dataset.closed = "yes";
+        };
+        document.addEventListener("close", count, { capture: true });
+      });
       await press(5);
       await page.waitForTimeout(600);
+      expect(await page.evaluate(() => document.body.dataset.closed)).toBeUndefined();
       expect(await countOpen(page)).toBe(1);
       await press(1);
       await expect.poll(() => countOpen(page)).toBe(0);
