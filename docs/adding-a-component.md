@@ -115,7 +115,7 @@
 
 | 명령 | 하는 일 |
 | --- | --- |
-| `pnpm test` | 토큰, 빌드 검사, 린트 규칙, PR 검사 도구, 컴포넌트 테스트와 axe(Chromium), 만들어진 Storybook이 하위 주소에서 열리는지 |
+| `pnpm test` | 토큰, 빌드 검사, 린트 규칙, PR 검사 도구, 컴포넌트 테스트와 axe(Chromium), 만들어진 Storybook이 하위 주소에서 열리는지, 예시 화면이 넘치거나 겹치지 않는지와 axe(320, 390, 768px) |
 | `pnpm test:firefox`, `pnpm test:webkit` | 컴포넌트 테스트를 다른 브라우저로 |
 | `pnpm test:visual` | 기준 사진과 비교. PR 검사에서만 돌고, 내 컴퓨터에서는 아무것도 비교하거나 만들지 않고 실패한다 |
 | `pnpm test:trial` | Next.js의 개발 서버와 배포용 서버에서 시험 앱 확인 |

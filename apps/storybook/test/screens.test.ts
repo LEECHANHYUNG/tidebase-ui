@@ -1,0 +1,162 @@
+import { readFileSync } from "node:fs";
+import { createRequire } from "node:module";
+import { join } from "node:path";
+import type { AxeResults } from "axe-core";
+import { type Browser, chromium, type Page } from "playwright";
+import { afterAll, beforeAll, describe, expect, test } from "vitest";
+import { findMisfits } from "./fit";
+import { BASE, built, serve } from "./serve";
+
+// The sample screens, in every story below "Screens/".
+
+const index: { entries: Record<string, { title: string }> } = JSON.parse(
+  readFileSync(join(built, "index.json"), "utf8"),
+);
+const stories = Object.keys(index.entries).filter((id) =>
+  index.entries[id]!.title.startsWith("Screens/"),
+);
+const axe = readFileSync(createRequire(import.meta.url).resolve("axe-core/axe.min.js"), "utf8");
+const themes = ["light", "dark"] as const;
+type Theme = (typeof themes)[number];
+
+const server = serve();
+let browser: Browser;
+beforeAll(async () => {
+  browser = await chromium.launch();
+});
+afterAll(() => browser?.close());
+
+async function open(story: string, width = 390) {
+  const page = await browser.newPage({ viewport: { width, height: 844 } });
+  const problems: string[] = [];
+  page.on("console", (message) => {
+    if (["error", "warning"].includes(message.type())) problems.push(message.text());
+  });
+  page.on("pageerror", (error) => problems.push(error.message));
+  await page.goto(`${server.origin}${BASE}iframe.html?id=${story}&viewMode=story`, {
+    waitUntil: "networkidle",
+  });
+  await page.locator("[data-screen]").last().waitFor();
+  await page.evaluate(() => document.fonts.ready);
+  return { page, problems };
+}
+
+const inTheme = (page: Page, theme: Theme) => page.locator(`section[data-theme=${theme}]`);
+
+/** Scrolls until the end of the screen is at the bottom of the browser, and looks at it there. */
+async function findMisfitsAtTheEnd(page: Page, theme: Theme) {
+  const screen = inTheme(page, theme).locator("[data-screen]");
+  // Not `scrollIntoView`, which stops earlier: the page keeps room for the tabs.
+  await screen.evaluate((it) =>
+    scrollTo(0, scrollY + it.getBoundingClientRect().bottom - innerHeight),
+  );
+  return screen.evaluate(findMisfits);
+}
+
+async function findViolations(page: Page, theme: Theme) {
+  await page.evaluate(axe);
+  // One theme at a time: a product has one screen on the page, with one set of tabs.
+  const { violations } = await page.evaluate(
+    (selector) =>
+      (
+        window as unknown as { axe: { run(on: string, options: object): Promise<AxeResults> } }
+      ).axe.run(selector, { rules: { "target-size": { enabled: true } } }),
+    `section[data-theme=${theme}]`,
+  );
+  return violations.flatMap(({ id, nodes }) => nodes.map(({ html }) => `${id}: ${html}`));
+}
+
+test("the stories of the summary are there", () => {
+  expect(stories).toEqual(
+    expect.arrayContaining(
+      ["default", "loading", "large-amounts", "long-english"].map((it) => `screens-summary--${it}`),
+    ),
+  );
+});
+
+describe.concurrent.each([320, 390, 768])("%ipx wide", (width) => {
+  test.each(stories)("%s: nothing is too wide, cut off or covered", async (story) => {
+    const { page, problems } = await open(story, width);
+    // What the design is measured with. Another font is narrower or wider.
+    expect(await page.evaluate(() => document.fonts.check('17px "Pretendard Variable"'))).toBe(
+      true,
+    );
+    for (const theme of themes) {
+      const screen = inTheme(page, theme).locator("[data-screen]");
+      expect((await screen.boundingBox())?.width).toBe(width);
+      expect(await findMisfitsAtTheEnd(page, theme)).toEqual([]);
+      const tabs = (await screen.getByRole("navigation").boundingBox())!;
+      expect(tabs.y + tabs.height).toBeCloseTo(844, 0);
+      expect(await findViolations(page, theme)).toEqual([]);
+    }
+    expect(problems).toEqual([]);
+    await page.close();
+  });
+});
+
+test.concurrent.each(stories)("%s: text of twice the size fits on a small phone", async (story) => {
+  const { page } = await open(story, 320);
+  await page.addStyleTag({ content: "html { font-size: 200% }" });
+  for (const theme of themes) expect(await findMisfitsAtTheEnd(page, theme)).toEqual([]);
+  await page.close();
+});
+
+// Each breaks the screen in one way, to see that the test above would notice.
+test.concurrent.each([
+  ["an amount in one line that is too long", "p { width: 100px }", /reaches out of <p>/],
+  ["something wider than the screen", "ul { width: 500px }", /scrolls sideways/],
+  ["a card that is too low", "[data-screen] h2 { height: 5px }", /reaches out of <h2>/],
+  ["rows on top of each other", "li + li { margin-top: -20px }", /<li>.* overlaps <li>/],
+  [
+    "days on top of each other",
+    "[aria-hidden] > span { left: 0 }",
+    /"7일" lies over <span> "14일"/,
+  ],
+  ["tabs that take no room", "nav { margin-top: -90px !important }", /overlaps <nav>/],
+])("the test notices %s", async (_name, css, problem) => {
+  const { page } = await open("screens-summary--default");
+  expect(await findMisfitsAtTheEnd(page, "light")).toEqual([]);
+  await page.addStyleTag({ content: css });
+  expect((await findMisfitsAtTheEnd(page, "light")).join("\n")).toMatch(problem);
+  await page.close();
+});
+
+const read = async (page: Page) =>
+  (await inTheme(page, "light").locator("[data-screen]").innerText()).replace(/\s+/g, " ");
+
+test("the sums are those of the design", async () => {
+  const { page } = await open("screens-summary--default");
+  const text = await read(page);
+  expect(text).toContain("이번 달 쓴 돈 1,184,300원");
+  expect(text).toContain("남은 예산 315,700원 한 달 예산 1,500,000원");
+  expect(text).toContain("남은 6일 동안 하루에 52,616원까지 쓸 수 있어요");
+  // Rounded each by itself they would add up to 101.
+  expect(text.match(/\d+(?=%)/g)).toEqual(["41", "23", "14", "12", "10"]);
+  const meter = inTheme(page, "light").getByRole("meter", { name: "예산에서 쓴 비율" });
+  expect(await meter.getAttribute("aria-valuetext")).toBe("79%");
+  await page.close();
+});
+
+test("while the amounts load, everything is where it will be", async () => {
+  const boxes = async (story: string, width: number) => {
+    const { page } = await open(story, width);
+    const text = await read(page);
+    const places = await inTheme(page, "light")
+      .locator("h1, h2, dt, li, nav")
+      .evaluateAll((all) =>
+        all.map((it) => {
+          const { x, y, height } = it.getBoundingClientRect();
+          return [it.localName, ...[x, y + scrollY, height].map(Math.round)].join(" ");
+        }),
+      );
+    await page.close();
+    return { text, places };
+  };
+  for (const width of [320, 390, 768]) {
+    const loading = await boxes("screens-summary--loading", width);
+    const loaded = await boxes("screens-summary--default", width);
+    expect(loading.text).toContain("불러오는 중");
+    expect(loading.text).not.toMatch(/\d원|%/);
+    expect(loading.places).toEqual(loaded.places);
+  }
+});
