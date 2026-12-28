@@ -7,17 +7,41 @@ import { createContext, type ReactNode, useContext } from "react";
  * hand them to the browser. Name a word by what it says, so that components can share it.
  */
 export interface Messages {
+  /** The button that closes something. */
+  close: string;
+  /** What screen readers say before a message that something went wrong or too far. */
+  important: string;
+  /** What screen readers say before a message that is good to know. */
+  info: string;
+  /** What screen readers say while something is still on its way. */
+  loading: string;
+  /** A share of nothing: a budget of 0 that money was spent on. */
+  over100: string;
   /** What screen readers say while an action is running. */
   pending: string;
   /** What the label of a field says when it cannot stay empty. */
   required: string;
+  /** What screen readers say before a message that something went well. */
+  success: string;
+  /** What shows instead of a value that is no number. */
+  unknown: string;
+  /** What screen readers say before a message to be careful. */
+  warning: string;
   /** What shows after an amount in won. */
   won: string;
 }
 
 const MessagesContext = createContext<Messages>({
+  close: "Close",
+  important: "Important",
+  info: "Info",
+  loading: "Loading",
+  over100: "Over 100%",
   pending: "In progress",
   required: "Required",
+  success: "Success",
+  unknown: "Unknown",
+  warning: "Warning",
   won: "₩",
 });
 

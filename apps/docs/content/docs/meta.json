@@ -22,6 +22,12 @@
     "badge",
     "list-item",
     "menu",
+    "tabs",
+    "bottom-tabs",
+    "progress-bar",
+    "skeleton",
+    "empty-state",
+    "banner",
     "---실험---",
     "behaviors"
   ]

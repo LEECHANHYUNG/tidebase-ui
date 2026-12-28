@@ -418,6 +418,21 @@ describe("createSelection", () => {
     expect(log).toHaveLength(2);
   });
 
+  test("going back before there is an answer asks for that one too", async () => {
+    const { selection, buttons } = buildRadios("abc", { controlled: true });
+    buttons[0]!.element.focus();
+    await userEvent.keyboard("{ArrowRight}{ArrowLeft}");
+    expect(focusedText()).toBe("a");
+    expect(log.filter((it) => it.startsWith("onValueChange"))).toEqual([
+      "onValueChange b",
+      "onValueChange a",
+    ]);
+    selection.update({ value: "b" });
+    selection.update({ value: "a" });
+    selection.select("a");
+    expect(log.filter((it) => it.startsWith("onValueChange"))).toHaveLength(2);
+  });
+
   test("a value that is not accepted lets focus go on, so that nobody is stuck", async () => {
     const { buttons } = buildRadios("abc", { controlled: true });
     const after = buildLink("after");

@@ -76,6 +76,18 @@ export const glideMouse: BrowserCommand<
   }
 };
 
+/**
+ * Presses and lets go at a place in the frame. Unlike a click on an element it never scrolls to
+ * anything first.
+ */
+const pressAt: BrowserCommand<[x: number, y: number]> = async ({ page, iframe }, x, y) => {
+  const frame = await iframe.owner().boundingBox();
+  if (!frame) throw new Error("The frame of the tests does not show.");
+  await page.mouse.move(frame.x + x, frame.y + y);
+  await page.mouse.down();
+  await page.mouse.up();
+};
+
 /** What the pages of the tests load. Without the list Vite finds it late, and reloads them. */
 export const optimizeDeps = {
   include: [
@@ -116,7 +128,14 @@ export default defineConfig({
             screenshotFailures: false,
             provider: playwright(),
             instances: [{ browser, viewport: { width: 390, height: 664 } }],
-            commands: { renderOnServer, emulateMedia, holdMouse, releaseMouse, glideMouse },
+            commands: {
+              renderOnServer,
+              emulateMedia,
+              holdMouse,
+              releaseMouse,
+              glideMouse,
+              pressAt,
+            },
           },
         },
       },

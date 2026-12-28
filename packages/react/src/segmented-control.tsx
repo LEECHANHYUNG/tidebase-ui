@@ -150,7 +150,8 @@ export function SegmentedControl({
         value,
         defaultValue,
         onValueChange(next) {
-          chosen.current = next;
+          // Going back to the one that still shows takes back what was on its way.
+          chosen.current = next === value ? undefined : next;
           entry.ask(next, () => onValueChange?.(next));
         },
         disabled,

@@ -4,18 +4,21 @@
  */
 export interface PartAttributes {
   id?: string;
-  type?: "button";
+  type?: "button" | undefined;
   role?: string;
-  tabindex?: number;
+  tabindex?: number | undefined;
   disabled?: true | undefined;
+  hidden?: true | undefined;
   popover?: "manual";
   "aria-haspopup"?: "menu";
   "aria-expanded"?: boolean;
-  "aria-controls"?: string;
+  "aria-controls"?: string | undefined;
   "aria-label"?: string | undefined;
   "aria-labelledby"?: string | undefined;
   "aria-checked"?: boolean | undefined;
   "aria-pressed"?: boolean;
+  "aria-selected"?: boolean;
+  "aria-orientation"?: "vertical" | undefined;
   "aria-disabled"?: true | undefined;
   "aria-readonly"?: true | undefined;
   "aria-required"?: true | undefined;

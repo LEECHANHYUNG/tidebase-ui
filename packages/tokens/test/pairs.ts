@@ -49,7 +49,8 @@ export const pairs: Record<string, { least: number; on: string[] }> = {
   "icon.onCategory": { least: SHAPE, on: [1, 2, 3, 4, 5].map((it) => `category.${it}`) },
   "border.neutral": { least: SHAPE, on: surfaces },
   "border.danger": { least: SHAPE, on: surfaces },
-  "border.focus": { least: SHAPE, on: surfaces },
+  // On the others it is around the button that closes a banner.
+  "border.focus": { least: SHAPE, on: [...surfaces, ...messages] },
   "category.1": { least: SHAPE, on: ["bg.card"] },
   "category.2": { least: SHAPE, on: ["bg.card"] },
   "category.3": { least: SHAPE, on: ["bg.card"] },

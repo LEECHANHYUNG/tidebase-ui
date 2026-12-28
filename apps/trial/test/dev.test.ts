@@ -6,6 +6,8 @@ import { checkForms } from "./forms";
 import { checkLists } from "./lists";
 import { checkMenus } from "./menus";
 import { checkPages } from "./pages";
+import { checkStatuses } from "./statuses";
+import { checkTabs } from "./tabs";
 import { checkThemes } from "./themes";
 
 // One after the other, because each of them starts a server.
@@ -17,3 +19,5 @@ describe("checks", () => checkChecks("dev"));
 describe("choices", () => checkChoices("dev"));
 describe("lists", () => checkLists("dev"));
 describe("menus", () => checkMenus("dev"));
+describe("tabs", () => checkTabs("dev"));
+describe("statuses", () => checkStatuses("dev"));

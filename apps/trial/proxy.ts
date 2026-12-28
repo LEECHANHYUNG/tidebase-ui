@@ -21,4 +21,6 @@ export function proxy(request: NextRequest) {
   return response;
 }
 
-export const config = { matcher: ["/form", "/amount", "/check", "/choice", "/list", "/menu"] };
+export const config = {
+  matcher: ["/form", "/amount", "/check", "/choice", "/list", "/menu", "/tabs", "/status"],
+};

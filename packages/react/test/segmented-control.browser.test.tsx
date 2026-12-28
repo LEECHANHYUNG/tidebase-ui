@@ -8,6 +8,7 @@ import {
 } from "@tidebase-ui/react";
 import { Plus } from "lucide-react";
 import {
+  Activity,
   type ComponentProps,
   createRef,
   type ReactNode,
@@ -89,6 +90,60 @@ describe("choosing", () => {
     await expect.element(radio("Out")).toBeChecked();
     await expect.element(radio("In")).not.toBeChecked();
     expect(container.querySelectorAll("[role=radio]")).toHaveLength(3);
+  });
+
+  test("going back before the product has answered goes back, and the form has that too", async () => {
+    const asked: string[] = [];
+    function Late() {
+      const [value, setValue] = useState("out");
+      return (
+        <form>
+          {inField({
+            value,
+            name: "kind",
+            onValueChange(next) {
+              asked.push(next);
+              setTimeout(() => setValue(next), 150);
+            },
+          })}
+        </form>
+      );
+    }
+    render(<Late />);
+    await expect.element(radio("Out")).toBeVisible();
+    (radio("Out").element() as HTMLElement).focus();
+    await userEvent.keyboard("{ArrowRight}{ArrowLeft}");
+    expect([focused(), asked]).toEqual(["Out", ["in", "out"]]);
+    await new Promise((done) => setTimeout(done, 400));
+    expect([focused(), chosen(), dataOf()]).toEqual(["Out", "Out", [["kind", "out"]]]);
+  });
+
+  test("going back leaves nothing that would count as a change once it is hidden", async () => {
+    const ui = (mode: "visible" | "hidden") => (
+      <form>
+        <Activity mode={mode}>
+          {inField(
+            { value: "out", name: "kind", onValueChange: () => {} },
+            { error: "From the server" },
+          )}
+        </Activity>
+      </form>
+    );
+    render(ui("visible"));
+    await expect.element(radio("Out")).toBeVisible();
+    const onInput = vi.fn();
+    container.addEventListener("input", onInput);
+    (radio("Out").element() as HTMLElement).focus();
+    await userEvent.keyboard("{ArrowRight}{ArrowLeft}");
+    render(ui("hidden"));
+    await expect
+      .poll(() => container.querySelector("[role=radiogroup]")!.checkVisibility())
+      .toBe(false);
+    await settle();
+    expect(onInput).not.toHaveBeenCalled();
+    render(ui("visible"));
+    await expect.element(radio("Out")).toBeVisible();
+    expect([chosen(), errorOf(), dataOf()]).toEqual(["Out", "From the server", [["kind", "out"]]]);
   });
 
   test("a press chooses, and `onValueChange` hears of it once", async () => {
