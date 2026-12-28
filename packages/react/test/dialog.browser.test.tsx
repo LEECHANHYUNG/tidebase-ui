@@ -277,10 +277,15 @@ describe("focus", () => {
     await userEvent.keyboard(TAB);
     await expect.element(button("First")).not.toHaveFocus();
     expect(dialog().contains(document.activeElement)).toBe(true);
+    // Straight there: anything else would be the address bar for a moment.
+    const passed: unknown[] = [];
+    const note = ({ relatedTarget }: FocusEvent) => void passed.push(relatedTarget);
+    dialog().addEventListener("focusout", note);
     await userEvent.keyboard(TAB);
     await expect.element(button("First")).toHaveFocus();
     await userEvent.keyboard(SHIFT_TAB);
     await expect.element(button("First")).not.toHaveFocus();
+    expect(passed).not.toContain(null);
     expect(dialog().contains(document.activeElement)).toBe(true);
   });
 
