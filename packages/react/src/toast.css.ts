@@ -65,7 +65,7 @@ export const card = style({
   flexWrap: "wrap",
   alignItems: "center",
   justifyContent: "flex-end",
-  gap: 8,
+  rowGap: 8,
   boxSizing: "border-box",
   padding: 10,
   borderRadius: vars.radius.sheet,
@@ -86,7 +86,7 @@ export const words = style({
   flex: "1 1 9rem",
   minWidth: 0,
   paddingBlock: 4,
-  paddingInlineStart: 10,
+  paddingInline: 10,
   // Korean breaks between words only, and a word that is too long still fits.
   wordBreak: "keep-all",
   overflowWrap: "anywhere",

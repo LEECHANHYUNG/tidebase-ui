@@ -1014,6 +1014,10 @@ describe("where it is", () => {
         expect(boxOf(it).left).toBeGreaterThanOrEqual(box.left);
         expect(boxOf(it).right).toBeLessThanOrEqual(box.right);
       }
+      // The buttons are below. The words are as far from one side as from the other.
+      const words = shown()!.querySelector("p")!;
+      expect(boxOf(button("Close").element()).top).toBeGreaterThan(boxOf(words).bottom);
+      expect(boxOf(words).left - box.left).toBe(box.right - boxOf(words).right);
       await until(isSliding, false);
       await expectAccessible(document.body);
     } finally {
