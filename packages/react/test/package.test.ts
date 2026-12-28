@@ -20,6 +20,8 @@ test("a product gets only the components it uses", async () => {
   // Add a file here only if the button itself has come to need it.
   expect(files).toEqual([
     "dist/announce.js",
+    // What it says waits until the button can be seen.
+    "dist/behaviors/drawn.js",
     "dist/button.css.js",
     "dist/button.js",
     "dist/join.js",
@@ -110,6 +112,10 @@ const WARNINGS = {
     "nothing opens it",
     "opened and closed without",
     "that is not an item",
+    "it has no name for screen readers",
+    "it has no description",
+    "no button that only closes it",
+    "nobody can see it",
   ],
 };
 
@@ -131,10 +137,15 @@ test("warnings of the behaviors are left out, with React and without", async () 
     import { Menu, MenuContent, MenuItem } from "@tidebase-ui/react/experimental";
     console.log(Menu, MenuContent, MenuItem);
   `;
+  const dialog = `
+    import { Dialog, DialogContent } from "@tidebase-ui/react/experimental";
+    console.log(Dialog, DialogContent);
+  `;
   for (const [code, sign] of [
     [without, "aria-checked"],
     [withReact, "aria-checked"],
     [menu, "menuitem"],
+    [dialog, "alertdialog"],
   ] as const) {
     const { js } = await bundle(code);
     expect(js).toContain(sign);

@@ -2,10 +2,23 @@ import { createCheck, PATIENCE } from "./create-check.ts";
 import { createPosition, type PositionOptions } from "./create-position.ts";
 import type { RovingAttribute, RovingFocus } from "./create-roving-focus.ts";
 import type { Typeahead } from "./create-typeahead.ts";
-import { focusedIn, hasFocus, hasName, isOff, isRightToLeft, isTextField } from "./elements.ts";
-import { addLayer, isWithin } from "./layers.ts";
+import { drawnParent, findHidden, looksAround, whenDrawn } from "./drawn.ts";
+import {
+  focusedIn,
+  hasFocus,
+  hasName,
+  isFocusLost,
+  isOff,
+  isRightToLeft,
+  isTextField,
+} from "./elements.ts";
+import { addLayer, isWithin, type Layer, layerAround, layersInside, topLayer } from "./layers.ts";
+import { closeModal, coverPage, isModal, showModal } from "./modal.ts";
 import type { Optional, Part, PartAttributes } from "./part.ts";
 import { HOVER_DELAY, isMouseMove, isOnTheWay, type Point, REST_DELAY } from "./pointing.ts";
+import { ignoreHeldKey, ignoreLatePresses, ignoreRestOfPress } from "./presses.ts";
+import { findReachable, focusedElement, tryFocus } from "./reachable.ts";
+import { createWayBack, type WayBack } from "./way-back.ts";
 
 export type OpenReason =
   | "trigger"
@@ -18,6 +31,8 @@ export type OpenReason =
 export type CloseReason =
   | "trigger"
   | "select"
+  /** A `close` part of a dialog was pressed. */
+  | "close-button"
   | "escape"
   | "tab"
   | "arrow-key"
@@ -83,8 +98,39 @@ export interface SubmenuPopupOptions extends MenuConnections {
   parent: Popup<MenuParts> | Popup<SubmenuParts>;
 }
 
+/** What can change while a dialog is there. */
+export interface DialogSettings extends PopupSettings {
+  /**
+   * What gets focus when it opens. Without it that is the first thing in the dialog that
+   * can have focus and does more than close it, if it can be seen without scrolling. In an
+   * `alertdialog` it is the first `close` part. And if there is none, the dialog itself.
+   */
+  initialFocus?: (() => HTMLElement | null | undefined) | undefined;
+  /**
+   * What gets focus when it closes. Without it that is what had focus before it opened. If
+   * that is gone, such as the menu of a row that was deleted, it is the button of the next row
+   * that has the same `aria-haspopup`. And if there is none, what the row was in, where Enter
+   * does nothing.
+   */
+  returnFocus?: (() => HTMLElement | null | undefined) | undefined;
+}
+
+/**
+ * A dialog in front of a page that can do nothing until it closes. `alertdialog` is for a
+ * question that has to be answered, such as whether to delete something: a press outside does
+ * not close it, and it needs a description.
+ */
+export interface DialogPopupOptions extends DialogSettings {
+  role: "dialog" | "alertdialog";
+  /** Covers the page, keeps focus inside, and stops the page from scrolling. */
+  modal: true;
+  /** Links the parts. Must be the same on server and client. */
+  ids: { trigger: string; content: string; title: string; description: string };
+  name: { from: "title" } | { label: string };
+}
+
 /** Every role has a type of its own, because each needs other connections. */
-export type PopupOptions = MenuPopupOptions | SubmenuPopupOptions;
+export type PopupOptions = MenuPopupOptions | SubmenuPopupOptions | DialogPopupOptions;
 
 export type MenuItemOptions = Optional<{
   value?: string;
@@ -125,15 +171,33 @@ export type SubmenuParts = Omit<MenuParts, "trigger"> & {
   >;
 };
 
+export type DialogParts = {
+  /** Has to be a `<button>`. A dialog can also do without, if the product opens it. */
+  trigger: MenuParts["trigger"];
+  /**
+   * Has to be a `<dialog>`. With `named` it leaves out the name, because the element has an
+   * `aria-label` or an `aria-labelledby` of its own.
+   */
+  content: Part<
+    Optional<{ named?: boolean | undefined }>,
+    "id" | "role" | "tabindex" | "aria-describedby" | "data-open"
+  >;
+  title: Part<void, "id">;
+  /** What screen readers say after the title. */
+  description: Part<void, "id">;
+  /** Has to be a `<button>`. Closes the dialog once its click is over. */
+  close: Part<void, "type">;
+};
+
 export interface OpenOptions {
   /**
-   * Which item gets focus. `keep` leaves it where it is.
+   * Which item of a menu gets focus. `keep` leaves it where it is.
    * @default "first"
    */
   focus?: "first" | "last" | "keep";
 }
 
-export interface Popup<Parts = MenuParts> {
+export interface Popup<Parts = MenuParts, Settings extends PopupSettings = PopupSettings> {
   parts: Parts;
   /** From opening to closing, also while the content is not on the page yet. */
   isOpen(): boolean;
@@ -142,7 +206,7 @@ export interface Popup<Parts = MenuParts> {
   open(reason?: OpenReason, options?: OpenOptions): void;
   close(reason?: CloseReason): void;
   /** Changes what is given and leaves the rest. Does not run `onOpenChange`. */
-  update(changes: PopupSettings): void;
+  update(changes: Settings): void;
 }
 
 /** What a menu and its submenus know about each other. */
@@ -185,42 +249,25 @@ const contentOf = (event: Event) => event.composedPath().find((it) => contents.h
  */
 const MAY_SCROLL = new Set<CloseReason>(["trigger", "select", "escape", "tab", "arrow-key"]);
 
-const isShownNow = (content: HTMLElement) => content.matches(":popover-open");
+/** How something gets on top of the page. */
+interface Surface {
+  isShown(content: HTMLElement): boolean;
+  show(content: HTMLElement): void;
+  hide(content: HTMLElement): void;
+}
+
+const POPOVER: Surface = {
+  isShown: (content) => content.matches(":popover-open"),
+  show: (content) => content.showPopover(),
+  hide: (content) => content.hidePopover(),
+};
+const MODAL: Surface = { isShown: isModal, show: showModal, hide: closeModal };
+
 /** How long a chosen item waits for the product to close the menu, in ms, before focus returns. */
 const ANSWER_DELAY = 500;
 
-/** The browser drops focus to the body when it removes or hides what has it. */
-const isFocusLost = () => !document.activeElement || document.activeElement === document.body;
-
-/**
- * A key that is still down after it has chosen an item must not press what gets focus then,
- * nor write into it. Firefox even clicks a button when Space is let go.
- */
-function ignoreUntilReleased(key: string) {
-  const listening = new AbortController();
-  const always = { capture: true, signal: listening.signal };
-  const stop = () => listening.abort();
-  document.addEventListener(
-    "keydown",
-    (event) => {
-      if (event.key !== key || !event.repeat) return stop();
-      event.preventDefault();
-      event.stopImmediatePropagation();
-    },
-    always,
-  );
-  document.addEventListener(
-    "keyup",
-    (event) => {
-      if (event.key !== key) return;
-      event.preventDefault();
-      stop();
-    },
-    always,
-  );
-  // Without `capture`, or every element that loses focus would end it.
-  window.addEventListener("blur", stop, { signal: listening.signal });
-}
+const NAMELESS_TRIGGER =
+  "its trigger has no name for screen readers. Give it a text, or an `aria-label` if there is only an icon in it.";
 
 /**
  * Opens and closes something that lies on top of the page, moves focus there and back, and
@@ -228,27 +275,43 @@ function ignoreUntilReleased(key: string) {
  */
 export function createPopup(options: MenuPopupOptions): Popup<MenuParts>;
 export function createPopup(options: SubmenuPopupOptions): Popup<SubmenuParts>;
-export function createPopup(options: PopupOptions): Popup<MenuParts> | Popup<SubmenuParts>;
-export function createPopup(options: PopupOptions): Popup<MenuParts> | Popup<SubmenuParts> {
-  const { role, ids, name, items, typeahead } = options;
-  const parent = options.parent && families.get(options.parent);
-  if (options.parent && !parent) {
+export function createPopup(options: DialogPopupOptions): Popup<DialogParts, DialogSettings>;
+export function createPopup(
+  options: PopupOptions,
+): Popup<MenuParts> | Popup<SubmenuParts> | Popup<DialogParts, DialogSettings>;
+export function createPopup(
+  options: PopupOptions,
+): Popup<MenuParts> | Popup<SubmenuParts> | Popup<DialogParts, DialogSettings> {
+  const { role, ids } = options;
+  const [menu, dialog] =
+    options.role === "menu" ? [options, undefined] : ([undefined, options] as const);
+  const surface = dialog ? MODAL : POPOVER;
+  const parent = menu?.parent && families.get(menu.parent);
+  if (menu?.parent && !parent) {
     throw new Error("createPopup: `parent` has to be what createPopup() returned, not a copy.");
   }
-  const settings: PopupSettings & { open: boolean } = {
+  const settings: DialogSettings & { open: boolean } = {
     open: options.open ?? false,
     controlled: options.controlled,
     onOpenChange: options.onOpenChange,
+    initialFocus: dialog?.initialFocus,
+    returnFocus: dialog?.returnFocus,
   };
   const listeners = new Set<() => void>();
   const children = new Set<Family>();
   /** What can be chosen here. The trigger of a submenu cannot. */
   const choices = new Map<HTMLElement, Exclude<MenuItemOptions, void>>();
+  /** The parts of a dialog that are on the page. */
+  const closers = new Set<HTMLElement>();
+  let title: HTMLElement | undefined;
+  let description: HTMLElement | undefined;
   let trigger: HTMLElement | undefined;
   let content: HTMLElement | undefined;
   /** The content while it is on the screen. */
   let shown: HTMLElement | undefined;
   let stopWatching: (() => void) | undefined;
+  /** Set while it is open inside of something that is not on the screen, such as a dialog. */
+  let stopWaiting: (() => void) | undefined;
   /** While the browser hides the content, it cannot be shown. */
   let isLeaving = false;
   /** Whether focus was last seen in here. Tells a removed item from a blur elsewhere. */
@@ -271,22 +334,30 @@ export function createPopup(options: PopupOptions): Popup<MenuParts> | Popup<Sub
   let hadContent = false;
   let lacksContent = false;
   let contentSince = 0;
+  /** What had focus before a dialog opened, and the way back there. */
+  let opener: HTMLElement | undefined;
+  let wayBack: WayBack | undefined;
+  let layerBelow: Layer | undefined;
+  /** What had focus last in a dialog. */
+  let focusedLast: HTMLElement | undefined;
 
   const position = createPosition({
     ...(parent && { side: "inline-end" }),
-    ...options.position,
+    ...menu?.position,
     onAnchorHidden: () => close("anchor-hidden"),
   });
 
-  const check = createCheck(`createPopup, "${role}"`, findProblems, () => trigger ?? content);
+  const check = createCheck(
+    `createPopup, "${role}"`,
+    dialog ? findDialogProblems : findProblems,
+    () => trigger ?? content,
+  );
 
   function findProblems(): string[] {
     if (process.env.NODE_ENV === "production") return [];
     const problems: string[] = [];
     if (trigger && !hasName(trigger)) {
-      problems.push(
-        "its trigger has no name for screen readers. Give it a text, or an `aria-label` if there is only an icon in it.",
-      );
+      problems.push(NAMELESS_TRIGGER);
     }
     // What a product draws in its place can come a little later.
     const wait = content && !trigger ? contentSince + PATIENCE - Date.now() : 0;
@@ -351,7 +422,7 @@ export function createPopup(options: PopupOptions): Popup<MenuParts> | Popup<Sub
     focusNext = focus;
     if (settings.controlled) return ask(true, { reason });
     settings.open = true;
-    if (trigger && content) show(trigger, content);
+    if (content && (trigger || dialog)) show(content);
     else notify();
     if (settings.open) tell(true, { reason });
   }
@@ -398,7 +469,7 @@ export function createPopup(options: PopupOptions): Popup<MenuParts> | Popup<Sub
     return true;
   }
 
-  function update({ open = settings.open, ...changes }: PopupSettings) {
+  function update({ open = settings.open, ...changes }: DialogSettings) {
     const wasOpen = settings.open;
     Object.assign(settings, changes);
     // Only for a new value: what the popup did by itself can still wait to be told.
@@ -418,28 +489,64 @@ export function createPopup(options: PopupOptions): Popup<MenuParts> | Popup<Sub
     check.later();
     const reason = hideReason;
     hideReason = "program";
+    stopWaiting?.();
     if (shown) hide(reason);
     else notify();
+    opener = undefined;
   }
 
   function sync() {
     if (!settings.open) return;
     hadContent ||= content !== undefined;
-    if (shown || !trigger || !content?.isConnected || (parent && !parent.isShown())) return;
-    show(trigger, content);
+    if (shown || !(trigger || dialog) || !content?.isConnected) return;
+    if (parent && !parent.isShown()) return;
+    show(content);
   }
 
-  function show(trigger: HTMLElement, content: HTMLElement) {
+  /**
+   * What an <Activity> brings back may have been closed in the meantime, and the product says so
+   * only after the parts are there.
+   */
+  function syncAfterMount() {
+    if (dialog && interrupted) queueMicrotask(sync);
+    else sync();
+  }
+
+  /** Then it would be open without anyone seeing it, and a modal would even block the page. */
+  function isHiddenAround(content: HTMLElement): boolean {
+    stopWaiting?.();
+    stopWaiting = undefined;
+    const around = drawnParent(content);
+    if (!around || !findHidden(around)) return false;
+    // A menu can be open in what comes back later. It does not block anything.
+    if (menu && !around.closest("dialog:not([open])")) return false;
+    stopWaiting = whenDrawn(around, sync);
+    return true;
+  }
+
+  function show(content: HTMLElement) {
     if (parent && !parent.isShown()) return notify();
+    if (isHiddenAround(content)) {
+      check.later(PATIENCE);
+      return notify();
+    }
+    if (dialog) {
+      const active = focusedElement();
+      // Closed a moment ago, some browsers still say that focus is in here.
+      if (!content.contains(active ?? null)) opener ??= active;
+    }
+    // It takes focus away from there, and then that can be hidden already.
+    const from = opener ?? trigger;
+    const seen = dialog && from && looksAround(from);
     try {
-      if (!isShownNow(content)) content.showPopover();
+      if (!surface.isShown(content)) surface.show(content);
     } catch (error) {
       settings.open = false;
       throw error;
     }
     // A `beforetoggle` listener ran in between. It can cancel, or call close().
-    if (!settings.open || !isShownNow(content)) {
-      content.hidePopover();
+    if (!settings.open || !surface.isShown(content)) {
+      surface.hide(content);
       if (!settings.open) return;
       settings.open = false;
       if (settings.controlled) ask(false, { reason: "content-hidden" });
@@ -448,15 +555,34 @@ export function createPopup(options: PopupOptions): Popup<MenuParts> | Popup<Sub
     }
     shown = content;
     hadContent = true;
-    const removeLayer = addLayer(layer(trigger, content));
-    const stopPosition = position.start(trigger, content);
+    if (dialog) {
+      const around = layerAround(opener, content);
+      wayBack?.stop();
+      wayBack = createWayBack(
+        opener,
+        () => settings.returnFocus?.(),
+        () => trigger,
+        around,
+        seen,
+      );
+      layerBelow = around;
+    }
+    const removeLayer = addLayer(layer(content));
+    const stopSurface =
+      trigger && menu ? position.start(trigger, content) : coverPage(content, hideWithPage);
     const stopHidden = watchHidden(content);
     stopWatching = () => {
       removeLayer();
-      stopPosition();
+      stopSurface();
       stopHidden();
     };
-    typeahead?.reset();
+    if (dialog) {
+      ignoreLatePresses();
+      // Safari forgets this if it has not found out yet how far it was scrolled.
+      if (!interrupted && content.scrollTop > 0) content.scrollTop = 0;
+      check.later();
+    }
+    menu?.typeahead?.reset();
     hadFocus = hasFocus(content);
     notify();
     if (interrupted) {
@@ -474,17 +600,33 @@ export function createPopup(options: PopupOptions): Popup<MenuParts> | Popup<Sub
   function hide(reason: CloseReason) {
     if (!shown) return;
     const [closing, returnsFocus] = [shown, reason !== "focus-out" && ownsFocus()];
+    if (dialog) {
+      for (const it of layersInside(closing)) {
+        if (reason !== "unmount") it.dismiss("content-hidden");
+        it.suspend();
+      }
+    }
     shown = undefined;
     clearTimeout(chosen?.timer);
     chosen = undefined;
     stopWatching?.();
     hadFocus = false;
     isLeaving = true;
-    if (isShownNow(closing)) closing.hidePopover();
+    if (dialog || surface.isShown(closing)) surface.hide(closing);
     isLeaving = false;
+    if (dialog) ignoreLatePresses();
     // From here a focus listener may open the popup again.
-    if (returnsFocus) trigger?.focus({ preventScroll: !MAY_SCROLL.has(reason) });
+    if (!returnsFocus) wayBack?.stop();
+    else if (wayBack) wayBack.go();
+    else trigger?.focus({ preventScroll: !MAY_SCROLL.has(reason) });
     notify();
+  }
+
+  /** Off the screen, but open: it comes back as soon as everything is there again. */
+  function suspend() {
+    if (!shown) return;
+    interrupted = { focus: ownsFocus() ? document.activeElement : null };
+    hide("unmount");
   }
 
   /**
@@ -494,29 +636,46 @@ export function createPopup(options: PopupOptions): Popup<MenuParts> | Popup<Sub
   function interrupt() {
     if (!settings.open) return;
     for (const child of children) child.interrupt();
-    if (shown) {
-      interrupted = { focus: ownsFocus() ? document.activeElement : null };
-      hide("unmount");
-    }
+    suspend();
     settleSoon();
   }
 
   function settleSoon() {
     queueMicrotask(() => {
-      if (interrupted && !shown && Boolean(trigger) !== Boolean(content)) close("unmount");
+      // A dialog can do without a trigger, and then nothing tells the two apart.
+      const isTorn = dialog ? trigger && !content : Boolean(trigger) !== Boolean(content);
+      if (interrupted && !shown && isTorn) close("unmount");
     });
   }
 
   function focusItems(to: typeof focusNext) {
-    if (to instanceof HTMLElement) return to.focus({ preventScroll: true });
-    if (to === "keep") return;
-    items.focus(to ?? "first");
+    if (to instanceof HTMLElement) to.focus({ preventScroll: true });
+    if (dialog && shown) return focusDialog(shown);
+    if (to instanceof HTMLElement || to === "keep") return;
+    menu?.items.focus(to ?? "first");
     // Without any item, focus still has to be in the menu.
     if (shown && !hasFocus(shown)) shown.focus();
   }
 
+  /** Unless something in it has focus already. */
+  function focusDialog(content: HTMLElement) {
+    const isDone = () => hasFocus(content) && focusedElement() !== content;
+    if (isDone()) return;
+    const wanted = settings.initialFocus?.();
+    if (wanted && content.contains(wanted)) tryFocus(wanted);
+    if (isDone() || (wanted === content && hasFocus(content))) return;
+    const isAlert = role === "alertdialog";
+    const found = findReachable(content, "first", (it) => closers.has(it) === isAlert);
+    const { bottom } = content.getBoundingClientRect();
+    // Further down, it would take the title out of sight before anyone has read it.
+    const isInSight = found && found.getBoundingClientRect().bottom <= bottom;
+    // The button to leave with counts more: what is next to it can delete something.
+    (found && (isAlert || isInSight) ? found : content).focus({ preventScroll: true });
+  }
+
   function keepFocus(item: HTMLElement) {
-    if (!hasFocus(item)) return;
+    if (!menu || !hasFocus(item)) return;
+    const { items } = menu;
     const index = items.elements().indexOf(item);
     queueMicrotask(() => {
       // Its options have changed, or the menu has gone as well.
@@ -529,9 +688,9 @@ export function createPopup(options: PopupOptions): Popup<MenuParts> | Popup<Sub
   /** Focus that is already elsewhere, such as in a text field, stays there. */
   function ownsFocus(): boolean {
     const active = document.activeElement;
-    if (isFocusLost()) return hadFocus;
+    if (isFocusLost()) return hadFocus || dialog !== undefined;
     if (shown && hasFocus(shown)) return true;
-    if (!shown || !trigger || !active || trigger.contains(active)) return false;
+    if (!shown || !active || trigger?.contains(active)) return false;
     return isWithin({ trigger, content: shown }, active);
   }
 
@@ -545,15 +704,28 @@ export function createPopup(options: PopupOptions): Popup<MenuParts> | Popup<Sub
     if (event.relatedTarget instanceof Node) leave(event.relatedTarget);
   }
 
-  const layer = (trigger: HTMLElement, content: HTMLElement) => ({
-    trigger,
+  const layer = (content: HTMLElement, back = wayBack): Layer => ({
+    around: layerBelow,
+    trigger: menu ? trigger : opener,
     content,
-    dismiss: (reason: CloseReason) => (reason === "tab" ? family.root : family).close(reason),
-    enter(to: "first" | "last") {
-      if (!returnToChosen()) items.focus(to);
+    isModal: dialog !== undefined,
+    dismiss(reason) {
+      if (reason === "outside-press" && role === "alertdialog") return;
+      if (reason === "tab" && parent) parent.root.close(reason);
+      else close(reason);
     },
+    suspend() {
+      suspend();
+      // By then what it lies in is gone.
+      queueMicrotask(sync);
+    },
+    enter(to) {
+      if (!returnToChosen()) menu?.items.focus(to);
+    },
+    goBack: () => (back ? back.go() : trigger !== undefined && tryFocus(trigger)),
     noteFocus() {
       hadFocus = hasFocus(content);
+      if (hadFocus) focusedLast = focusedIn(content) ?? undefined;
       // It has arrived. If the menu is still open, the next one to close it is someone else.
       if (hideReason === "focus-out") hideReason = "program";
     },
@@ -565,7 +737,12 @@ export function createPopup(options: PopupOptions): Popup<MenuParts> | Popup<Sub
    */
   function watchHidden(content: HTMLElement) {
     const observer = new ResizeObserver(() => {
-      if (shown !== content || isShownNow(content)) return;
+      if (shown !== content || surface.isShown(content)) return;
+      if (dialog) {
+        // Moved in the document, or closed. The `close` event is about the second.
+        if ((content as HTMLDialogElement).open) showAgain();
+        return;
+      }
       if (!settings.controlled) return close("content-hidden");
       // It is still open for the product.
       focusNext = ownsFocus() ? "first" : "keep";
@@ -574,6 +751,20 @@ export function createPopup(options: PopupOptions): Popup<MenuParts> | Popup<Sub
     });
     observer.observe(content, { box: "border-box" });
     return () => observer.disconnect();
+  }
+
+  /** If the product keeps it open, it comes back with what is around it. */
+  function hideWithPage() {
+    close("content-hidden");
+    suspend();
+    sync();
+  }
+
+  function showAgain() {
+    const focus = focusedLast ?? null;
+    suspend();
+    if (interrupted) interrupted.focus = focus;
+    sync();
   }
 
   function mountTrigger(element: HTMLElement) {
@@ -598,6 +789,12 @@ export function createPopup(options: PopupOptions): Popup<MenuParts> | Popup<Sub
           // The mouse has opened a submenu already by being there.
           if (!parent || by !== "mouse") close("trigger");
         } else if (!isOff(element)) {
+          // Safari leaves focus where it was, and this is where it has to come back to.
+          if (dialog) {
+            element.focus({ preventScroll: true });
+            // What it shows can still be loading, and a second press would close it.
+            ignoreRestOfPress();
+          }
           const isTouch = by === "touch" || by === "pen";
           const staysInField = isTouch && isTextField(document.activeElement);
           open("trigger", { focus: staysInField || (parent && by === "mouse") ? "keep" : "first" });
@@ -654,13 +851,14 @@ export function createPopup(options: PopupOptions): Popup<MenuParts> | Popup<Sub
       signal.addEventListener("abort", stopHovering);
     }
     check.later();
-    sync();
+    syncAfterMount();
 
     return () => {
       trigger = undefined;
       listening.abort();
       if (!content) check.stop();
-      interrupt();
+      // A dialog stays without it.
+      if (menu) interrupt();
     };
   }
 
@@ -675,13 +873,14 @@ export function createPopup(options: PopupOptions): Popup<MenuParts> | Popup<Sub
         event.preventDefault();
         event.stopPropagation();
         if (key === back) close("arrow-key");
-        else if (shown) items.focus("first");
+        else if (shown) menu?.items.focus("first");
         else if (!isOff(element)) open("arrow-key");
         return;
       }
     }
     const isPress = key === "Enter" || key === " ";
-    if (!isPress && (parent || (key !== "ArrowDown" && key !== "ArrowUp"))) return;
+    const isArrow = menu && !parent && (key === "ArrowDown" || key === "ArrowUp");
+    if (!isPress && !isArrow) return;
     if (isOff(element) && !settings.open) return;
     event.preventDefault();
     // A key still held down after choosing an item must not reopen the menu.
@@ -695,7 +894,169 @@ export function createPopup(options: PopupOptions): Popup<MenuParts> | Popup<Sub
   const arrowKeys = (element: HTMLElement) =>
     isRightToLeft(element) ? ["ArrowLeft", "ArrowRight"] : ["ArrowRight", "ArrowLeft"];
 
-  function mountContent(element: HTMLElement) {
+  const openMark = () => (shown ? "" : undefined);
+  const triggerAttributes = (): Pick<PartAttributes, TriggerAttribute> => ({
+    id: ids.trigger,
+    "aria-haspopup": menu ? "menu" : "dialog",
+    "aria-expanded": shown !== undefined,
+    "aria-controls": ids.content,
+    "data-open": openMark(),
+  });
+
+  const triggerPart: MenuParts["trigger"] = {
+    attributes: () => ({ type: "button", ...triggerAttributes() }),
+    mount: mountTrigger,
+  };
+
+  const subscribe = (listener: () => void) => {
+    listeners.add(listener);
+    return () => {
+      listeners.delete(listener);
+    };
+  };
+  const controls = { isOpen: () => settings.open && !interrupted, open, close, update, subscribe };
+
+  function mountDialog(element: HTMLElement) {
+    const listening = new AbortController();
+    const { signal } = listening;
+    /** The browser closes it now, and the product has been asked already. */
+    let isTold = false;
+    content = element;
+
+    // The back gesture of Android, and Escape where nobody has heard the key.
+    element.addEventListener(
+      "cancel",
+      (event) => {
+        // A field for files has one of its own.
+        if (event.target !== element) return;
+        event.preventDefault();
+        isTold = !event.cancelable;
+        topLayer()?.dismiss("escape");
+      },
+      { signal },
+    );
+    // From a <form method="dialog">, or whoever else calls close().
+    element.addEventListener(
+      "close",
+      (event) => {
+        const wasTold = isTold;
+        isTold = false;
+        if (event.target !== element || shown !== element || surface.isShown(element)) return;
+        if (!wasTold) close("content-hidden");
+        // The product can keep it open. It gets a moment to say so.
+        setTimeout(() => {
+          if (shown === element && !surface.isShown(element)) showAgain();
+        });
+      },
+      { signal },
+    );
+    syncAfterMount();
+
+    return () => {
+      content = undefined;
+      listening.abort();
+      stopWaiting?.();
+      check.stop();
+      interrupt();
+    };
+  }
+
+  function findDialogProblems(): string[] {
+    if (process.env.NODE_ENV === "production") return [];
+    const problems: string[] = [];
+    if (trigger && !hasName(trigger)) problems.push(NAMELESS_TRIGGER);
+    if (settings.open && !shown && content && stopWaiting) {
+      problems.push(
+        "it is open, but nobody can see it, because it lies in something that is hidden. Move it out of there, such as out of a menu that closes.",
+      );
+    }
+    if (!shown) return problems;
+    const isNamed = ["aria-label", "aria-labelledby"].some((it) => {
+      const value = shown?.getAttribute(it)?.trim();
+      return value && value !== dialog?.ids.title;
+    });
+    if (!isNamed && !(title && hasName(title))) {
+      problems.push(
+        "it has no name for screen readers. Put its `title` part in it, or give its content an `aria-label`.",
+      );
+    }
+    if (role === "alertdialog") {
+      if (!description || !hasName(description)) {
+        problems.push(
+          "it has no description, so screen readers do not say what is about to happen. Put its `description` part in it.",
+        );
+      }
+      if (closers.size === 0 && !settings.initialFocus) {
+        problems.push(
+          "it has no button that only closes it, so nobody knows where to go to change nothing. Make one its `close` part, or say what `initialFocus` is.",
+        );
+      }
+    }
+    return problems;
+  }
+
+  if (dialog) {
+    const { name } = dialog;
+    const parts: DialogParts = {
+      trigger: triggerPart,
+      content: {
+        attributes: (it) => ({
+          id: ids.content,
+          role,
+          tabindex: -1,
+          ...(!it?.named &&
+            ("label" in name
+              ? { "aria-label": name.label }
+              : { "aria-labelledby": dialog.ids.title })),
+          "aria-describedby": description && dialog.ids.description,
+          "data-open": openMark(),
+        }),
+        mount: mountDialog,
+      },
+      title: {
+        attributes: () => ({ id: dialog.ids.title }),
+        mount(element) {
+          title = element;
+          return () => {
+            title = undefined;
+          };
+        },
+      },
+      description: {
+        attributes: () => ({ id: dialog.ids.description }),
+        mount(element) {
+          description = element;
+          notify();
+          return () => {
+            description = undefined;
+            notify();
+          };
+        },
+      },
+      close: {
+        attributes: () => ({ type: "button" }),
+        mount(element) {
+          const onClick = () => {
+            if (isOff(element)) return;
+            runAfterClick(() => {
+              if (content) close("close-button");
+            });
+          };
+          closers.add(element);
+          element.addEventListener("click", onClick);
+          return () => {
+            closers.delete(element);
+            element.removeEventListener("click", onClick);
+          };
+        },
+      },
+    };
+    return { ...controls, parts };
+  }
+
+  const { items, typeahead, name } = menu;
+
+  const mountContent = (element: HTMLElement) => {
     const listening = new AbortController();
     const { signal } = listening;
     const unmountItems = items.mountContainer(element);
@@ -733,7 +1094,7 @@ export function createPopup(options: PopupOptions): Popup<MenuParts> | Popup<Sub
       if (key !== "Enter" && key !== " ") return;
       const isChoice = item !== undefined && choices.has(item) && !isOff(item);
       if (event.repeat || !isChoice) return event.preventDefault();
-      ignoreUntilReleased(key);
+      ignoreHeldKey();
       // The browser follows a link by itself, also into a new tab.
       if (key === "Enter" && item.matches("a[href]")) return;
       event.preventDefault();
@@ -789,7 +1150,7 @@ export function createPopup(options: PopupOptions): Popup<MenuParts> | Popup<Sub
       if (!trigger) check.stop();
       interrupt();
     };
-  }
+  };
 
   const itemPart: MenuParts["item"] = {
     attributes(item) {
@@ -822,15 +1183,6 @@ export function createPopup(options: PopupOptions): Popup<MenuParts> | Popup<Sub
     },
   };
 
-  const openMark = () => (shown ? "" : undefined);
-  const triggerAttributes = (): Pick<PartAttributes, TriggerAttribute> => ({
-    id: ids.trigger,
-    "aria-haspopup": role,
-    "aria-expanded": shown !== undefined,
-    "aria-controls": ids.content,
-    "data-open": openMark(),
-  });
-
   const contentPart: MenuParts["content"] = {
     attributes: (it) => ({
       id: ids.content,
@@ -842,11 +1194,6 @@ export function createPopup(options: PopupOptions): Popup<MenuParts> | Popup<Sub
       "data-open": openMark(),
     }),
     mount: mountContent,
-  };
-
-  const triggerPart: MenuParts["trigger"] = {
-    attributes: () => ({ type: "button", ...triggerAttributes() }),
-    mount: mountTrigger,
   };
 
   const subTriggerPart = (around: Family): SubmenuParts["trigger"] => ({
@@ -869,16 +1216,7 @@ export function createPopup(options: PopupOptions): Popup<MenuParts> | Popup<Sub
   });
 
   const popup = {
-    isOpen: () => settings.open && !interrupted,
-    open,
-    close,
-    update,
-    subscribe(listener: () => void) {
-      listeners.add(listener);
-      return () => {
-        listeners.delete(listener);
-      };
-    },
+    ...controls,
     parts: {
       trigger: parent ? subTriggerPart(parent) : triggerPart,
       content: contentPart,

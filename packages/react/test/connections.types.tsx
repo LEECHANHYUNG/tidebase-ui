@@ -4,6 +4,13 @@
  */
 
 import {
+  Dialog,
+  DialogActions,
+  DialogClose,
+  DialogContent,
+  DialogDescription,
+  DialogTitle,
+  DialogTrigger,
   Menu,
   MenuCheckboxItem,
   MenuContent,
@@ -269,3 +276,82 @@ export const lies = (
     Item
   </MenuItem>
 );
+
+const dialogIds = { ...ids, title: "h", description: "d" };
+const titled = { from: "title" } as const;
+
+const dialog = createPopup({ role: "dialog", modal: true, ids: dialogIds, name: titled });
+dialog.update({ open: true, returnFocus: () => null });
+
+// @ts-expect-error There is no dialog yet that leaves the page as it is.
+createPopup({ role: "dialog", ids: dialogIds, name: titled });
+
+// @ts-expect-error The name of a dialog comes from its title, not from what opens it.
+createPopup({ role: "dialog", modal: true, ids: dialogIds, name });
+
+// @ts-expect-error Nothing links the title and the description.
+createPopup({ role: "dialog", modal: true, ids, name: titled });
+
+// @ts-expect-error A dialog has no items.
+createPopup({ role: "dialog", modal: true, ids: dialogIds, name: titled, items });
+
+// @ts-expect-error A menu does not cover the page.
+createPopup({ role: "menu", modal: true, ids, name, items });
+
+// @ts-expect-error A menu has items for that.
+popup.update({ initialFocus: () => null });
+
+const button = createRef<HTMLButtonElement>();
+
+export const question = (
+  <Dialog
+    role="alertdialog"
+    open
+    onOpenChange={(open, { reason }) => [open, reason === "close-button"]}
+    initialFocus={button}
+    returnFocus={button}
+  >
+    <DialogTrigger render={<button />}>Delete</DialogTrigger>
+    <DialogContent className="mine">
+      <DialogTitle render={<h3>Delete it?</h3>} />
+      <DialogDescription>It is gone for good.</DialogDescription>
+      <DialogClose />
+      <DialogActions>
+        <DialogClose ref={button} render={<button>Cancel</button>} />
+        <button>Delete</button>
+      </DialogActions>
+    </DialogContent>
+  </Dialog>
+);
+
+export const bothOpen = (
+  // @ts-expect-error Either the product keeps it, or the dialog.
+  <Dialog open defaultOpen>
+    {null}
+  </Dialog>
+);
+
+export const otherDialog = (
+  // @ts-expect-error The dialog is one of these two.
+  <Dialog role="menu">{null}</Dialog>
+);
+
+// @ts-expect-error Escape always closes it.
+export const stuck = <Dialog closeOnEscape={false}>{null}</Dialog>;
+
+// @ts-expect-error A trigger without content has no name.
+export const unnamedTrigger = <DialogTrigger />;
+
+// @ts-expect-error Without `render` it shows a cross, so the text would be lost.
+export const lostText = <DialogClose>Cancel</DialogClose>;
+
+// @ts-expect-error The browser opens it, and only this way it covers the page.
+export const native = <DialogContent open />;
+
+// @ts-expect-error The role belongs to the <Dialog>.
+export const misplacedRole = <DialogContent role="alertdialog" />;
+
+// @ts-expect-error The description has a part of its own.
+export const described = <DialogContent aria-describedby="mine" />;
+
+export const namedByHand = <DialogContent aria-label="Filters" />;

@@ -28,6 +28,11 @@ import CheckboxAll from "./checkbox/all";
 import CheckboxBasic from "./checkbox/basic";
 import CheckboxGroup from "./checkbox/group";
 import CheckboxStates from "./checkbox/states";
+import DialogBasic from "./dialog/basic";
+import DialogDelete from "./dialog/delete";
+import DialogMenu from "./dialog/menu";
+import DialogOpen from "./dialog/open";
+import DialogSave from "./dialog/save";
 import EmptyStateBasic from "./empty-state/basic";
 import EmptyStateTwoButtons from "./empty-state/two-buttons";
 import FieldBasic from "./field/basic";
@@ -150,6 +155,11 @@ export const examples = {
   "menu/disabled": MenuDisabled,
   "menu/empty": MenuEmpty,
   "menu/open": MenuOpen,
+  "dialog/basic": DialogBasic,
+  "dialog/delete": DialogDelete,
+  "dialog/menu": DialogMenu,
+  "dialog/save": DialogSave,
+  "dialog/open": DialogOpen,
   "tabs/basic": TabsBasic,
   "tabs/value": TabsValue,
   "tabs/activation": TabsActivation,

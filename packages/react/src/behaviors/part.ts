@@ -10,11 +10,12 @@ export interface PartAttributes {
   disabled?: true | undefined;
   hidden?: true | undefined;
   popover?: "manual";
-  "aria-haspopup"?: "menu";
+  "aria-haspopup"?: "menu" | "dialog";
   "aria-expanded"?: boolean;
   "aria-controls"?: string | undefined;
   "aria-label"?: string | undefined;
   "aria-labelledby"?: string | undefined;
+  "aria-describedby"?: string | undefined;
   "aria-checked"?: boolean | undefined;
   "aria-pressed"?: boolean;
   "aria-selected"?: boolean;

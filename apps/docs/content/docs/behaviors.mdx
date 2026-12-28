@@ -61,11 +61,11 @@ description: 고르기, 화살표 키 이동, 여닫기처럼 모양이 없는 �
 
 ## `createPopup`
 
-버튼을 누르면 위에 뜨는 것을 여닫고, 포커스를 옮겼다가 돌려주고, 열렸는지를 스크린리더에 알린다. 바깥 누르기, `Esc`, `Tab`, 겹쳐 연 것의 순서도 맡는다. `Esc`는 나중에 연 것부터 하나씩 닫고, 바깥을 누르면 그 바깥에 있는 것이 모두 닫힌다. 지금 만들 수 있는 `role`은 `menu` 하나다.
+버튼을 누르면 위에 뜨는 것을 여닫고, 포커스를 옮겼다가 돌려주고, 열렸는지를 스크린리더에 알린다. 바깥 누르기, `Esc`, `Tab`, 겹쳐 연 것의 순서도 맡는다. `Esc`는 나중에 연 것부터 하나씩 닫고, 바깥을 누르면 그 바깥에 있는 것이 모두 닫힌다. `role`로 메뉴(`menu`)와 뒤 화면을 막는 대화상자(`dialog`, `alertdialog`)를 만든다. 역할마다 받는 것이 다르다.
 
 <Example name="behaviors/popup" />
 
-받는 것은 다음과 같다. 꼭 필요한 것을 빠뜨리면 타입 오류가 난다.
+메뉴가 받는 것은 다음과 같다. 꼭 필요한 것을 빠뜨리면 타입 오류가 난다.
 
 - **`role`:** `"menu"`. 꼭 적는다.
 - **`ids`:** `{ trigger, content }`. 버튼과 내용을 잇는 `id`다. 꼭 적는다. 서버와 브라우저에서 같아야 하니 `createReactParts`가 주는 `id`로 만든다.
@@ -78,11 +78,20 @@ description: 고르기, 화살표 키 이동, 여닫기처럼 모양이 없는 �
 - **`controlled`:** 열림을 바깥에서 다룰 때 켠다. 사용자가 누르거나 `open()`, `close()`를 불러도 `onOpenChange`만 불리고, `update({ open })`를 부를 때 바뀐다.
 - **`onOpenChange(open, { reason })`:** 열리거나 닫힐 때마다 한 번 불린다. `reason`의 뜻은 [메뉴](/menu#열림)에 있다.
 
+대화상자는 `items`, `typeahead`, `position`, `parent` 대신 다음을 받는다. 여닫기에 쓰는 `open`, `controlled`, `onOpenChange`는 같다.
+
+- **`role`:** `"dialog"`나 `"alertdialog"`. `alertdialog`는 바깥을 눌러도 닫히지 않고, 처음 포커스가 `close` 부품으로 간다.
+- **`modal`:** `true`. 꼭 적는다. 뒤 화면을 막고, 포커스를 안에 가두고, 뒤 화면의 스크롤을 멈춘다. 모달이 아닌 대화상자는 만들 수 없다.
+- **`ids`:** `{ trigger, content, title, description }`.
+- **`name`:** `{ from: "title" }`이나 `{ label: "…" }`.
+- **`initialFocus()`, `returnFocus()`:** 열 때와 닫을 때 포커스가 갈 태그를 돌려주는 함수. 빼면 [대화상자](/dialog#포커스)에 적힌 곳으로 간다. 나중에 `update()`로 바꿀 수 있다.
+
 돌려주는 것은 여섯 가지다.
 
 - **`parts`:** `trigger`, `content`, `item`. `trigger`는 `<button>`이어야 한다. 하위 메뉴의 `trigger`는 바깥 메뉴의 항목이기도 하다.
   - `content`는 `{ named }`를 받는다. 태그에 `aria-label`이나 `aria-labelledby`를 직접 적었을 때 켠다.
   - `item`은 `{ value, disabled, type, checked, closeOnSelect }`를 받는다. 모두 빼도 된다. `type`은 `"checkbox"`나 `"radio"`이고, 켜졌는지는 `checked`로 적는다. 값을 기억하는 것은 부른 쪽이다.
+  - 대화상자의 부품은 `trigger`, `content`, `title`, `description`, `close`다. `content`는 `<dialog>`, `trigger`와 `close`는 `<button>`이어야 한다. `trigger`는 없어도 된다.
 - **`open(reason?, { focus }?)`:** 연다. `focus`는 `"first"`(기본), `"last"`, 포커스를 그대로 두는 `"keep"`이다.
 - **`close(reason?)`:** 닫는다. 두 함수 모두 까닭을 적지 않으면 `"program"`이 된다.
 - **`isOpen()`:** 열려 있는지. 내용이 아직 화면에 없어도 열었으면 `true`다.
@@ -98,7 +107,7 @@ description: 고르기, 화살표 키 이동, 여닫기처럼 모양이 없는 �
 
 포커스가 이미 다른 곳에 있으면 버튼으로 돌려놓지 않는다.
 
-`trigger`와 `content`는 아직 화면에 없어도 된다. 열어 둔 채 둘이 모두 놓이면 그때 뜬다. 열려 있는 동안 하나만 사라지면 `unmount`로 닫히고, 둘이 함께 사라지면 다시 나올 때까지 기다린다. 기다리는 동안 `isOpen()`은 `false`다.
+`trigger`와 `content`는 아직 화면에 없어도 된다. 열어 둔 채 둘이 모두 놓이면 그때 뜬다. 메뉴는 열려 있는 동안 하나만 사라지면 `unmount`로 닫히고, 둘이 함께 사라지면 다시 나올 때까지 기다린다. 기다리는 동안 `isOpen()`은 `false`다. 대화상자는 `trigger`가 사라져도 그대로 있고, `trigger`를 두고 `content`만 사라질 때 `unmount`로 닫힌다.
 
 ## `createPosition`
 
@@ -157,6 +166,6 @@ createReactParts(이름, (id, options) => 조각, (조각, options) => 새_값_�
 
 ## 빠뜨린 것
 
-타입으로 알 수 없는 것은 개발 중에 콘솔에 경고가 나온다. 묶음에 이름이 없을 때, 고른 값과 같은 항목이 없을 때, 같은 값이 두 번 나올 때, `group`이 화면에 없을 때, 항목이 `<button>`이 아닐 때, 탭의 `keys`가 `both`일 때, 고른 탭의 내용이 없을 때, 내용 둘의 값이 같을 때, `createTabPanels` 하나를 목록 둘에 썼을 때, `createRovingFocus`의 항목은 있는데 `mountContainer`를 부르지 않았을 때, 하나를 묶음 둘에 붙였을 때다. `createPopup`은 `trigger`에 이름이 없을 때, `trigger`가 화면에 없을 때, `content`가 없는 채로 열렸다 닫혔을 때, 안에 항목이 아닌 버튼이나 입력창이 있을 때 알린다. 배포용 빌드에는 들어가지 않는다.
+타입으로 알 수 없는 것은 개발 중에 콘솔에 경고가 나온다. 묶음에 이름이 없을 때, 고른 값과 같은 항목이 없을 때, 같은 값이 두 번 나올 때, `group`이 화면에 없을 때, 항목이 `<button>`이 아닐 때, 탭의 `keys`가 `both`일 때, 고른 탭의 내용이 없을 때, 내용 둘의 값이 같을 때, `createTabPanels` 하나를 목록 둘에 썼을 때, `createRovingFocus`의 항목은 있는데 `mountContainer`를 부르지 않았을 때, 하나를 묶음 둘에 붙였을 때다. `createPopup`은 `trigger`에 이름이 없을 때, `trigger`가 화면에 없을 때, `content`가 없는 채로 열렸다 닫혔을 때, 안에 항목이 아닌 버튼이나 입력창이 있을 때 알린다. 대화상자는 이름이 없을 때, `alertdialog`에 설명이나 `close`가 없을 때, 숨겨진 것 안에 있어서 열리지 못할 때 알린다. 배포용 빌드에는 들어가지 않는다.
 
 모양과 [입력 틀](/field)에 잇는 일은 조각에 들어 있지 않다.

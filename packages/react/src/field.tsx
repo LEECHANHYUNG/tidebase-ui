@@ -116,7 +116,9 @@ export function Field({
   useEffect(() => {
     const text = labelText.current;
     if (!isAnswer || !text) return;
-    const stop = announce(`${text.textContent}: ${shownServerError}`, text);
+    // The label can be hidden while the error shows.
+    const field = text.closest("div") ?? text;
+    const stop = announce(`${text.textContent}: ${shownServerError}`, field);
     // The product may move focus there itself. It is read there, and once is enough.
     const control = text.ownerDocument.getElementById(target);
     control?.addEventListener("focus", stop);

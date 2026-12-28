@@ -1,3 +1,4 @@
+import { whenDrawn } from "./behaviors/drawn.ts";
 import { visuallyHidden } from "./shared.css.ts";
 
 /**
@@ -9,23 +10,33 @@ const DELAY = 100;
 /**
  * Has screen readers say something without moving focus. Returns a function that takes
  * it back. The text goes into the modal dialog around `near`, if there is one, because
- * everything outside of it is silent.
+ * everything outside of it is silent. While `near` cannot be seen, as in a dialog that is
+ * still closed, it waits.
  */
 export function announce(text: string, near: Element): () => void {
-  const home = near.closest('dialog:modal, [aria-modal="true"]') ?? document.body;
-  let region = home.querySelector(":scope > [data-tide-announcer]");
-  if (!region) {
-    region = document.createElement("div");
-    region.className = visuallyHidden;
-    region.setAttribute("data-tide-announcer", "");
-    region.setAttribute("aria-live", "polite");
-    home.append(region);
-  }
   const message = document.createElement("div");
   message.textContent = text;
-  const timer = setTimeout(() => region.append(message), DELAY);
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const say = () => {
+    const region = regionFor(near);
+    timer = setTimeout(() => region.append(message), DELAY);
+  };
+  const stopWaiting = whenDrawn(near, say);
   return () => {
+    stopWaiting();
     clearTimeout(timer);
     message.remove();
   };
+}
+
+function regionFor(near: Element): Element {
+  const home = near.closest('dialog:modal, [aria-modal="true"]') ?? document.body;
+  const found = home.querySelector(":scope > [data-tide-announcer]");
+  if (found) return found;
+  const region = document.createElement("div");
+  region.className = visuallyHidden;
+  region.setAttribute("data-tide-announcer", "");
+  region.setAttribute("aria-live", "polite");
+  home.append(region);
+  return region;
 }

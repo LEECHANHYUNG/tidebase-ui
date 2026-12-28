@@ -1,5 +1,8 @@
 export type {
   CloseReason,
+  DialogParts,
+  DialogPopupOptions,
+  DialogSettings,
   MenuItemOptions,
   MenuParts,
   MenuPopupOptions,

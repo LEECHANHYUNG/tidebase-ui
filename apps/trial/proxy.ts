@@ -29,6 +29,7 @@ export const config = {
     "/choice",
     "/list",
     "/menu",
+    "/dialog",
     "/tabs",
     "/status",
     "/toast/:path*",

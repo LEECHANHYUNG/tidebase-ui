@@ -25,11 +25,9 @@ export const hasFocus = (element: HTMLElement) => element.contains(focusedIn(ele
 export const focusedIn = (element: HTMLElement) =>
   (element.getRootNode() as Document | ShadowRoot).activeElement as HTMLElement | null;
 
-/** The parent in what is drawn: out of a shadow root to its host, and into a slot. */
-export function drawnParent(element: Element): Element | null {
-  if (element.assignedSlot) return element.assignedSlot;
-  return element.parentElement ?? (element.getRootNode() as Partial<ShadowRoot>).host ?? null;
-}
+/** The browser drops focus to the body when it removes or hides what has it. */
+export const isFocusLost = () =>
+  !document.activeElement || document.activeElement === document.body;
 
 /** Does it say anything to a screen reader? Not all of how names are computed, but close. */
 export function hasName(element: Element): boolean {

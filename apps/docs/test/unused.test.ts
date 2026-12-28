@@ -10,6 +10,7 @@ const MARKS = {
   icon: "icon_root",
   menu: 'itemRole:"menuitem"',
   popup: "content-hidden",
+  dialog: "dialog_content",
   toast: "toast_region",
 };
 
@@ -22,8 +23,11 @@ async function partsOf(path: string) {
   for (const button of await page
     .locator('main button:not(:disabled, [aria-disabled="true"])')
     .elementHandles()) {
-    // The one that closes a banner goes away with it.
-    if (await button.evaluate((it) => it.isConnected)) await button.click();
+    // The one that closes a banner goes away with it, and those in a dialog wait until it opens.
+    if (!(await button.isVisible())) continue;
+    await button.click();
+    // A dialog would keep the next button from being pressed.
+    if (await page.locator("dialog:modal").count()) await page.keyboard.press("Escape");
   }
   await settle();
   const code = await readScripts();
