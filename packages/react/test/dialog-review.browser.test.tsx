@@ -46,18 +46,25 @@ function Held<Value>({
   return children(value);
 }
 
-/** A finger at one place: what it presses is whatever is there by then. */
-async function tapOften(x: number, y: number, times: number, delay = 60) {
+/**
+ * A finger at one place: what it presses is whatever is there by then. `began` is for a press
+ * that had to wait until the page was free, and still says when it was.
+ */
+async function tapOften(x: number, y: number, times: number, delay = 60, began?: number) {
   for (let count = 0; count < times; count++) {
     const at = { bubbles: true, cancelable: true, composed: true, clientX: x, clientY: y };
     const touch = { ...at, isPrimary: true, pointerType: "touch", button: 0 };
-    document.elementFromPoint(x, y)!.dispatchEvent(new PointerEvent("pointerdown", touch));
-    document.elementFromPoint(x, y)!.dispatchEvent(new PointerEvent("pointerup", touch));
+    const send = (event: Event, to = document.elementFromPoint(x, y)!) => {
+      if (began !== undefined) Object.defineProperty(event, "timeStamp", { value: began });
+      to.dispatchEvent(event);
+    };
+    send(new PointerEvent("pointerdown", touch));
+    send(new PointerEvent("pointerup", touch));
     // The browser looks again what is there.
     const target = document.elementFromPoint(x, y)!;
-    target.dispatchEvent(new MouseEvent("mousedown", { ...at, detail: 1 }));
-    target.dispatchEvent(new MouseEvent("mouseup", { ...at, detail: 1 }));
-    target.dispatchEvent(new MouseEvent("click", { ...at, detail: 1 }));
+    send(new MouseEvent("mousedown", { ...at, detail: 1 }), target);
+    send(new MouseEvent("mouseup", { ...at, detail: 1 }), target);
+    send(new MouseEvent("click", { ...at, detail: 1 }), target);
     await settle(delay);
   }
 }
@@ -257,6 +264,23 @@ describe("pressing often and fast", () => {
     await settle(550);
     await tapOften(20, 20, 1);
     expect(onDelete).toHaveBeenCalledTimes(1);
+  });
+
+  test("the page stood still while it opened, with a press waiting: the next one deletes nothing", async () => {
+    const onDelete = vi.fn();
+    render(<Remove onDelete={onDelete} />);
+    await expect.element(button("Delete")).toBeVisible();
+    await tapOften(20, 20, 1, 0);
+    await expect.poll(shown, { interval: 10 }).toHaveLength(1);
+    await settle();
+    // Pressed long before it opened, and it only arrives now.
+    await tapOften(20, 20, 1, 60, performance.now() - 600);
+    await tapOften(20, 20, 1);
+    expect(onDelete).not.toHaveBeenCalled();
+    expect(shown()).toHaveLength(1);
+    await settle(550);
+    await tapOften(20, 20, 1);
+    expect(shown()).toEqual([]);
   });
 
   test("a press that began before it opened does not end in it", async () => {

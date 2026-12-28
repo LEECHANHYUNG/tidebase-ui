@@ -23,9 +23,14 @@ let last: Press | undefined;
 const MODIFIERS = new Set(["Shift", "Control", "Alt", "Meta"]);
 /** A dialog has opened or closed, and nobody has pressed anything anew since then. */
 let isWaiting = false;
+/**
+ * When that was. It can have taken a while, and whoever pressed again meanwhile has not seen it
+ * yet. Those presses arrive after it, but say when they began.
+ */
+let changedAt = 0;
 
 function isSameGesture({ at, time }: Press, event: MouseEvent): boolean {
-  if (event.timeStamp - time > PAUSE) return false;
+  if (event.timeStamp - Math.max(time, changedAt) > PAUSE) return false;
   return !at || Math.hypot(event.clientX - at.x, event.clientY - at.y) <= REACH;
 }
 
@@ -144,6 +149,6 @@ export function ignoreLatePresses() {
     { capture: true, signal: ignoreHeldKey() },
   );
   isWaiting = true;
-  // It can have taken a while, and whoever pressed again meanwhile has not seen it yet.
-  if (last) Object.assign(last, { isLate: true, time: performance.now() });
+  changedAt = performance.now();
+  if (last) last.isLate = true;
 }
