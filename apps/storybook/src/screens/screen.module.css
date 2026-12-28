@@ -17,9 +17,26 @@
   padding: 22px var(--tide-space-page) 0;
 }
 
+.header {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  margin-block-end: 16px;
+}
+
 .title {
-  margin: 0 4px 16px;
+  flex: 1;
+  min-width: 0;
+  margin: 0 4px;
   font-size: var(--tide-font-title-size);
   font-weight: var(--tide-font-title-weight);
   line-height: var(--tide-font-title-line-height);
+}
+
+/* One below the other on a phone, and side by side from 688px. */
+.cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(20rem, 100%), 1fr));
+  gap: 16px;
+  align-items: start;
 }

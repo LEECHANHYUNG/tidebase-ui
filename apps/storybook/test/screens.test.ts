@@ -1,47 +1,9 @@
-import { readFileSync } from "node:fs";
-import { createRequire } from "node:module";
-import { join } from "node:path";
-import type { AxeResults } from "axe-core";
-import { type Browser, chromium, type Page } from "playwright";
-import { afterAll, beforeAll, describe, expect, test } from "vitest";
+import type { Page } from "playwright";
+import { describe, expect, test } from "vitest";
 import { findMisfits } from "./fit";
-import { BASE, built, serve } from "./serve";
+import { findViolations, inTheme, openStories, screens, type Theme, themes } from "./open-stories";
 
-// The sample screens, in every story below "Screens/".
-
-const index: { entries: Record<string, { title: string }> } = JSON.parse(
-  readFileSync(join(built, "index.json"), "utf8"),
-);
-const stories = Object.keys(index.entries).filter((id) =>
-  index.entries[id]!.title.startsWith("Screens/"),
-);
-const axe = readFileSync(createRequire(import.meta.url).resolve("axe-core/axe.min.js"), "utf8");
-const themes = ["light", "dark"] as const;
-type Theme = (typeof themes)[number];
-
-const server = serve();
-let browser: Browser;
-beforeAll(async () => {
-  browser = await chromium.launch();
-});
-afterAll(() => browser?.close());
-
-async function open(story: string, width = 390) {
-  const page = await browser.newPage({ viewport: { width, height: 844 } });
-  const problems: string[] = [];
-  page.on("console", (message) => {
-    if (["error", "warning"].includes(message.type())) problems.push(message.text());
-  });
-  page.on("pageerror", (error) => problems.push(error.message));
-  await page.goto(`${server.origin}${BASE}iframe.html?id=${story}&viewMode=story`, {
-    waitUntil: "networkidle",
-  });
-  await page.locator("section[data-theme] > *").last().waitFor();
-  await page.evaluate(() => document.fonts.ready);
-  return { page, problems };
-}
-
-const inTheme = (page: Page, theme: Theme) => page.locator(`section[data-theme=${theme}]`);
+const { open, openAll } = openStories();
 
 /** Scrolls until the end of the screen is at the bottom of the browser, and looks at it there. */
 async function findMisfitsAtTheEnd(page: Page, theme: Theme) {
@@ -53,21 +15,8 @@ async function findMisfitsAtTheEnd(page: Page, theme: Theme) {
   return screen.evaluate(findMisfits);
 }
 
-async function findViolations(page: Page, theme: Theme) {
-  await page.evaluate(axe);
-  // One theme at a time: a product has one screen on the page, with one set of tabs.
-  const { violations } = await page.evaluate(
-    (selector) =>
-      (
-        window as unknown as { axe: { run(on: string, options: object): Promise<AxeResults> } }
-      ).axe.run(selector, { rules: { "target-size": { enabled: true } } }),
-    `section[data-theme=${theme}]`,
-  );
-  return violations.flatMap(({ id, nodes }) => nodes.map(({ html }) => `${id}: ${html}`));
-}
-
 test("the stories of the summary are there", () => {
-  expect(stories).toEqual(
+  expect(screens).toEqual(
     expect.arrayContaining(
       ["default", "loading", "large-amounts", "over-budget", "nothing-spent", "long-english"].map(
         (it) => `screens-summary--${it}`,
@@ -77,7 +26,7 @@ test("the stories of the summary are there", () => {
 });
 
 describe.concurrent.each([320, 390, 768])("%ipx wide", (width) => {
-  test.each(stories)("%s: nothing is too wide, cut off or covered", async (story) => {
+  test.each(screens)("%s: nothing is too wide, cut off or covered", async (story) => {
     const { page, problems } = await open(story, width);
     // What the design is measured with. Another font is narrower or wider.
     expect(await page.evaluate(() => document.fonts.check('17px "Pretendard Variable"'))).toBe(
@@ -88,7 +37,8 @@ describe.concurrent.each([320, 390, 768])("%ipx wide", (width) => {
       expect((await screen.boundingBox())?.width).toBe(width);
       expect(await findMisfitsAtTheEnd(page, theme)).toEqual([]);
       const tabs = (await screen.getByRole("navigation").boundingBox())!;
-      expect(tabs.y + tabs.height).toBeCloseTo(844, 0);
+      // A browser scrolls by whole pixels, and a line of text can end at half of one.
+      expect(Math.abs(tabs.y + tabs.height - 844)).toBeLessThanOrEqual(0.5);
       expect(await findViolations(page, theme)).toEqual([]);
     }
     expect(problems).toEqual([]);
@@ -96,7 +46,7 @@ describe.concurrent.each([320, 390, 768])("%ipx wide", (width) => {
   });
 });
 
-test.concurrent.each(stories)("%s: text of twice the size fits on a small phone", async (story) => {
+test.concurrent.each(screens)("%s: text of twice the size fits on a small phone", async (story) => {
   const { page } = await open(story, 320);
   await page.addStyleTag({ content: "html { font-size: 200% }" });
   for (const theme of themes) expect(await findMisfitsAtTheEnd(page, theme)).toEqual([]);
@@ -185,11 +135,10 @@ test.concurrent.each([
 });
 
 test("another story has the same font before a screen and after it", async () => {
-  const page = await browser.newPage();
-  const story = page.frameLocator("#storybook-preview-iframe");
-  const button = story.getByRole("region", { name: "light" }).getByRole("button").first();
   /** Every font is wide or narrow in its own way. */
-  const widthInItsFont = async () => {
+  const widthInItsFont = async (page: Page) => {
+    const story = page.frameLocator("#storybook-preview-iframe");
+    const button = story.getByRole("region", { name: "light" }).getByRole("button").first();
     await button.waitFor();
     return button.evaluate(async (it) => {
       const text = "저장 12,345원";
@@ -200,15 +149,14 @@ test("another story has the same font before a screen and after it", async () =>
       return context.measureText(text).width;
     });
   };
-  await page.goto(`${server.origin}${BASE}?path=/story/button--playground`);
-  const before = await widthInItsFont();
-  await page.goto(`${server.origin}${BASE}?path=/story/screens-summary--default`);
-  await story.locator("[data-screen]").last().waitFor();
+  const first = await openAll("button--playground");
+  const page = await openAll("screens-summary--default");
+  await page.frameLocator("#storybook-preview-iframe").locator("[data-screen]").last().waitFor();
   // In the sidebar, which changes the story without loading the page again.
   await page.getByText("Button", { exact: true }).click();
   await page.getByText("Playground", { exact: true }).click();
-  expect(await widthInItsFont()).toBe(before);
-  await page.close();
+  expect(await widthInItsFont(page)).toBe(await widthInItsFont(first));
+  await Promise.all([first.close(), page.close()]);
 });
 
 const read = async (page: Page) =>

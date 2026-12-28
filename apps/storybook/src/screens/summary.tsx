@@ -9,6 +9,7 @@ import {
 } from "@tidebase-ui/react";
 import { categories, categoryIds, type Month } from "./sample-data";
 import { Screen } from "./screen";
+import screenStyles from "./screen.module.css";
 import styles from "./summary.module.css";
 import { add, daysIn, toPercents } from "./sums";
 import { type Texts, writeWon } from "./texts";
@@ -25,7 +26,7 @@ export function Summary({ texts, today, month }: SummaryProps) {
   const Cards = month ? "div" : SkeletonGroup;
   return (
     <Screen texts={texts} title={texts.summary.month(today)} current="summary">
-      <Cards className={styles.cards}>
+      <Cards className={screenStyles.cards}>
         <Spent texts={texts} today={today} month={month} />
         <Shares texts={texts} month={month} />
       </Cards>
