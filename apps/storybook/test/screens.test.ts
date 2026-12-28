@@ -36,7 +36,7 @@ async function open(story: string, width = 390) {
   await page.goto(`${server.origin}${BASE}iframe.html?id=${story}&viewMode=story`, {
     waitUntil: "networkidle",
   });
-  await page.locator("[data-screen]").last().waitFor();
+  await page.locator("section[data-theme] > *").last().waitFor();
   await page.evaluate(() => document.fonts.ready);
   return { page, problems };
 }
@@ -118,6 +118,67 @@ test.concurrent.each([
   expect(await findMisfitsAtTheEnd(page, "light")).toEqual([]);
   await page.addStyleTag({ content: css });
   expect((await findMisfitsAtTheEnd(page, "light")).join("\n")).toMatch(problem);
+  await page.close();
+});
+
+// What the sample screens are made of, and nothing is wrong with it.
+const controls = [
+  "textfield--start-icon",
+  "textfield--disabled",
+  "amountfield--currencies",
+  "amountfield--small-screen",
+  "filterchips--playground",
+  "filterchips--with-icons",
+];
+test.concurrent.each(controls)("%s: the test finds nothing wrong", async (story) => {
+  const { page } = await open(story);
+  for (const theme of themes) expect(await inTheme(page, theme).evaluate(findMisfits)).toEqual([]);
+  await page.addStyleTag({ content: "html { font-size: 200% }" });
+  for (const theme of themes) expect(await inTheme(page, theme).evaluate(findMisfits)).toEqual([]);
+  await page.close();
+});
+
+test.concurrent.each([
+  [
+    "an icon on top of what is typed",
+    "textfield--start-icon",
+    "input { padding-inline-start: 18px !important }",
+    /<span> "" covers the text of <input>/,
+  ],
+  [
+    "a currency on top of the amount",
+    "amountfield--small-screen",
+    "input { padding-inline-end: 18px !important }",
+    /<span> "원" covers the text of <input>/,
+  ],
+  [
+    "an icon that sticks out of its field",
+    "textfield--start-icon",
+    "input + span { inset-inline-start: -10px !important }",
+    /<span> "" covers the edge of <input>/,
+  ],
+  [
+    "a field on top of another",
+    "textfield--start-icon",
+    "span:has(> input) + span { margin-top: -30px }",
+    /overlaps/,
+  ],
+  [
+    "something to press on top of a field",
+    "textfield--start-icon",
+    "input + span { pointer-events: auto !important }",
+    /<input> "" overlaps <span>/,
+  ],
+  [
+    "an icon that is larger than its chip",
+    "filterchips--with-icons",
+    "button svg { height: 60px !important }",
+    /<svg> "" reaches out of/,
+  ],
+])("the test notices %s", async (_name, story, css, problem) => {
+  const { page } = await open(story);
+  await page.addStyleTag({ content: css });
+  expect((await inTheme(page, "light").evaluate(findMisfits)).join("\n")).toMatch(problem);
   await page.close();
 });
 
