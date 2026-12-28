@@ -116,16 +116,20 @@ describe("a banner that closes next to tabs", () => {
     const top = page.getByRole("button", { name: "Close" }).element().getBoundingClientRect().top;
     window.scrollTo(0, top - 10);
     await wait();
-    const { scrollY } = window;
-    (page.getByRole("button", { name: "Close" }).element() as HTMLElement).focus({
-      preventScroll: true,
-    });
+    const place = panel().getBoundingClientRect().top;
+    const button = page.getByRole("button", { name: "Close" }).element() as HTMLElement;
+    const { height } = button.parentElement!.getBoundingClientRect();
+    button.focus({ preventScroll: true });
     const seen = watchFocus();
     await userEvent.keyboard("{Enter}");
     await expect.poll(() => page.getByRole("button", { name: "Close" }).query()).toBe(null);
     await expect.poll(focused).toBe(panel());
     expect(seen.filter((it) => it.closest("[role=tablist]"))).toEqual([]);
-    expect(window.scrollY).toBe(scrollY);
+    // The browser may scroll as far as what is gone was high, to keep the rest where it is.
+    await wait();
+    const moved = panel().getBoundingClientRect().top - place;
+    expect(moved).toBeLessThanOrEqual(1);
+    expect(moved).toBeGreaterThanOrEqual(-height - 20);
     await userEvent.keyboard("{ArrowRight}{ArrowDown}");
     await wait();
     expect(chosen()).toBe("B");
