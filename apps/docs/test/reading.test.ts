@@ -80,8 +80,9 @@ test.each(withExamples)(
   },
 );
 
-test("the first example of a component comes before any other code, and says what to import", async () => {
-  for (const { path, component } of named) {
+test.each(named)(
+  "$path: the first example comes before any other code, and says what to import",
+  async ({ path, component }) => {
     const { page, close } = await open(url + path);
     const [first] = await codeOf(page);
     // Among the imports at the very top. A menu also needs a button, which comes from elsewhere.
@@ -95,8 +96,8 @@ test("the first example of a component comes before any other code, and says wha
       .evaluate((it) => it.querySelector("pre, [data-example]")!.matches("[data-example]"));
     expect(isFirst, path).toBe(true);
     await close();
-  }
-});
+  },
+);
 
 test("the whole file unfolds without JavaScript", async () => {
   const { page, close } = await open(`${url}/button`, { javaScriptEnabled: false });
@@ -108,23 +109,21 @@ test("the whole file unfolds without JavaScript", async () => {
   await close();
 });
 
-test("nothing in an example is cut off on a phone", async () => {
-  for (const { path } of withExamples) {
-    const { page, close } = await open(url + path, { viewport: PHONE });
-    const outside = await page.locator("[data-example]").evaluateAll((examples) =>
-      examples
-        .filter((example) => {
-          const { left, right } = example.getBoundingClientRect();
-          return [...example.children].some((it) => {
-            const box = it.getBoundingClientRect();
-            return box.width > 0 && (box.left < left || box.right > right);
-          });
-        })
-        .map((example) => example.getAttribute("data-example")),
-    );
-    expect(outside).toEqual([]);
-    await close();
-  }
+test.each(withExamples)("$path: nothing in an example is cut off on a phone", async ({ path }) => {
+  const { page, close } = await open(url + path, { viewport: PHONE });
+  const outside = await page.locator("[data-example]").evaluateAll((examples) =>
+    examples
+      .filter((example) => {
+        const { left, right } = example.getBoundingClientRect();
+        return [...example.children].some((it) => {
+          const box = it.getBoundingClientRect();
+          return box.width > 0 && (box.left < left || box.right > right);
+        });
+      })
+      .map((example) => example.getAttribute("data-example")),
+  );
+  expect(outside).toEqual([]);
+  await close();
 });
 
 test("the name in the code is next to the title, in the article and in the side bar", async () => {

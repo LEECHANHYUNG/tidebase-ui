@@ -647,17 +647,19 @@ test.each([
   await close();
 });
 
-test("nothing in the preview of a component is cut off", async () => {
+test("the preview of a component shows something, and nothing in it is cut off", async () => {
   const { page, close } = await openLanding({ viewport: DESKTOP });
   const cut = await page.locator("[data-component-card]").evaluateAll((all) =>
     all.flatMap((card) => {
       const preview = card.querySelector("[inert]")!;
       const box = preview.getBoundingClientRect();
-      const isCut = [...preview.children].some((it) => {
+      // A menu that is closed is in there too, but it is not drawn, so it has no place.
+      const drawn = [...preview.children].filter((it) => it.getClientRects().length > 0);
+      const isCut = drawn.some((it) => {
         const { top, bottom, left, right } = it.getBoundingClientRect();
         return top < box.top || bottom > box.bottom || left < box.left || right > box.right;
       });
-      return isCut ? [card.querySelector("a")!.textContent] : [];
+      return isCut || drawn.length === 0 ? [card.querySelector("a")!.textContent] : [];
     }),
   );
   expect(cut).toEqual([]);
