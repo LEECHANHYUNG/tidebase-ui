@@ -34,9 +34,12 @@ const isAboutLinksInExamples = (message: ConsoleMessage, page: Page) =>
     message.text(),
   );
 
-/** Opens a page and collects every complaint and every script that arrives. */
-export async function open(address: string, options: BrowserContextOptions = {}) {
-  const context = await browser.newContext({ viewport: PHONE, colorScheme: "light", ...options });
+/**
+ * Opens a page and collects every complaint and every script that arrives. A test that needs a
+ * browser with other settings brings its own.
+ */
+export async function open(address: string, options: BrowserContextOptions = {}, own = browser) {
+  const context = await own.newContext({ viewport: PHONE, colorScheme: "light", ...options });
   const page = await context.newPage();
   const problems: string[] = [];
   page.on("console", (message) => {
