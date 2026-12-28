@@ -32,3 +32,5 @@ export const expensiveDecember: Month = {
   budget: 15000000,
   spent: { food: 5120300, living: 2840500, leisure: 1736900, transport: 1502478, other: 1145500 },
 };
+
+export const overspentDecember: Month = { ...december, budget: 1000000 };

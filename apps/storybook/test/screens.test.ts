@@ -69,7 +69,9 @@ async function findViolations(page: Page, theme: Theme) {
 test("the stories of the summary are there", () => {
   expect(stories).toEqual(
     expect.arrayContaining(
-      ["default", "loading", "large-amounts", "long-english"].map((it) => `screens-summary--${it}`),
+      ["default", "loading", "large-amounts", "over-budget", "long-english"].map(
+        (it) => `screens-summary--${it}`,
+      ),
     ),
   );
 });
@@ -195,6 +197,16 @@ test("the sums are those of the design", async () => {
   expect(text.match(/\d+(?=%)/g)).toEqual(["41", "23", "14", "12", "10"]);
   const meter = inTheme(page, "light").getByRole("meter", { name: "예산에서 쓴 비율" });
   expect(await meter.getAttribute("aria-valuetext")).toBe("79%");
+  await page.close();
+});
+
+test("a budget that is overspent says by how much", async () => {
+  const { page } = await open("screens-summary--over-budget");
+  const text = await read(page);
+  expect(text).toContain("이번 달 쓴 돈 1,184,300원");
+  expect(text).toContain("남은 예산 0원 한 달 예산 1,000,000원");
+  expect(text).toContain("예산보다 184,300원 더 썼어요");
+  expect(text).not.toMatch(/[-−]\d|쓸 수 있어요/);
   await page.close();
 });
 

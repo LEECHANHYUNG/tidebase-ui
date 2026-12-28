@@ -19,6 +19,8 @@ export interface Texts {
     left: string;
     budget: string;
     perDay: (days: number, amount: string) => string;
+    /** Instead of `perDay`, when more than the budget is spent. */
+    overspent: (amount: string) => string;
     shares: string;
   };
 }
@@ -40,6 +42,7 @@ export const ko: Texts = {
     left: "남은 예산",
     budget: "한 달 예산",
     perDay: (days, amount) => `남은 ${days}일 동안 하루에 ${amount}까지 쓸 수 있어요`,
+    overspent: (amount) => `예산보다 ${amount} 더 썼어요`,
     shares: "분류별 비율",
   },
 };
@@ -71,6 +74,7 @@ export const longEnglish: Texts = {
     budget: "Total monthly budget",
     perDay: (days, amount) =>
       `You can spend up to ${amount} a day for the remaining ${days} days of this month`,
+    overspent: (amount) => `You have spent ${amount} more than the budget for this month`,
     shares: "Distribution of spending by category",
   },
 };
