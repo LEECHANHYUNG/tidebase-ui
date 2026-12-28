@@ -4,6 +4,7 @@ import {
   type ConsoleMessage,
   chromium,
   type Page,
+  type Request,
   type Response,
 } from "playwright";
 import { afterAll, beforeAll } from "vitest";
@@ -50,10 +51,25 @@ export async function open(address: string, options: BrowserContextOptions = {},
   page.on("response", (response) => {
     if (response.request().resourceType() === "script") scripts.push(response);
   });
+  const onTheirWay = new Set<Request>();
+  page.on("request", (request) => onTheirWay.add(request));
+  page.on("requestfinished", (request) => onTheirWay.delete(request));
+  page.on("requestfailed", (request) => onTheirWay.delete(request));
   await page.goto(address, { waitUntil: "networkidle" });
   return {
     page,
     problems,
+    /**
+     * Waits for all that the page has asked for, also after a press. `networkidle` is about the
+     * page as it was opened, so later it is over at once. What has arrived can ask for more.
+     */
+    settle: async () => {
+      do {
+        await page.evaluate(
+          () => new Promise((done) => requestAnimationFrame(() => setTimeout(done))),
+        );
+      } while (onTheirWay.size);
+    },
     /**
      * Fails if one of them cannot be read. Nothing is read before, because a page that closes
      * while it is being read fails too, and most tests have nobody to hear that.
