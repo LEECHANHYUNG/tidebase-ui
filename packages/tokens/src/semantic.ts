@@ -1,4 +1,4 @@
-import { amber, blue, category, green, ink, mauve, plum, red, shadow } from "./primitives.ts";
+import { amber, blue, category, green, ink, mauve, plum, red, shadow, veil } from "./primitives.ts";
 
 /** The same tokens with other values. */
 type Same<Tokens> = {
@@ -38,6 +38,8 @@ export const light = {
       card: { default: mauve[995] },
       /** What floats above everything else, such as a menu or a sheet. */
       raised: { default: mauve[995] },
+      /** Over the page while a dialog or a sheet is open. The page shows through. */
+      backdrop: { default: veil.onLight },
       /**
        * A text field, on a card or right on the page. Also what is set into a card: a small
        * box, the circle behind an icon.
@@ -137,6 +139,7 @@ export const dark: Same<typeof light> = {
       card: { default: mauve[245] },
       // Shadows hardly show in the dark, so what floats is lighter instead.
       raised: { default: mauve[300] },
+      backdrop: { default: veil.onDark },
       inset: { default: mauve[300] },
       neutral: {
         subtle: { default: mauve[360], hover: mauve[385], pressed: mauve[410] },

@@ -64,4 +64,5 @@ export const pairs: Record<string, { least: number; on: string[] }> = {
 export const exempt: Record<string, string> = {
   "text.disabled": "WCAG 1.4.3 leaves out controls that cannot be used.",
   "bg.disabled": "Only text.disabled lies on it.",
+  "bg.backdrop": "Nothing lies on it but a dialog, which has a background of its own.",
 };

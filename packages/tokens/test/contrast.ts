@@ -1,6 +1,9 @@
-/** Red, green and blue of an `oklch()` color, as amounts of light. The math is from CSS Color 4. */
+/**
+ * Red, green and blue of an `oklch()` color, as amounts of light. The math is from CSS Color 4.
+ * How much shows through it does not count.
+ */
 function toLight(color: string): [number, number, number] {
-  const [lightness, chroma, hue] = /^oklch\(([\d.]+) ([\d.]+) ([\d.]+)\)$/
+  const [lightness, chroma, hue] = /^oklch\(([\d.]+) ([\d.]+) ([\d.]+)(?: \/ [\d.]+)?\)$/
     .exec(color)!
     .slice(1)
     .map(Number) as [number, number, number];

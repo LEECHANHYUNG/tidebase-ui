@@ -51,6 +51,12 @@ export const ink = {
   220: "oklch(0.22 0.05 335)",
 };
 
+/** Laid over the whole screen, so that what is behind it can still be told. Derived. */
+export const veil = {
+  onLight: "oklch(0.27 0.035 335 / 0.5)",
+  onDark: "oklch(0.1 0.012 330 / 0.65)",
+};
+
 /** The brand. */
 export const plum = {
   910: "oklch(0.91 0.06 338)",

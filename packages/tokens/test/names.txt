@@ -1,3 +1,4 @@
+--tide-color-bg-backdrop
 --tide-color-bg-brand-bold
 --tide-color-bg-brand-bold-hover
 --tide-color-bg-brand-bold-pressed
