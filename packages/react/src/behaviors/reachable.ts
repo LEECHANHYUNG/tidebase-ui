@@ -74,13 +74,17 @@ export function findReachable(
   return undefined;
 }
 
+/** Is any of it on the screen? */
+export function isInSight(element: Element): boolean {
+  const { left, top, right, bottom } = element.getBoundingClientRect();
+  return bottom > 0 && right > 0 && top < window.innerHeight && left < window.innerWidth;
+}
+
 /** The page does not move if any of it can be seen already. True if it has focus now. */
-export function tryFocus(element: HTMLElement): boolean {
+export function tryFocus(element: HTMLElement, { mayScroll = true } = {}): boolean {
   // Some browsers say for a moment that something has focus which was just hidden.
   if (!element.checkVisibility()) return false;
-  const { left, top, right, bottom } = element.getBoundingClientRect();
-  const isInSight = bottom > 0 && right > 0 && top < window.innerHeight && left < window.innerWidth;
-  element.focus({ preventScroll: isInSight });
+  element.focus({ preventScroll: !mayScroll || isInSight(element) });
   return hasFocus(element);
 }
 

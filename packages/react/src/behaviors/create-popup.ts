@@ -3,14 +3,16 @@ import { createPosition, type PositionOptions } from "./create-position.ts";
 import type { RovingAttribute, RovingFocus } from "./create-roving-focus.ts";
 import type { Typeahead } from "./create-typeahead.ts";
 import {
+  drawnParent,
+  findHidden,
   focusedIn,
   hasFocus,
   hasName,
-  isDrawnAround,
   isFocusLost,
   isOff,
   isRightToLeft,
   isTextField,
+  whenDrawn,
 } from "./elements.ts";
 import { addLayer, isWithin, type Layer, layerAround, layersInside, topLayer } from "./layers.ts";
 import { closeModal, coverPage, isModal, showModal } from "./modal.ts";
@@ -261,9 +263,6 @@ const POPOVER: Surface = {
 };
 const MODAL: Surface = { isShown: isModal, show: showModal, hide: closeModal };
 
-/** Open, but inside of something that is not on the screen yet, such as another dialog. */
-const waiting = new Set<() => void>();
-
 /** How long a chosen item waits for the product to close the menu, in ms, before focus returns. */
 const ANSWER_DELAY = 500;
 
@@ -308,6 +307,26 @@ function ignoreHeldKey() {
   window.addEventListener("blur", stop, { signal: listening.signal });
 }
 
+let ignoringClick: AbortController | undefined;
+
+/** The second half of a double click would press what a dialog has just covered, or left behind. */
+function ignoreHeldPress() {
+  ignoreHeldKey();
+  ignoringClick?.abort();
+  const listening = new AbortController();
+  ignoringClick = listening;
+  document.addEventListener(
+    "click",
+    (event) => {
+      listening.abort();
+      if (event.detail < 2) return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+    },
+    { capture: true, signal: listening.signal },
+  );
+}
+
 /**
  * Opens and closes something that lies on top of the page, moves focus there and back, and
  * says so to assistive technology.
@@ -349,6 +368,8 @@ export function createPopup(
   /** The content while it is on the screen. */
   let shown: HTMLElement | undefined;
   let stopWatching: (() => void) | undefined;
+  /** Set while it is open inside of something that is not on the screen, such as a dialog. */
+  let stopWaiting: (() => void) | undefined;
   /** While the browser hides the content, it cannot be shown. */
   let isLeaving = false;
   /** Whether focus was last seen in here. Tells a removed item from a blur elsewhere. */
@@ -525,7 +546,7 @@ export function createPopup(
     check.later();
     const reason = hideReason;
     hideReason = "program";
-    waiting.delete(sync);
+    stopWaiting?.();
     if (shown) hide(reason);
     else notify();
     opener = undefined;
@@ -539,14 +560,24 @@ export function createPopup(
     show(content);
   }
 
+  /**
+   * What an <Activity> brings back may have been closed in the meantime, and the product says so
+   * only after the parts are there.
+   */
+  function syncAfterMount() {
+    if (dialog && interrupted) queueMicrotask(sync);
+    else sync();
+  }
+
   /** Then it would be open without anyone seeing it, and a modal would even block the page. */
   function isHiddenAround(content: HTMLElement): boolean {
-    waiting.delete(sync);
-    const isHidden =
-      content.parentElement?.closest("dialog:not([open])") != null ||
-      (dialog !== undefined && !isDrawnAround(content));
-    if (isHidden) waiting.add(sync);
-    return isHidden;
+    stopWaiting?.();
+    stopWaiting = undefined;
+    const around = drawnParent(content);
+    const isHidden = dialog ? findHidden(around) : around?.closest("dialog:not([open])");
+    if (!around || !isHidden) return false;
+    stopWaiting = whenDrawn(around, sync);
+    return true;
   }
 
   function show(content: HTMLElement) {
@@ -579,7 +610,8 @@ export function createPopup(
     hadContent = true;
     const around = layerAround(opener);
     const removeLayer = addLayer(layer(content));
-    const stopSurface = trigger && menu ? position.start(trigger, content) : coverPage(content);
+    const stopSurface =
+      trigger && menu ? position.start(trigger, content) : coverPage(content, hideWithPage);
     const stopHidden = watchHidden(content);
     stopWatching = () => {
       removeLayer();
@@ -587,7 +619,9 @@ export function createPopup(
       stopHidden();
     };
     if (dialog) {
-      ignoreHeldKey();
+      ignoreHeldPress();
+      // Safari forgets this if it has not found out yet how far it was scrolled.
+      if (!interrupted && content.scrollTop > 0) content.scrollTop = 0;
       wayBack?.stop();
       wayBack = createWayBack(
         opener,
@@ -610,7 +644,6 @@ export function createPopup(
     }
     focusNext = "first";
     for (const child of children) child.sync();
-    for (const wake of [...waiting]) wake();
   }
 
   function hide(reason: CloseReason) {
@@ -630,10 +663,10 @@ export function createPopup(
     isLeaving = true;
     if (dialog || surface.isShown(closing)) surface.hide(closing);
     isLeaving = false;
-    if (dialog) ignoreHeldKey();
+    if (dialog) ignoreHeldPress();
     // From here a focus listener may open the popup again.
     if (!returnsFocus) wayBack?.stop();
-    else if (wayBack) wayBack.go(reason === "unmount");
+    else if (wayBack) wayBack.go();
     else trigger?.focus({ preventScroll: !MAY_SCROLL.has(reason) });
     notify();
   }
@@ -728,12 +761,13 @@ export function createPopup(
     },
     suspend() {
       suspend();
-      if (settings.open) waiting.add(sync);
+      // By then what it lies in is gone.
+      queueMicrotask(sync);
     },
     enter(to) {
       if (!returnToChosen()) menu?.items.focus(to);
     },
-    goBack: () => (wayBack ? wayBack.go(false) : trigger !== undefined && tryFocus(trigger)),
+    goBack: () => (wayBack ? wayBack.go() : trigger !== undefined && tryFocus(trigger)),
     noteFocus() {
       hadFocus = hasFocus(content);
       if (hadFocus) focusedLast = focusedIn(content) ?? undefined;
@@ -762,6 +796,13 @@ export function createPopup(
     });
     observer.observe(content, { box: "border-box" });
     return () => observer.disconnect();
+  }
+
+  /** If the product keeps it open, it comes back with what is around it. */
+  function hideWithPage() {
+    close("content-hidden");
+    suspend();
+    sync();
   }
 
   function showAgain() {
@@ -851,7 +892,7 @@ export function createPopup(
       signal.addEventListener("abort", stopHovering);
     }
     check.later();
-    sync();
+    syncAfterMount();
 
     return () => {
       trigger = undefined;
@@ -939,9 +980,10 @@ export function createPopup(
     element.addEventListener(
       "close",
       (event) => {
-        if (event.target !== element || shown !== element || surface.isShown(element)) return;
-        if (!isTold) close("content-hidden");
+        const wasTold = isTold;
         isTold = false;
+        if (event.target !== element || shown !== element || surface.isShown(element)) return;
+        if (!wasTold) close("content-hidden");
         // The product can keep it open. It gets a moment to say so.
         setTimeout(() => {
           if (shown === element && !surface.isShown(element)) showAgain();
@@ -949,12 +991,12 @@ export function createPopup(
       },
       { signal },
     );
-    sync();
+    syncAfterMount();
 
     return () => {
       content = undefined;
       listening.abort();
-      waiting.delete(sync);
+      stopWaiting?.();
       check.stop();
       interrupt();
     };
@@ -964,7 +1006,7 @@ export function createPopup(
     if (process.env.NODE_ENV === "production") return [];
     const problems: string[] = [];
     if (trigger && !hasName(trigger)) problems.push(NAMELESS_TRIGGER);
-    if (settings.open && !shown && content && waiting.has(sync)) {
+    if (settings.open && !shown && content && stopWaiting) {
       problems.push(
         "it is open, but nobody can see it, because it lies in something that is hidden. Move it out of there, such as out of a menu that closes.",
       );

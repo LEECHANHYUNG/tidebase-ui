@@ -31,6 +31,8 @@ export const content = style({
   overflowX: "hidden",
   overflowY: "auto",
   outline: "none",
+  // Also where the page around it takes no presses.
+  pointerEvents: "auto",
   backgroundColor: bg.raised.default,
   boxShadow: vars.shadow.high,
   color: text.neutral.default,
@@ -68,7 +70,6 @@ export const content = style({
   },
 });
 
-/** The round button in the corner. */
 export const close = style({
   selectors: {
     // Stronger than the styles of the button.

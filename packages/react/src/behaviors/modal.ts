@@ -1,4 +1,4 @@
-import { hasFocus } from "./elements.ts";
+import { drawnParent, findHidden, hasFocus, isFocusLost } from "./elements.ts";
 import { focusedElement } from "./reachable.ts";
 
 export const isModal = (content: HTMLElement) => content.matches(":modal");
@@ -22,6 +22,8 @@ export function showModal(content: HTMLElement) {
   } finally {
     content.inert = wasInert;
   }
+  // Safari does so nonetheless if it was scrolled when it closed, and takes the last thing.
+  if (hasFocus(content)) focusedElement()?.blur();
 }
 
 export function closeModal(content: HTMLElement) {
@@ -56,12 +58,19 @@ function lockScroll(): () => void {
     // has none. On the wrong one, <body> would become a box that scrolls by itself, and
     // everything that is `sticky` would jump.
     const scroller = overflowX === "visible" && overflowY === "visible" ? body : html;
-    const hasScrollbar = window.innerWidth > html.clientWidth;
+    const width = html.clientWidth;
+    const hasScrollbar = window.innerWidth > width;
     const undo = [
       override(scroller, { "overflow-x": "hidden", "overflow-y": "hidden" }),
       // The page would get wider without it.
       ...(hasScrollbar ? [override(html, { "scrollbar-gutter": "stable" })] : []),
     ];
+    // Safari before 18.2 does not know that, and later ones not for a scrollbar with styles.
+    const gained = html.clientWidth - width;
+    if (gained > 0) {
+      const padding = Number.parseFloat(getComputedStyle(body).paddingRight);
+      undo.push(override(body, { "padding-right": `${padding + gained}px` }));
+    }
     unlock = () => {
       for (const it of undo) it();
     };
@@ -109,9 +118,30 @@ function followVisibleArea(content: HTMLElement): () => void {
   };
 }
 
-/** What goes on while a modal covers the page. */
-export function coverPage(content: HTMLElement): () => void {
-  const stops = [lockScroll(), followVisibleArea(content)];
+/** Looks after what no event tells of. */
+function watch(content: HTMLElement, onHidden: () => void): () => void {
+  let isLost = false;
+  let frame = 0;
+  const update = () => {
+    frame = requestAnimationFrame(update);
+    // It would still block the page.
+    if (isModal(content) && !content.checkVisibility() && findHidden(drawnParent(content))) {
+      return onHidden();
+    }
+    const wasLost = isLost;
+    // What has focus can be taken away, such as the button that leads to the next step. A
+    // dialog below another one is inert, so that it takes nothing from it.
+    isLost = isFocusLost();
+    // One frame later, so that whoever took it away can say where to go.
+    if (isLost && wasLost) content.focus({ preventScroll: true });
+  };
+  update();
+  return () => cancelAnimationFrame(frame);
+}
+
+/** `onHidden` runs when something around the dialog has been hidden, and the dialog with it. */
+export function coverPage(content: HTMLElement, onHidden: () => void): () => void {
+  const stops = [lockScroll(), followVisibleArea(content), watch(content, onHidden)];
   return () => {
     for (const stop of stops) stop();
   };

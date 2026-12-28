@@ -1,8 +1,11 @@
 import { isFocusLost } from "./elements.ts";
-import { isReachable, tryFocus } from "./reachable.ts";
+import { focusedElement, isInSight, isReachable, tryFocus } from "./reachable.ts";
 
 /** Pressing one of these by mistake does not change a value. */
 const SAFE = "a[href]:not([role]), button:not([role], [aria-pressed], [aria-checked])";
+
+/** Parts of the page that have nothing to do with a list next to them. */
+const ELSEWHERE = "main, nav, header, footer, aside";
 
 function safeOnesIn(node: Node): HTMLElement[] {
   if (!(node instanceof HTMLElement)) return [];
@@ -18,29 +21,51 @@ interface Place {
   tag: string;
   /** How many buttons and links came before it, in what has left. */
   index: number;
+  /** What has come at the same moment. */
+  added: Set<Node>;
 }
 
-/**
- * What to go on with: the same button of the next row, or else of the one before, or else
- * whatever is closest. With `isRowOnly` it looks no further than the rows.
- */
-function findNeighbor(place: Place, limit: Element, isRowOnly: boolean): HTMLElement | undefined {
-  let { parent, next, index } = place;
+/** The children, the closest to where something was first, and those after it before the others. */
+function closestTo(parent: Element, next: Node | null): Element[] {
+  const siblings = [...parent.children];
+  while (next && !(next instanceof Element)) next = next.nextSibling;
+  const at = next ? siblings.indexOf(next) : siblings.length;
+  return [...siblings.slice(at), ...siblings.slice(0, at).reverse()];
+}
+
+/** Has something come right where it was? Then the product may show its next page. */
+function isReplaced({ parent, next, added }: Place): boolean {
+  const before = next ? next.previousSibling : parent.lastChild;
+  return before !== null && added.has(before);
+}
+
+/** The same button of the next row, or else of the one before. */
+function findInRows(place: Place): HTMLElement | undefined {
+  const { parent, next, tag, index, added } = place;
+  if (!(parent instanceof Element && parent.isConnected)) return undefined;
+  // Other tags are not only for rows. What is next to a page can be anything.
+  if (tag !== "li" && tag !== "tr" && isReplaced(place)) return undefined;
+  for (const row of closestTo(parent, next)) {
+    if (row.localName !== tag || added.has(row)) continue;
+    const all = safeOnesIn(row);
+    const same = all[index];
+    const found = same && isReachable(same) ? same : all.find(isReachable);
+    if (found) return found;
+  }
+  return undefined;
+}
+
+/** After the last row, whatever is closest, if the user can see it and nothing has come instead. */
+function findNearby({ parent, next, added }: Place, limit: Element): HTMLElement | undefined {
+  if ([...added].some((it) => it.parentNode === parent)) return undefined;
   while (parent instanceof Element && parent.isConnected) {
-    const siblings = [...parent.children];
-    while (next && !(next instanceof Element)) next = next.nextSibling;
-    const at = next ? siblings.indexOf(next) : -1;
-    const split = at < 0 ? siblings.length : at;
-    for (const it of [...siblings.slice(split), ...siblings.slice(0, split).reverse()]) {
-      if (isRowOnly && it.localName !== place.tag) continue;
-      const all = safeOnesIn(it);
-      const same = all[index];
-      const found = same && isReachable(same) ? same : all.find(isReachable);
+    for (const it of closestTo(parent, next)) {
+      if (it.matches(ELSEWHERE)) continue;
+      const found = safeOnesIn(it).find((one) => isReachable(one) && isInSight(one));
       if (found) return found;
     }
-    if (isRowOnly || parent === limit || !parent.parentNode) return undefined;
+    if (parent === limit || !parent.parentNode) return undefined;
     next = parent.nextSibling;
-    index = 0;
     parent = parent.parentNode;
   }
   return undefined;
@@ -51,7 +76,7 @@ export interface WayBack {
    * Moves focus back. Should the place be taken away a little later, as when a server has
    * deleted the row, focus moves on to what is next to it, unless the user has gone elsewhere.
    */
-  go(isUnmounting: boolean): boolean;
+  go(): boolean;
   stop(): void;
 }
 
@@ -71,13 +96,13 @@ export function createWayBack(
   around: Around | undefined,
 ): WayBack {
   const observer = new MutationObserver((records) => {
-    if (note(records) && goal && isFocusLost()) goOn();
+    // The user can have scrolled on by now.
+    if (note(records) && goal && isFocusLost()) goOn({ mayScroll: false });
   });
   let watched = opener;
   let place: Place | undefined;
   /** What got focus back. */
   let goal: HTMLElement | undefined;
-  let isRowOnly = false;
   let listening: AbortController | undefined;
   const isFromTrigger = !opener || opener === trigger();
 
@@ -90,25 +115,33 @@ export function createWayBack(
         if (isOwn || (place && node.contains(place.parent))) {
           isMoved = true;
           const index = isOwn ? safeOnesIn(node).indexOf(watched as HTMLElement) : 0;
-          const tag = node.nodeName.toLowerCase();
-          place = { parent: target, next: nextSibling, tag, index: Math.max(index, 0) };
+          place = {
+            parent: target,
+            next: nextSibling,
+            tag: node.nodeName.toLowerCase(),
+            index: Math.max(index, 0),
+            added: new Set(records.flatMap((it) => [...it.addedNodes])),
+          };
         } else if (place?.next === node) place.next = nextSibling;
       }
     }
     return isMoved;
   }
 
-  function goOn(): boolean {
+  function goOn(options?: { mayScroll: boolean }): boolean {
     stop();
-    if (!watched) return around?.goBack() ?? false;
-    if (watched.isConnected && tryFocus(watched)) return true;
-    // Still there, but hidden or out of use.
-    if (watched.isConnected && watched.parentNode) {
-      const { parentNode: parent, nextSibling: next, localName: tag } = watched;
-      place = { parent, next, tag, index: 0 };
+    if (watched?.isConnected && tryFocus(watched, options)) return true;
+    // What is still there, but out of use, says nothing about what is next to it.
+    const left = watched?.isConnected ? undefined : place;
+    const next = left && (findInRows(left) ?? findNearby(left, around?.content ?? document.body));
+    return (next && tryFocus(next, options)) || (around?.goBack() ?? false);
+  }
+
+  /** Changes in a shadow root are not told outside of it. */
+  function observe(element: HTMLElement) {
+    for (const root of new Set([document, element.getRootNode()])) {
+      observer.observe(root, { childList: true, subtree: true });
     }
-    const neighbor = place && findNeighbor(place, around?.content ?? document.body, isRowOnly);
-    return (neighbor && tryFocus(neighbor)) || (around?.goBack() ?? false);
   }
 
   function stop() {
@@ -116,12 +149,11 @@ export function createWayBack(
     listening?.abort();
   }
 
-  if (opener) observer.observe(document, { childList: true, subtree: true });
+  if (opener) observe(opener);
 
   return {
     stop,
-    go(isUnmounting) {
-      isRowOnly = isUnmounting;
+    go() {
       note(observer.takeRecords());
       stop();
       for (const it of [wanted(), isFromTrigger ? trigger() : opener]) {
@@ -130,10 +162,9 @@ export function createWayBack(
         [goal, watched] = [it, it];
         listening = new AbortController();
         const always = { capture: true, signal: listening.signal };
-        const stopIfElsewhere = (event: Event) => event.target !== it && stop();
-        document.addEventListener("focusin", stopIfElsewhere, always);
+        document.addEventListener("focusin", () => focusedElement() !== it && stop(), always);
         document.addEventListener("pointerdown", stop, always);
-        observer.observe(document, { childList: true, subtree: true });
+        observe(it);
         return true;
       }
       return goOn();

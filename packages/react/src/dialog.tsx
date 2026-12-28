@@ -50,7 +50,6 @@ const toSettings = ({
   returnFocus: returnFocus && (() => returnFocus.current),
 });
 
-/** Adds a `render` prop to a part. */
 const withRender = (
   component: string,
   tag: "button" | "h2",
@@ -228,7 +227,11 @@ export function DialogClose({ render, className, ...props }: DialogCloseProps) {
   const { close } = useMessages();
   if (render) return <Close {...props} render={render} className={className} />;
   return (
-    <Close {...props} render={<Cross label={close} />} className={join(styles.close, className)} />
+    <Close
+      {...props}
+      render={<Cross label={props["aria-label"] ?? close} />}
+      className={join(styles.close, className)}
+    />
   );
 }
 

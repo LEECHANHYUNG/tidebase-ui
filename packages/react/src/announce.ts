@@ -1,3 +1,4 @@
+import { whenDrawn } from "./behaviors/elements.ts";
 import { visuallyHidden } from "./shared.css.ts";
 
 /**
@@ -38,22 +39,4 @@ function regionFor(near: Element): Element {
   region.setAttribute("aria-live", "polite");
   home.append(region);
   return region;
-}
-
-/** Runs it at once if the element is on the screen, and else as soon as it is. */
-function whenDrawn(element: Element, run: () => void): () => void {
-  if (element.checkVisibility()) {
-    run();
-    return () => {};
-  }
-  // What hides it gets a size when it shows. The element itself may never have one.
-  let hidden = element;
-  while (hidden.parentElement?.checkVisibility() === false) hidden = hidden.parentElement;
-  const observer = new ResizeObserver(() => {
-    if (!element.checkVisibility()) return;
-    observer.disconnect();
-    run();
-  });
-  observer.observe(hidden);
-  return () => observer.disconnect();
 }

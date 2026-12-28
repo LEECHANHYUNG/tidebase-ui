@@ -113,9 +113,23 @@ let pressed: Layer | undefined;
  */
 function finishBackdropPress(layer: Layer, event: MouseEvent) {
   const isPress = pressed === layer && isOnBackdrop(layer, event);
-  if (event.target !== layer.content) return;
   pressed = undefined;
   if (isPress && topLayer() === layer) layer.dismiss("outside-press");
+}
+
+/**
+ * Does the key belong to something on top that is none of these? The product, or another copy
+ * of this package, can have opened a dialog, and the browser closes its own popovers.
+ */
+function isForOthers(event: KeyboardEvent): boolean {
+  const target = event.composedPath()[0];
+  const modal = target instanceof Element ? target.closest("dialog:modal") : null;
+  if (modal && !layers.some(({ content }) => modal.contains(content))) return true;
+  const top = topLayer();
+  const popovers = '[popover]:not([popover="manual"]):popover-open';
+  return (
+    event.key === "Escape" && top?.isModal === true && top.content.querySelector(popovers) !== null
+  );
 }
 
 function dismissAll(outside: Layer[]) {
@@ -191,6 +205,7 @@ function listen(): AbortController {
   document.addEventListener(
     "keydown",
     (event) => {
+      if (isForOthers(event)) return;
       const [modal] = uncovered();
       if (event.key === "Tab" && modal?.isModal) {
         // Safari can pass over buttons, so that it leaves before the last one.
@@ -221,7 +236,7 @@ function listen(): AbortController {
     "keydown",
     (event) => {
       const layer = topLayer();
-      if (!layer?.isModal || event.defaultPrevented) return;
+      if (!layer?.isModal || event.defaultPrevented || isForOthers(event)) return;
       if (event.key === "Tab" && !event.ctrlKey && !event.metaKey) {
         return keepTabInside(event, layer.content);
       }
