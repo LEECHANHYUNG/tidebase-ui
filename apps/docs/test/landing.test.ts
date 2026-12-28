@@ -615,10 +615,52 @@ describe.each([
 test.each([
   { ...PHONE, height: 844 },
   { width: 1440, height: 900 },
-])("the first look at $width x $height has the start of the screens", async (viewport) => {
+])("the first look at $width x $height has the whole field for the amount", async (viewport) => {
   const { page, close } = await openLanding({ viewport });
   const amount = (await screens(page).locator("form").getByLabel("금액").boundingBox())!;
   expect(amount.y + amount.height).toBeLessThanOrEqual(viewport.height);
+  await close();
+});
+
+test.each([
+  { width: 768, inRow: 2 },
+  { width: 1024, inRow: 2 },
+  { width: 1440, inRow: 3 },
+])("the cards next to each other are as high at $width px, also after saving", async (it) => {
+  const { page, close } = await openLanding({ viewport: { width: it.width, height: 900 } });
+  const readRow = async () => {
+    const boxes = await screens(page)
+      .locator(":scope > div > div")
+      .evaluateAll((all) => all.map((card) => card.getBoundingClientRect().toJSON() as DOMRect));
+    expect(boxes).toHaveLength(3);
+    const row = boxes.filter(({ top }) => top === boxes[0]!.top);
+    expect(row).toHaveLength(it.inRow);
+    return row.map(({ height }) => Math.round(height));
+  };
+  const before = await readRow();
+  expect(new Set(before).size, before.join()).toBe(1);
+  await save(page, { shop: "바다서점" });
+  const after = await readRow();
+  // The sentence about saving makes the form longer.
+  expect(after[0]).toBeGreaterThan(before[0]!);
+  expect(new Set(after).size, after.join()).toBe(1);
+  await close();
+});
+
+test("nothing in the preview of a component is cut off", async () => {
+  const { page, close } = await openLanding({ viewport: DESKTOP });
+  const cut = await page.locator("[data-component-card]").evaluateAll((all) =>
+    all.flatMap((card) => {
+      const preview = card.querySelector("[inert]")!;
+      const box = preview.getBoundingClientRect();
+      const isCut = [...preview.children].some((it) => {
+        const { top, bottom, left, right } = it.getBoundingClientRect();
+        return top < box.top || bottom > box.bottom || left < box.left || right > box.right;
+      });
+      return isCut ? [card.querySelector("a")!.textContent] : [];
+    }),
+  );
+  expect(cut).toEqual([]);
   await close();
 });
 

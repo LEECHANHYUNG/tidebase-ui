@@ -73,7 +73,7 @@ export function SampleScreens() {
   const total = add(spent.map(({ amount }) => amount));
   return (
     <div className="board not-prose @container" data-sample-screens>
-      <div className="grid items-start gap-4 @2xl:grid-cols-2 @5xl:grid-cols-3">
+      <div className="grid gap-4 @2xl:grid-cols-2 @5xl:grid-cols-3">
         <AddEntry
           total={total}
           onSave={(entry) => {
