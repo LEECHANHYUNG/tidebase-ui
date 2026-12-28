@@ -9,6 +9,8 @@ Chrome 158에서만 확인했다. 실제 iPhone과 하한 브라우저에서는 
 | 밝게 | ![밝은 요약 화면](./summary-light.png) | ![밝은 내역 화면](./list-light.png) | ![밝은 추가 화면](./add-light.png) |
 | 어둡게 | ![어두운 요약 화면](./summary-dark.png) | ![어두운 내역 화면](./list-dark.png) | ![어두운 추가 화면](./add-dark.png) |
 
+만든 화면을 시안과 나란히 놓은 사진: 요약 [밝게](./compare/summary-light.png), [어둡게](./compare/summary-dark.png)
+
 ## 시안과 다르게 정한 것
 
 - 버튼 글자는 18px이 아니라 강조 글자 17px이다.

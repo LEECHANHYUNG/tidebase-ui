@@ -1,0 +1,25 @@
+/* At least as high as the browser, so that the tabs are at its bottom on a short screen too. */
+.screen {
+  display: flex;
+  flex-direction: column;
+  min-height: 100dvh;
+  font-family: var(--tide-font-family);
+  /* Korean breaks between words only, and a word that is too long still fits. */
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+
+.body {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 60rem;
+  margin-inline: auto;
+  padding: 22px var(--tide-space-page) 0;
+}
+
+.title {
+  margin: 0 4px 16px;
+  font-size: var(--tide-font-title-size);
+  font-weight: var(--tide-font-title-weight);
+  line-height: var(--tide-font-title-line-height);
+}

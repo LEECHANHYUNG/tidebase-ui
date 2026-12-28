@@ -8,3 +8,9 @@ section[data-theme] {
   background: var(--tide-color-bg-page);
   color: var(--tide-color-text-neutral);
 }
+
+/* A sample screen is as wide as the browser, like in a product, and each theme is below the other. */
+section[data-theme]:has(> [data-screen]) {
+  display: block;
+  padding: 0;
+}
