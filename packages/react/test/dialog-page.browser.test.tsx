@@ -224,7 +224,7 @@ describe("something else is on top of it", () => {
         <Menu>
           <MenuTrigger>More</MenuTrigger>
           <MenuContent>
-            <MenuItem>Edit</MenuItem>
+            <MenuItem onSelect={() => {}}>Edit</MenuItem>
           </MenuContent>
         </Menu>
       </dialog>,
