@@ -21,9 +21,14 @@ const group = (whole: string) => whole.replace(/\B(?=(\d{3})+$)/g, ",");
 export const toAmount = (text: string): number | null =>
   text === "" ? null : Number(withoutCommas(text)) || 0;
 
-/** Can the field show it? */
+/**
+ * Can the field show it? With decimals, `Infinity` would become the text `Infinity00`. That is
+ * no number, and so never too large.
+ */
 export const isShowable = (amount: number, decimals: number) =>
-  amount >= 0 && !isTooLarge(...split(amount.toFixed(decimals)), decimals);
+  Number.isFinite(amount) &&
+  amount >= 0 &&
+  !isTooLarge(...split(amount.toFixed(decimals)), decimals);
 
 /** How an amount looks while nobody is typing: `12,000`, `12.50`. */
 export function toText(amount: number | null | undefined, decimals: number): string {
