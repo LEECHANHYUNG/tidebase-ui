@@ -18,11 +18,13 @@ export default function DialogSave() {
 
   async function save(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
-    const shop = String(new FormData(event.currentTarget).get("shop"));
+    const form = event.currentTarget;
+    const shop = String(new FormData(form).get("shop"));
     setPending(true);
     await new Promise((done) => setTimeout(done, 1500));
     setPending(false);
     setSaved(shop);
+    form.reset();
     setOpen(false);
   }
 
