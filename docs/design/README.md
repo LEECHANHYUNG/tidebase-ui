@@ -9,12 +9,12 @@ Chrome 158에서만 확인했다. 실제 iPhone과 하한 브라우저에서는 
 | 밝게 | ![밝은 요약 화면](./summary-light.png) | ![밝은 내역 화면](./list-light.png) | ![밝은 추가 화면](./add-light.png) |
 | 어둡게 | ![어두운 요약 화면](./summary-dark.png) | ![어두운 내역 화면](./list-dark.png) | ![어두운 추가 화면](./add-dark.png) |
 
-만든 화면을 시안과 나란히 놓은 사진: 요약 [밝게](./compare/summary-light.png), [어둡게](./compare/summary-dark.png)
+만든 화면을 시안과 나란히 놓은 사진: 요약 [밝게](./compare/summary-light.png), [어둡게](./compare/summary-dark.png) / 내역 [밝게](./compare/list-light.png), [어둡게](./compare/list-dark.png)
 
 ## 시안과 다르게 정한 것
 
 - 버튼 글자는 18px이 아니라 강조 글자 17px이다.
-- 내역 화면은 여백만 줄여 높이 844px에 6건이 보이는 것을 목표로 한다. 시안에서는 4건이다.
+- 내역 화면은 여백만 줄여 높이 844px에 6건이 보이는 것을 목표로 한다. 시안에서는 4건이다. 만든 화면은 너비 390px에서 5건이 아래쪽 탭에 가리지 않고 다 보인다. 필터 칩이 두 줄이 되어 6번째 내역이 37px 모자란다.
 - 요약 화면의 분류별 비율 막대와 날짜 눈금은 컴포넌트가 없다. 예시 화면에서 토큰 색으로 직접 그린다.
 
 ## 색
