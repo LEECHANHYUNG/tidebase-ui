@@ -144,5 +144,6 @@ export function ignoreLatePresses() {
     { capture: true, signal: ignoreHeldKey() },
   );
   isWaiting = true;
-  if (last) last.isLate = true;
+  // It can have taken a while, and whoever pressed again meanwhile has not seen it yet.
+  if (last) Object.assign(last, { isLate: true, time: performance.now() });
 }

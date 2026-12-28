@@ -228,6 +228,37 @@ describe("pressing often and fast", () => {
     expect(onDelete).not.toHaveBeenCalled();
   });
 
+  test("it opens long after the press, and right under the next one: nothing is deleted", async () => {
+    const onDelete = vi.fn();
+    render(
+      <Held initial={false}>
+        {(open) => (
+          <>
+            <button style={CORNER} onClick={() => setTimeout(() => set(true), 600)}>
+              Delete
+            </button>
+            <Dialog open={open}>
+              <DialogContent aria-label="Delete it?">
+                <button style={CORNER} onClick={onDelete}>
+                  Yes
+                </button>
+              </DialogContent>
+            </Dialog>
+          </>
+        )}
+      </Held>,
+    );
+    await expect.element(button("Delete")).toBeVisible();
+    await tapOften(20, 20, 1);
+    await expect.poll(shown, { interval: 10 }).toEqual(["Delete it?"]);
+    // Whoever was tired of waiting has not seen it yet.
+    await tapOften(20, 20, 2);
+    expect(onDelete).not.toHaveBeenCalled();
+    await settle(550);
+    await tapOften(20, 20, 1);
+    expect(onDelete).toHaveBeenCalledTimes(1);
+  });
+
   test("a press that began before it opened does not end in it", async () => {
     const onDelete = vi.fn();
     render(

@@ -109,11 +109,15 @@ export function checkDialogs(mode: "dev" | "start") {
       }, box);
       const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
       const press = async (times: number) => {
-        for (let count = 0; count < times; count++) {
-          if (isPhone) await page.touchscreen.tap(x, y);
-          // A real mouse moves a little, and then every press is the first one.
-          else await page.mouse.click(x + (count % 2) * 6, y);
-        }
+        // Nobody waits until the page has dealt with one press before the next one.
+        await Promise.all(
+          Array.from({ length: times }, (_, count) =>
+            isPhone
+              ? page.touchscreen.tap(x, y)
+              : // A real mouse moves a little, and then every press is the first one.
+                page.mouse.click(x + (count % 2) * 6, y),
+          ),
+        );
       };
       // It could also close, and open again with the press after that.
       await page.evaluate(() => {
