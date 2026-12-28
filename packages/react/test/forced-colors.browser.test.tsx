@@ -1,6 +1,7 @@
 import {
   AmountField,
   Badge,
+  Banner,
   Button,
   Card,
   Checkbox,
@@ -11,8 +12,11 @@ import {
   IconButton,
   ListItem,
   ListItemGroup,
+  ProgressBar,
   SegmentedControl,
   SegmentedControlItem,
+  Skeleton,
+  SkeletonGroup,
   Switch,
   Textarea,
   TextField,
@@ -511,6 +515,95 @@ describe.skipIf(server.browser === "webkit")("high contrast mode", () => {
         const { outlineStyle, outlineWidth, outlineColor } = getComputedStyle(find(name));
         expect([outlineStyle, outlineWidth]).toEqual(["solid", "3px"]);
         expect([read("Canvas"), "rgba(0, 0, 0, 0)"]).not.toContain(outlineColor);
+      }
+    });
+  });
+
+  describe("a bar, a banner and what is loading", () => {
+    const invisible = () => [read("Canvas"), "rgba(0, 0, 0, 0)"];
+
+    test("the filled part of a bar and the edge of the empty one show", async () => {
+      render(
+        <>
+          <ProgressBar kind="meter" label="Spent" value={40} {...named("value")} />
+          <ProgressBar kind="progress" label="Upload" indeterminate {...named("endless")} />
+        </>,
+      );
+      await expect.element(page.getByTestId("endless")).toBeVisible();
+      for (const name of ["value", "endless"]) {
+        const drawing = find(name).querySelector("svg")!;
+        const track = getComputedStyle(drawing.parentElement!);
+        expect([track.outlineStyle, track.outlineWidth]).toEqual(["solid", "1px"]);
+        expect(invisible()).not.toContain(track.outlineColor);
+        for (const bar of drawing.querySelectorAll("rect")) {
+          const { fill } = getComputedStyle(bar);
+          expect([...invisible(), track.backgroundColor]).not.toContain(fill);
+          // One of the colors that the user has picked, and not the green of the brand.
+          expect(fill).toBe(read("CanvasText"));
+        }
+      }
+    });
+
+    test("the edge, the icon and the focus ring of a banner show", async () => {
+      render(
+        (["info", "success", "warning", "danger"] as const).map((tone) => (
+          <Banner key={tone} tone={tone} {...named(tone)}>
+            {tone}
+          </Banner>
+        )),
+      );
+      await expect.element(page.getByTestId("danger")).toBeVisible();
+      for (const tone of ["info", "success", "warning", "danger"]) {
+        const { outlineStyle, outlineWidth, outlineColor } = getComputedStyle(find(tone));
+        expect([outlineStyle, outlineWidth]).toEqual(["solid", "1px"]);
+        expect(invisible()).not.toContain(outlineColor);
+        for (const path of find(tone).querySelectorAll("path")) {
+          expect(invisible()).not.toContain(getComputedStyle(path).stroke);
+        }
+      }
+      const button = find("info").querySelector("button")!;
+      button.focus();
+      await userEvent.keyboard(`${TAB}{Shift>}${TAB}{/Shift}`);
+      expect(document.activeElement).toBe(button);
+      const ring = getComputedStyle(button);
+      expect([ring.outlineStyle, ring.outlineWidth]).toEqual(["solid", "3px"]);
+      expect(invisible()).not.toContain(ring.outlineColor);
+    });
+
+    test("the focus ring shows on a banner and a card that focus comes to", async () => {
+      render(
+        <>
+          <Banner>First</Banner>
+          <Banner {...named("banner")}>Second</Banner>
+          <Card {...named("card")}>Card</Card>
+        </>,
+      );
+      await expect.element(page.getByTestId("card")).toBeVisible();
+      container.querySelector("button")!.focus();
+      for (const name of ["banner", "card"]) {
+        await userEvent.keyboard("{Enter}");
+        await expect.poll(() => document.activeElement).toBe(find(name));
+        const ring = getComputedStyle(find(name));
+        expect([ring.outlineStyle, ring.outlineWidth]).toEqual(["solid", "3px"]);
+        expect(invisible()).not.toContain(ring.outlineColor);
+        await userEvent.keyboard(TAB);
+      }
+    });
+
+    test("the place that something will take shows", async () => {
+      render(
+        <SkeletonGroup>
+          <Skeleton {...named("text")} />
+          <Skeleton variant="box" {...named("box")} />
+        </SkeletonGroup>,
+      );
+      await expect.element(page.getByTestId("box")).toBeVisible();
+      for (const look of [
+        getComputedStyle(find("text"), "::before"),
+        getComputedStyle(find("box")),
+      ]) {
+        expect([look.outlineStyle, look.outlineWidth]).toEqual(["solid", "1px"]);
+        expect(invisible()).not.toContain(look.outlineColor);
       }
     });
   });

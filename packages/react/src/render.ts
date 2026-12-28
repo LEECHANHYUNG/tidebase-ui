@@ -132,10 +132,10 @@ export function mergeProps(own: Props, element: Props): Props {
 type MaybeRef = Ref<HTMLElement> | undefined;
 
 /** One ref that sets three. */
-function useMergedRefs(
+export function useMergedRefs(
   first: MaybeRef,
   second: MaybeRef,
-  third: MaybeRef,
+  third?: MaybeRef,
 ): RefCallback<HTMLElement> {
   return useCallback(
     (node) => {
