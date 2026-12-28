@@ -9,7 +9,6 @@ import {
   type OpenToast,
   type ToastCloseReason,
   type ToastOptions,
-  toastFor,
 } from "./toast-store.ts";
 
 /** Between the toast and the tabs below it, in px. */
@@ -299,8 +298,6 @@ export function createToastView() {
     slot: getSlot,
     /** Call it before the browser paints, for each new toast and each new tag. */
     show(next: OpenToast, tag: HTMLElement, place: HTMLElement | null) {
-      // What an <Activity> brings back may be long gone.
-      if (toastFor(this) !== next) return;
       pause();
       toast = next;
       anchor = place ?? undefined;

@@ -947,6 +947,15 @@ describe("where it is", () => {
 
     draw(tabs(["Summary", "List"], { hidden: true }));
     await expect.poll(gap).toBe(16);
+    // Still takes up its place, as one that fades out while the page scrolls.
+    for (const style of [{ visibility: "hidden" }, { opacity: 0 }]) {
+      draw(tabs(["Summary", "List"], { style }));
+      await frames(4);
+      expect(getComputedStyle(document.querySelector("nav")!)).toMatchObject(
+        "opacity" in style ? { opacity: "0" } : style,
+      );
+      expect(document.documentElement.clientHeight - boxOf(shown()!).bottom).toBe(16);
+    }
     draw(
       <Activity mode="hidden">
         <div>{tabs(["Summary", "List"])}</div>
@@ -1073,12 +1082,9 @@ describe("a <Toast /> that goes and comes back", () => {
   });
 
   test("hidden for longer than it waits, it does not show what is over", async () => {
-    const draw = (mode: "visible" | "hidden") =>
-      render(
-        <Activity mode={mode}>
-          <Toast />
-        </Activity>,
-      );
+    // Always the same element, so that React does not draw it again when it comes back.
+    const toast = <Toast />;
+    const draw = (mode: "visible" | "hidden") => render(<Activity mode={mode}>{toast}</Activity>);
     vi.spyOn(console, "error").mockImplementation(() => {});
     draw("visible");
     const { onClose } = showUndo();
@@ -1097,6 +1103,12 @@ describe("a <Toast /> that goes and comes back", () => {
     await frames(4);
     watch.disconnect();
     expect(wasThere).toBe(false);
+
+    draw("hidden");
+    await frames();
+    showToast({ title: "Saved meanwhile" });
+    draw("visible");
+    await until(text, "Saved meanwhile");
   });
 
   test("while the page around it waits, as with `loading.tsx`, it stays", async () => {
