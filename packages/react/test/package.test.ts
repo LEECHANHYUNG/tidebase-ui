@@ -74,6 +74,22 @@ test("warnings for development are left out", async () => {
     expect(readFileSync(join(cwd, `dist/${name}.js`), "utf8")).toContain(warning);
     expect(list.js).not.toContain(warning);
   }
+  const states = await bundle(`
+    import { Banner, EmptyState, ProgressBar, Skeleton, SkeletonGroup } from "@tidebase-ui/react";
+    console.log(Banner, EmptyState, ProgressBar, Skeleton, SkeletonGroup);
+  `);
+  expect(states.js).toContain("data-tide-loading");
+  expect(states.js).not.toContain("console.error");
+  for (const [name, warning] of [
+    ["banner", "it has no text"],
+    ["empty-state", "it has no title"],
+    ["progress-bar", "it has no name"],
+    ["progress-bar", "so the bar is empty"],
+    ["skeleton", "nothing around it says"],
+  ] as const) {
+    expect(readFileSync(join(cwd, `dist/${name}.js`), "utf8")).toContain(warning);
+    expect(states.js).not.toContain(warning);
+  }
 });
 
 /** What a behavior says when a connection is missing. */

@@ -1,5 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
+import { ask, type Repository } from "./github.ts";
 import { report } from "./report.ts";
 
 export interface Change {
@@ -38,23 +39,8 @@ export function findChangedPictures(
   return { id: hash.digest("hex").slice(0, 12), changes };
 }
 
-export interface PullRequest {
-  /** Where GitHub answers, such as https://api.github.com. */
-  api: string;
-  /** Such as LEECHANHYUNG/tidebase-ui. */
-  repository: string;
+export interface PullRequest extends Repository {
   number: string;
-  token: string;
-}
-
-async function ask({ api, repository, token }: PullRequest, path: string): Promise<unknown> {
-  const response = await fetch(`${api}/repos/${repository}/${path}`, {
-    headers: { accept: "application/vnd.github+json", authorization: `Bearer ${token}` },
-  });
-  if (!response.ok) {
-    throw new Error(`GitHub이 ${response.status}로 답했습니다: ${await response.text()}`);
-  }
-  return response.json();
 }
 
 /**
