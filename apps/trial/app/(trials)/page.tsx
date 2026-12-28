@@ -16,6 +16,7 @@ export default function Page() {
         <Link href="/choice">고르기</Link>
         <Link href="/list">목록</Link>
         <Link href="/menu">하위 메뉴와 고르는 항목</Link>
+        <Link href="/dialog">대화상자</Link>
         <Link href="/theme/server">테마: 서버 페이지</Link>
         <Link href="/theme/static">테마: 정적 페이지</Link>
       </nav>
