@@ -28,7 +28,7 @@ import {
   TextField,
   Card as TideCard,
 } from "@tidebase-ui/react";
-import { Menu, MenuContent, MenuItem, MenuTrigger } from "@tidebase-ui/react/experimental";
+import { Menu, MenuContent, MenuItem, MenuTrigger, Toast } from "@tidebase-ui/react/experimental";
 import {
   Bus,
   ChartNoAxesColumn,
@@ -695,4 +695,5 @@ export const fixtures = {
   rows: <Rows />,
   bottomTabs: <MainTabs />,
   tabs: <TabStates />,
+  toast: <Toast />,
 };

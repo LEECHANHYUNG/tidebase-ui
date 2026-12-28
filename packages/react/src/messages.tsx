@@ -7,6 +7,10 @@ import { createContext, type ReactNode, useContext } from "react";
  * hand them to the browser. Name a word by what it says, so that components can share it.
  */
 export interface Messages {
+  /** The button that closes something. */
+  close: string;
+  /** What screen readers call the place where short messages show. */
+  notification: string;
   /** What screen readers say while an action is running. */
   pending: string;
   /** What the label of a field says when it cannot stay empty. */
@@ -16,6 +20,8 @@ export interface Messages {
 }
 
 const MessagesContext = createContext<Messages>({
+  close: "Close",
+  notification: "Notification",
   pending: "In progress",
   required: "Required",
   won: "₩",
