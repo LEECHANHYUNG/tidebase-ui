@@ -16,7 +16,7 @@ import { addLayer, isWithin, type Layer, layerAround, layersInside, topLayer } f
 import { closeModal, coverPage, isModal, showModal } from "./modal.ts";
 import type { Optional, Part, PartAttributes } from "./part.ts";
 import { HOVER_DELAY, isMouseMove, isOnTheWay, type Point, REST_DELAY } from "./pointing.ts";
-import { ignoreHeldKey, ignoreLatePresses } from "./presses.ts";
+import { ignoreHeldKey, ignoreLatePresses, ignoreRestOfPress } from "./presses.ts";
 import { findReachable, focusedElement, tryFocus } from "./reachable.ts";
 import { createWayBack, type WayBack } from "./way-back.ts";
 
@@ -793,7 +793,7 @@ export function createPopup(
           if (dialog) {
             element.focus({ preventScroll: true });
             // What it shows can still be loading, and a second press would close it.
-            ignoreLatePresses();
+            ignoreRestOfPress();
           }
           const isTouch = by === "touch" || by === "pen";
           const staysInField = isTouch && isTextField(document.activeElement);

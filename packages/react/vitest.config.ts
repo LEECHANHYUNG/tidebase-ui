@@ -1,7 +1,7 @@
 import { playwright } from "@vitest/browser-playwright";
 import { defineConfig } from "vitest/config";
 import type { BrowserCommand } from "vitest/node";
-import type { MediaSettings } from "./test/commands.ts";
+import type { Input, MediaSettings } from "./test/commands.ts";
 import type { fixtures } from "./test/fixture.tsx";
 
 /** Renders a fixture in Node, where there is no document, like a real server. */
@@ -107,6 +107,35 @@ const pressAt: BrowserCommand<[x: number, y: number]> = async ({ page, iframe },
   await page.mouse.up();
 };
 
+/** Real input at set times, also while the page stands still and cannot answer. */
+const pressOnTime: BrowserCommand<[inputs: Input[]]> = async ({ page, iframe }, inputs) => {
+  const frame = await iframe.owner().boundingBox();
+  if (!frame) throw new Error("The frame of the tests does not show.");
+  const wait = (ms: number) => new Promise((done) => setTimeout(done, ms));
+  const isTouch = inputs.some(({ by }) => by === "touch");
+  const devtools = isTouch ? await page.context().newCDPSession(page) : undefined;
+  const touch = (type: "touchStart" | "touchEnd", touchPoints: { x: number; y: number }[]) =>
+    devtools?.send("Input.dispatchTouchEvent", { type, touchPoints });
+  await devtools?.send("Emulation.setTouchEmulationEnabled", { enabled: true });
+  await Promise.all(
+    inputs.map(async ({ after, at = [0, 0], to, by, hold = 0 }) => {
+      const [x, y] = [frame.x + at[0], frame.y + at[1]];
+      await wait(after);
+      // Not one after the other: each of them ends only when the page has answered.
+      const sent: unknown[] = [];
+      if (by === "mouse") sent.push(page.mouse.move(x, y), page.mouse.down());
+      else sent.push(by === "touch" ? touch("touchStart", [{ x, y }]) : page.keyboard.down(by));
+      if (hold) await wait(hold);
+      if (to) sent.push(page.mouse.move(frame.x + to[0], frame.y + to[1]));
+      if (by === "mouse") sent.push(page.mouse.up());
+      else sent.push(by === "touch" ? touch("touchEnd", []) : page.keyboard.up(by));
+      await Promise.all(sent);
+    }),
+  );
+  await devtools?.send("Emulation.setTouchEmulationEnabled", { enabled: false });
+  await devtools?.detach();
+};
+
 /** What the pages of the tests load. Without the list Vite finds it late, and reloads them. */
 export const optimizeDeps = {
   include: [
@@ -155,6 +184,7 @@ export default defineConfig({
               glideMouse,
               pressOften,
               pressAt,
+              pressOnTime,
             },
           },
         },

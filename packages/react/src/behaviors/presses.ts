@@ -1,3 +1,5 @@
+import { isTextField } from "./elements.ts";
+
 /**
  * Presses at the same place that follow each other faster than this, in ms, are one gesture.
  * `detail` alone does not tell: it begins again after three, or once the mouse moves a little.
@@ -5,13 +7,15 @@
 const PAUSE = 500;
 /** How far apart a finger or a mouse lands that means the same place, in px. */
 const REACH = 40;
+/** What has to wait longer than this, in ms, was pressed while the page stood still. */
+const STILL = 50;
 
 interface Press {
   /** Nothing if it came before this file did, as when a press has loaded it. */
   at?: { x: number; y: number };
   /** When anything was last heard of it. */
   time: number;
-  /** It has begun before what is on the screen now, or goes on with one that has. */
+  /** It has begun before anyone could see what is there now, or goes on with one that has. */
   isLate: boolean;
   /** The one before it was late. */
   isAfterLate: boolean;
@@ -23,24 +27,33 @@ let last: Press | undefined;
 const MODIFIERS = new Set(["Shift", "Control", "Alt", "Meta"]);
 /** A dialog has opened or closed, and nobody has pressed anything anew since then. */
 let isWaiting = false;
-/**
- * When that was. It can have taken a while, and whoever pressed again meanwhile has not seen it
- * yet. Those presses arrive after it, but say when they began.
- */
+/** When that was, and when it came on the screen: `Infinity` until it does. */
 let changedAt = 0;
+let paintedAt = 0;
+let frame = 0;
 
 function isSameGesture({ at, time }: Press, event: MouseEvent): boolean {
-  if (event.timeStamp - Math.max(time, changedAt) > PAUSE) return false;
+  if (event.timeStamp - Math.max(time, paintedAt) > PAUSE) return false;
   return !at || Math.hypot(event.clientX - at.x, event.clientY - at.y) <= REACH;
 }
 
+/**
+ * The page can stand still while a dialog opens. Whoever presses meanwhile has not seen it yet,
+ * but the press arrives once it is there. It still says when it began. After the dialog has
+ * opened that is not enough: a test presses faster than the screen shows it, and means it.
+ */
+const isUnseen = ({ timeStamp }: Event) =>
+  timeStamp < changedAt || (timeStamp < paintedAt && performance.now() - timeStamp > STILL);
+
 /** Pressed from the keyboard, or by a script, `detail` is 0. */
 const isLatePress = (event: MouseEvent) =>
-  isWaiting &&
   event.detail > 0 &&
-  last !== undefined &&
-  // The system can be set to wait longer for the second half of a double click.
-  ((last.isLate && isSameGesture(last, event)) || (last.isAfterLate && event.detail > 1));
+  // Several fingers that had to wait can all be down before the first click comes.
+  (isUnseen(event) ||
+    (isWaiting &&
+      last !== undefined &&
+      // The system can be set to wait longer for the second half of a double click.
+      ((last.isLate && isSameGesture(last, event)) || (last.isAfterLate && event.detail > 1))));
 
 /** From the start: a dialog can come to the page only with the press that opens it. */
 function listen() {
@@ -54,7 +67,8 @@ function listen() {
       last = {
         at: { x: event.clientX, y: event.clientY },
         time: event.timeStamp,
-        isLate: isAfterLate && last !== undefined && isSameGesture(last, event),
+        isLate:
+          isUnseen(event) || (isAfterLate && last !== undefined && isSameGesture(last, event)),
         isAfterLate,
       };
     },
@@ -63,14 +77,22 @@ function listen() {
   document.addEventListener(
     "pointerup",
     (event) => {
-      if (last) last.time = event.timeStamp;
+      if (last)
+        Object.assign(last, { at: { x: event.clientX, y: event.clientY }, time: event.timeStamp });
     },
     always,
   );
   document.addEventListener(
     "keydown",
     (event) => {
-      if (!event.repeat && !MODIFIERS.has(event.key)) last = undefined;
+      if (event.repeat) return;
+      if (!MODIFIERS.has(event.key)) last = undefined;
+      if (!(event.key === "Enter" || event.key === " ") || !isUnseen(event)) return;
+      // It presses nothing there, and the rest of the text has a space missing without it.
+      if (event.key === " " && isTextField(event.composedPath()[0] ?? null)) return;
+      ignoreHeldKey();
+      event.preventDefault();
+      event.stopImmediatePropagation();
     },
     always,
   );
@@ -137,11 +159,8 @@ export function ignoreHeldKey(): AbortSignal {
   return listening.signal;
 }
 
-/**
- * Other things are under the mouse, the finger and the keys now, such as a button that deletes.
- * Only a press that begins from here on may press them, however often and fast someone presses.
- */
-export function ignoreLatePresses() {
+/** What is still to come of the press that opens or closes something must not press again. */
+export function ignoreRestOfPress() {
   // The second half of the same key press, which clicks. It goes to what has focus by then.
   document.addEventListener(
     "keypress",
@@ -149,6 +168,20 @@ export function ignoreLatePresses() {
     { capture: true, signal: ignoreHeldKey() },
   );
   isWaiting = true;
-  changedAt = performance.now();
   if (last) last.isLate = true;
+}
+
+/**
+ * Other things are under the mouse, the finger and the keys now, such as a button that deletes.
+ * Only a press that begins once they can be seen may press them, however often and fast someone
+ * presses.
+ */
+export function ignoreLatePresses() {
+  ignoreRestOfPress();
+  changedAt = performance.now();
+  paintedAt = Number.POSITIVE_INFINITY;
+  cancelAnimationFrame(frame);
+  frame = requestAnimationFrame(() => {
+    paintedAt = performance.now();
+  });
 }
