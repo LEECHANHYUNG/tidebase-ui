@@ -145,6 +145,8 @@ describe("pressing often and fast", () => {
       </Dialog>,
     );
     await expect.poll(shown).toEqual(["Text"]);
+    // StrictMode shows it twice, and a press in between began before the second time.
+    await settle();
     // It presses nothing, such as a finger that scrolls.
     const touch = { bubbles: true, clientX: 20, clientY: 20, pointerType: "touch" };
     button("Go").element().dispatchEvent(new PointerEvent("pointerdown", touch));
@@ -175,6 +177,7 @@ describe("pressing often and fast", () => {
       </>,
     );
     await expect.poll(shown).toEqual(["Text"]);
+    await settle();
     await commands.pressOften("[data-close-it]", 2);
     expect(shown()).toEqual([]);
     expect(opened).not.toHaveBeenCalled();
