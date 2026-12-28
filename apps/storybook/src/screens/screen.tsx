@@ -1,7 +1,6 @@
 import { BottomTabs, BottomTabsItem, MessagesProvider } from "@tidebase-ui/react";
 import { ChartNoAxesColumn, Menu, Plus } from "lucide-react";
 import type { ReactNode } from "react";
-import "pretendard/dist/web/variable/pretendardvariable-dynamic-subset.css";
 import styles from "./screen.module.css";
 import type { Texts } from "./texts";
 

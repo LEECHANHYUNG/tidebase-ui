@@ -184,6 +184,33 @@ test.concurrent.each([
   await page.close();
 });
 
+test("another story has the same font before a screen and after it", async () => {
+  const page = await browser.newPage();
+  const story = page.frameLocator("#storybook-preview-iframe");
+  const button = story.getByRole("region", { name: "light" }).getByRole("button").first();
+  /** Every font is wide or narrow in its own way. */
+  const widthInItsFont = async () => {
+    await button.waitFor();
+    return button.evaluate(async (it) => {
+      const text = "저장 12,345원";
+      const { font } = getComputedStyle(it);
+      await document.fonts.load(font, text);
+      const context = document.createElement("canvas").getContext("2d")!;
+      context.font = font;
+      return context.measureText(text).width;
+    });
+  };
+  await page.goto(`${server.origin}${BASE}?path=/story/button--playground`);
+  const before = await widthInItsFont();
+  await page.goto(`${server.origin}${BASE}?path=/story/screens-summary--default`);
+  await story.locator("[data-screen]").last().waitFor();
+  // In the sidebar, which changes the story without loading the page again.
+  await page.getByText("Button", { exact: true }).click();
+  await page.getByText("Playground", { exact: true }).click();
+  expect(await widthInItsFont()).toBe(before);
+  await page.close();
+});
+
 const read = async (page: Page) =>
   (await inTheme(page, "light").locator("[data-screen]").innerText()).replace(/\s+/g, " ");
 
