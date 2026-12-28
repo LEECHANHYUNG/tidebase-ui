@@ -55,13 +55,18 @@ function findInRows(place: Place): HTMLElement | undefined {
   return undefined;
 }
 
+const isAround = (part: Element | null, { parent }: Place) => !part || part.contains(parent);
+
 /** After the last row, whatever is closest, if the user can see it and nothing has come instead. */
-function findNearby({ parent, next, added }: Place, limit: Element): HTMLElement | undefined {
+function findNearby(place: Place, limit: Element): HTMLElement | undefined {
+  let { parent, next } = place;
+  const { added } = place;
   if ([...added].some((it) => it.parentNode === parent)) return undefined;
   while (parent instanceof Element && parent.isConnected) {
     for (const it of closestTo(parent, next)) {
-      if (it.matches(ELSEWHERE)) continue;
-      const found = safeOnesIn(it).find((one) => isReachable(one) && isInSight(one));
+      const found = safeOnesIn(it).find(
+        (one) => isAround(one.closest(ELSEWHERE), place) && isReachable(one) && isInSight(one),
+      );
       if (found) return found;
     }
     if (parent === limit || !parent.parentNode) return undefined;

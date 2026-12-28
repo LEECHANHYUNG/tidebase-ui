@@ -130,6 +130,30 @@ describe("something around it is hidden", () => {
     await expect.poll(shown).toEqual(["Waiting"]);
   });
 
+  test.each(["100px", "auto"])("its contents are skipped, in a box %s high", async (height) => {
+    render(
+      <Held initial={false}>
+        {(isHidden) => (
+          <>
+            <button>Behind</button>
+            <section style={{ height, contentVisibility: isHidden ? "hidden" : "visible" }}>
+              <Dialog open>
+                <DialogContent aria-label="Inside">Text</DialogContent>
+              </Dialog>
+            </section>
+          </>
+        )}
+      </Held>,
+    );
+    await expect.poll(shown).toEqual(["Inside"]);
+    set(true);
+    await expect.poll(shown).toEqual([]);
+    expect(isLocked()).toBe(false);
+    await button("Behind").click();
+    set(false);
+    await expect.poll(shown).toEqual(["Inside"]);
+  });
+
   test("what the product closes while an <Activity> hides it does not come back for a moment", async () => {
     render(
       <Held<{ mode: "visible" | "hidden"; open: boolean }>
@@ -188,6 +212,52 @@ describe("something else is on top of it", () => {
     expect(shown()).toEqual(["Lower"]);
     await userEvent.keyboard("{Escape}");
     await expect.poll(shown).toEqual([]);
+  });
+
+  // Opened by presses: browsers close at once what was opened without any.
+  test("also one that lies elsewhere in the page", async () => {
+    const list = () => container.querySelector<HTMLElement>("#list")!;
+    render(
+      <>
+        <Dialog>
+          <DialogTrigger>Open</DialogTrigger>
+          <DialogContent aria-label="Lower">
+            <button onClick={() => list().showPopover()}>Shops</button>
+          </DialogContent>
+        </Dialog>
+        <div id="list" popover="auto">
+          Text
+        </div>
+      </>,
+    );
+    await button("Open").click();
+    await button("Shops").click();
+    await expect.poll(() => list().matches(":popover-open")).toBe(true);
+    await userEvent.keyboard("{Escape}");
+    await expect.poll(() => list().matches(":popover-open")).toBe(false);
+    expect(shown()).toEqual(["Lower"]);
+    await userEvent.keyboard("{Escape}");
+    await expect.poll(shown).toEqual([]);
+  });
+
+  test("one that the dialog was opened in stays when it closes", async () => {
+    render(
+      <div id="panel" popover="auto">
+        <Dialog>
+          <DialogTrigger>Open</DialogTrigger>
+          <DialogContent aria-label="Upper">Text</DialogContent>
+        </Dialog>
+      </div>,
+    );
+    await expect.poll(() => container.querySelector("#panel")).toBeTruthy();
+    const panel = container.querySelector<HTMLElement>("#panel")!;
+    panel.showPopover();
+    await button("Open").click();
+    await expect.poll(shown).toEqual(["Upper"]);
+    await userEvent.keyboard("{Escape}");
+    await expect.poll(shown).toEqual([]);
+    expect(panel.matches(":popover-open")).toBe(true);
+    await expect.element(button("Open")).toHaveFocus();
   });
 
   test("a <dialog> of the product keeps Escape and Tab to itself", async () => {
@@ -368,6 +438,43 @@ describe("after it has closed", () => {
     expect(window.scrollY).toBe(2000);
     expect(focused()).toBe("b");
     window.scrollTo(0, 0);
+  });
+
+  test.each([
+    ["nothing", false],
+    ["Add", true],
+  ])("the last row of the page goes: focus is on %s, not in the header", async (goal, hasAdd) => {
+    render(
+      <Held initial={{ rows: ["a"], open: false }}>
+        {({ rows, open }) => (
+          <div>
+            <header>
+              <a href="#home">Home</a>
+            </header>
+            <main>
+              <ul>
+                {rows.map((name) => (
+                  <li key={name}>
+                    <button onClick={() => set({ rows, open: true })}>{name}</button>
+                  </li>
+                ))}
+              </ul>
+              {hasAdd && <button>Add</button>}
+            </main>
+            <Dialog open={open}>
+              <DialogContent aria-label="Question">
+                <button onClick={() => set({ rows: [], open: false })}>Yes</button>
+              </DialogContent>
+            </Dialog>
+          </div>
+        )}
+      </Held>,
+    );
+    await button("a").click();
+    await button("Yes").click();
+    await expect.poll(shown).toEqual([]);
+    await settle();
+    expect(focused()).toBe(goal);
   });
 
   test("rows go one after the other: on to the next one that is left", async () => {

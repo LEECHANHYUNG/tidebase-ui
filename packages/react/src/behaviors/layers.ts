@@ -126,10 +126,10 @@ function isForOthers(event: KeyboardEvent): boolean {
   const modal = target instanceof Element ? target.closest("dialog:modal") : null;
   if (modal && !layers.some(({ content }) => modal.contains(content))) return true;
   const top = topLayer();
-  const popovers = '[popover]:not([popover="manual"]):popover-open';
-  return (
-    event.key === "Escape" && top?.isModal === true && top.content.querySelector(popovers) !== null
-  );
+  if (event.key !== "Escape" || !top?.isModal) return false;
+  // A modal closes those below it when it opens, except for the one that it lies in.
+  const popovers = document.querySelectorAll('[popover]:not([popover="manual"]):popover-open');
+  return [...popovers].some((it) => !it.contains(top.content));
 }
 
 function dismissAll(outside: Layer[]) {

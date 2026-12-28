@@ -8,11 +8,12 @@ export function drawnParent(element: Element): Element | null {
 export function findHidden(element: Element | null): Element | undefined {
   let hidden: Element | undefined;
   for (let it = element; it; it = drawnParent(it)) {
-    // It says nothing of its own that what is folded away in it cannot be seen.
-    if (it.matches("details:not([open])")) hidden = it;
+    const { display, contentVisibility } = getComputedStyle(it);
+    // These can be seen, but not what they hold.
+    if (contentVisibility === "hidden" || it.matches("details:not([open])")) hidden = it;
     if (it.checkVisibility()) break;
     // It has no box of its own, also while what it holds can be seen.
-    if (getComputedStyle(it).display !== "contents") hidden = it;
+    if (display !== "contents") hidden = it;
   }
   return hidden;
 }
@@ -31,11 +32,12 @@ export function whenDrawn(element: Element, run: () => void): () => void {
     // It gets a size when it shows. The element itself may never have one.
     const observer = new ResizeObserver(look);
     observer.observe(hidden);
-    // A <details> can stay as large as it was.
-    document.addEventListener("toggle", look, { capture: true });
+    // Unless its size is fixed.
+    const changes = new MutationObserver(look);
+    changes.observe(hidden, { attributes: true });
     stop = () => {
       observer.disconnect();
-      document.removeEventListener("toggle", look, { capture: true });
+      changes.disconnect();
     };
   };
   wait();
