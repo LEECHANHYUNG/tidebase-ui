@@ -7,6 +7,7 @@ import { checkLists } from "./lists";
 import { checkPages } from "./pages";
 import { checkTabs } from "./tabs";
 import { checkThemes } from "./themes";
+import { checkToasts } from "./toasts";
 
 // Checks the last `next build`.
 describe("pages", () => checkPages("start"));
@@ -17,3 +18,4 @@ describe("checks", () => checkChecks("start"));
 describe("choices", () => checkChoices("start"));
 describe("lists", () => checkLists("start"));
 describe("tabs", () => checkTabs("start"));
+describe("toasts", () => checkToasts("start"));
