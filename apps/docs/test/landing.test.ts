@@ -132,7 +132,7 @@ test("another category takes back what was said about saving, and too much is no
   await expect.poll(() => form.getByRole("status").textContent()).toBe("");
   await form.getByLabel("금액").fill("1000001");
   await form.getByRole("button", { name: "저장" }).click();
-  await expect.poll(() => form.innerText()).toContain("1,000,000원까지 적을 수 있어요.");
+  await expect.poll(() => form.innerText()).toContain("1,000,000원까지 적을 수 있습니다.");
   expect(await form.getByRole("status").textContent()).toBe("");
   await close();
 });
@@ -229,6 +229,35 @@ const expectAtHeading = (page: Page, message: string) =>
       { message, timeout: 3000 },
     )
     .toBe(true);
+
+test.each([
+  { viewport: PHONE, id: "컴포넌트", tag: "H2" },
+  { viewport: DESKTOP, id: "컴포넌트", tag: "H2" },
+  { viewport: PHONE, id: "필요한-것", tag: "H3" },
+  { viewport: DESKTOP, id: "필요한-것", tag: "H3" },
+])("/#$id opens at its heading at $viewport.width px", async ({ viewport, id, tag }) => {
+  const { page, close } = await open(`${url}/#${id}`, { viewport });
+  const heading = page.locator(`[id="${id}"]`);
+  // Next to its text the heading has a button that copies the link.
+  expect(await heading.evaluate((it) => [it.tagName, it.querySelector("a")?.textContent])).toEqual([
+    tag,
+    id.replace("-", " "),
+  ]);
+  // The end of the page can come before a heading near it is at the top.
+  await expect
+    .poll(
+      () =>
+        heading.evaluate((it) => {
+          const { top, bottom } = it.getBoundingClientRect();
+          const bar = document.querySelector("#nd-nav")!.getBoundingClientRect().bottom;
+          return scrollY > 0 && top >= bar && bottom <= innerHeight;
+        }),
+      { timeout: 3000 },
+    )
+    .toBe(true);
+  await close();
+});
+
 const goToTop = (page: Page) => page.evaluate(() => scrollTo({ top: 0, behavior: "instant" }));
 /** The name of the site leads to the top of the page, and takes the heading out of the address. */
 async function expectNameGoesToTop(page: Page, message: string) {
@@ -404,7 +433,7 @@ describe("before React is there", () => {
       await press();
       await expect
         .poll(() => form.getByRole("status").textContent())
-        .toBe(`바다서점에서 쓴 ${won}원을 저장했어요. 이번 달 쓴 돈은 ${total}원이에요.`);
+        .toBe(`바다서점에서 쓴 ${won}원을 저장했습니다. 이번 달 쓴 돈은 ${total}원입니다.`);
       expect(page.url()).toBe(`${url}/`);
       // Still the same document.
       expect(await page.evaluate(() => "first" in document.documentElement.dataset)).toBe(true);
@@ -419,7 +448,7 @@ describe("before React is there", () => {
     expect(await form.locator("button", { hasText: "저장" }).isVisible()).toBe(false);
     // Playwright never looks for text in this tag.
     const sentence = form.locator("noscript p");
-    expect(await sentence.innerText()).toBe("자바스크립트를 켜야 저장할 수 있어요.");
+    expect(await sentence.innerText()).toBe("자바스크립트를 켜야 저장할 수 있습니다.");
     expect(await sentence.isVisible()).toBe(true);
     await form.getByLabel("가게").fill("바다서점");
     await form.getByLabel("가게").press("Enter");
@@ -444,11 +473,11 @@ test("saving the same again says something new, and nothing is not saved", async
     await form.getByRole("button", { name: "저장" }).click();
     await expect
       .poll(() => status.textContent())
-      .toBe(`서점에서 쓴 18,500원을 저장했어요. 이번 달 쓴 돈은 ${total}원이에요.`);
+      .toBe(`서점에서 쓴 18,500원을 저장했습니다. 이번 달 쓴 돈은 ${total}원입니다.`);
   }
   await form.getByLabel("금액").fill("0");
   await form.getByRole("button", { name: "저장" }).click();
-  await expect.poll(() => form.innerText()).toContain("1원부터 적을 수 있어요.");
+  await expect.poll(() => form.innerText()).toContain("1원부터 적을 수 있습니다.");
   expect(await status.textContent()).toBe("");
   await close();
 });

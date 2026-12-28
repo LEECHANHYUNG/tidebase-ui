@@ -115,7 +115,7 @@ function AddEntry({ total, onSave }: AddEntryProps) {
           // The items below have no other values.
           const category = data.get("category") as Category;
           onSave({ shop, amount, category, day: "오늘" });
-          setSaved(`${shop}에서 쓴 ${inWon(amount)}을 저장했어요.`);
+          setSaved(`${shop}에서 쓴 ${inWon(amount)}을 저장했습니다.`);
         }}
       >
         <Field label="금액">
@@ -128,8 +128,8 @@ function AddEntry({ total, onSave }: AddEntryProps) {
             max={1000000}
             errorMessages={{
               valueMissing: "금액을 적어 주세요.",
-              rangeUnderflow: "1원부터 적을 수 있어요.",
-              rangeOverflow: "1,000,000원까지 적을 수 있어요.",
+              rangeUnderflow: "1원부터 적을 수 있습니다.",
+              rangeOverflow: "1,000,000원까지 적을 수 있습니다.",
             }}
           />
         </Field>
@@ -157,11 +157,11 @@ function AddEntry({ total, onSave }: AddEntryProps) {
             저장
           </Button>
           <noscript>
-            <p>자바스크립트를 켜야 저장할 수 있어요.</p>
+            <p>자바스크립트를 켜야 저장할 수 있습니다.</p>
           </noscript>
           {/* With the sum, it says something new when the same is saved again. */}
           <output className="block wrap-anywhere not-empty:mt-3">
-            {saved && `${saved} 이번 달 쓴 돈은 ${inWon(total)}이에요.`}
+            {saved && `${saved} 이번 달 쓴 돈은 ${inWon(total)}입니다.`}
           </output>
         </div>
       </form>

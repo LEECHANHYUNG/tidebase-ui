@@ -143,7 +143,7 @@ test("the name in the code is next to the title, in the article and in the side 
 test("the introduction shows every component, and says that there is no package yet", async () => {
   const { page, close } = await open(url, { viewport: DESKTOP });
   const intro = page.getByRole("main");
-  expect(await intro.innerText()).toContain("아직 npm에 올리지 않았다");
+  expect(await intro.innerText()).toContain("아직 npm에 없어 설치할 수 없습니다.");
   const linked = await intro
     .locator("a")
     .evaluateAll((all) => all.map((it) => it.getAttribute("href")));
@@ -185,7 +185,7 @@ test("the screen in the introduction works", async () => {
   await form.getByRole("button", { name: "저장" }).click();
   await expect
     .poll(() => form.getByRole("status").textContent())
-    .toBe("모퉁이 식당에서 쓴 18,500원을 저장했어요. 이번 달 쓴 돈은 1,087,800원이에요.");
+    .toBe("모퉁이 식당에서 쓴 18,500원을 저장했습니다. 이번 달 쓴 돈은 1,087,800원입니다.");
   await close();
 });
 
@@ -206,7 +206,7 @@ test("the screen in the introduction never says that it saved something next to 
     await form.getByLabel("가게").fill("서점");
     await field.fill(good);
     await save();
-    await expect.poll(() => status.textContent(), { message: what }).toContain("저장했어요.");
+    await expect.poll(() => status.textContent(), { message: what }).toContain("저장했습니다.");
     expect(await form.innerText(), what).not.toContain(error);
     // What it said was about the old value.
     await field.fill(bad);
@@ -222,7 +222,7 @@ test("the screen in the introduction never says that it saved something next to 
   expect(await form.getByLabel("금액").inputValue()).toBe("7,000");
   // After 18,500원 twice and 7,000원 twice.
   expect(await status.textContent()).toBe(
-    "서점에서 쓴 7,000원을 저장했어요. 이번 달 쓴 돈은 1,120,300원이에요.",
+    "서점에서 쓴 7,000원을 저장했습니다. 이번 달 쓴 돈은 1,120,300원입니다.",
   );
   await close();
 });
