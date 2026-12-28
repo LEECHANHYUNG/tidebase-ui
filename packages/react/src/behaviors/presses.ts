@@ -1,9 +1,9 @@
 /**
- * Taps at the same place that follow each other faster than this, in ms, are one gesture. Of a
- * mouse the browser says so itself, the way that the user has set it up.
+ * Presses at the same place that follow each other faster than this, in ms, are one gesture.
+ * `detail` alone does not tell: it begins again after three, or once the mouse moves a little.
  */
 const PAUSE = 500;
-/** How far apart a finger lands that means the same place, in px. */
+/** How far apart a finger or a mouse lands that means the same place, in px. */
 const REACH = 40;
 
 interface Press {
@@ -13,12 +13,14 @@ interface Press {
   time: number;
   /** It has begun before what is on the screen now, or goes on with one that has. */
   isLate: boolean;
-  /** Another one came before it. */
-  isNext: boolean;
+  /** The one before it was late. */
+  isAfterLate: boolean;
 }
 
 /** The last press. None if a key came after it: whoever uses a key has let go of the mouse. */
 let last: Press | undefined;
+/** These go together with a press. */
+const MODIFIERS = new Set(["Shift", "Control", "Alt", "Meta"]);
 /** A dialog has opened or closed, and nobody has pressed anything anew since then. */
 let isWaiting = false;
 
@@ -32,26 +34,23 @@ const isLatePress = (event: MouseEvent) =>
   isWaiting &&
   event.detail > 0 &&
   last !== undefined &&
-  // The second press of a double click, the third of a triple one, and so on.
-  ((last.isLate && isSameGesture(last, event)) || (last.isNext && event.detail > 1));
+  // The system can be set to wait longer for the second half of a double click.
+  ((last.isLate && isSameGesture(last, event)) || (last.isAfterLate && event.detail > 1));
 
 /** From the start: a dialog can come to the page only with the press that opens it. */
 function listen() {
   const always = { capture: true };
   if (navigator.userActivation?.isActive)
-    last = { time: performance.now(), isLate: true, isNext: false };
+    last = { time: performance.now(), isLate: true, isAfterLate: false };
   document.addEventListener(
     "pointerdown",
     (event) => {
+      const isAfterLate = isWaiting && last?.isLate === true;
       last = {
         at: { x: event.clientX, y: event.clientY },
         time: event.timeStamp,
-        isLate:
-          isWaiting &&
-          event.pointerType !== "mouse" &&
-          last !== undefined &&
-          isSameGesture(last, event),
-        isNext: last !== undefined,
+        isLate: isAfterLate && last !== undefined && isSameGesture(last, event),
+        isAfterLate,
       };
     },
     always,
@@ -66,7 +65,7 @@ function listen() {
   document.addEventListener(
     "keydown",
     (event) => {
-      if (!event.repeat) last = undefined;
+      if (!event.repeat && !MODIFIERS.has(event.key)) last = undefined;
     },
     always,
   );
@@ -76,19 +75,21 @@ function listen() {
     (event) => isLatePress(event) && event.preventDefault(),
     always,
   );
+  const ignore = (event: MouseEvent) => {
+    if (!isLatePress(event)) return false;
+    if (last) Object.assign(last, { time: event.timeStamp, isLate: true });
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    return true;
+  };
   document.addEventListener(
     "click",
     (event) => {
-      if (!isLatePress(event)) {
-        if (event.detail > 0) isWaiting = false;
-        return;
-      }
-      if (last) last.time = event.timeStamp;
-      event.preventDefault();
-      event.stopImmediatePropagation();
+      if (!ignore(event) && event.detail > 0) isWaiting = false;
     },
     always,
   );
+  document.addEventListener("dblclick", ignore, always);
 }
 if (typeof document !== "undefined") listen();
 

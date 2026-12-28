@@ -570,7 +570,8 @@ describe("after it has closed", () => {
     const dialog = container.querySelector("dialog")!;
     dialog.dispatchEvent(new Event("cancel", { cancelable: false }));
     dialog.close();
-    await settle();
+    // Long enough to be no second half of the press before.
+    await settle(550);
     await button("Open").click();
     await button("Send").click();
     await expect
@@ -600,7 +601,8 @@ describe("a double click", () => {
     await settle();
     expect(told).toEqual(["true trigger"]);
     expect(pressed).not.toHaveBeenCalled();
-    // The next one counts.
+    // The next one counts, after a pause.
+    await settle(550);
     await button("Yes").click();
     expect(pressed).toHaveBeenCalledTimes(1);
   });

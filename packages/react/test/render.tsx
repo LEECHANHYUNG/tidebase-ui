@@ -16,6 +16,8 @@ afterEach(() => {
   root = undefined;
   container.remove();
   vi.restoreAllMocks();
+  // The next test is somebody else, and no second press of the same person.
+  document.dispatchEvent(new KeyboardEvent("keydown", { key: "F13" }));
 });
 
 /** Renders, or renders again with other props. */

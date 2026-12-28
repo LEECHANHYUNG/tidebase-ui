@@ -20,6 +20,10 @@ function keepAround(content: HTMLElement): boolean {
   return content.checkVisibility();
 }
 
+function letGo(content: HTMLElement) {
+  for (const it of surroundings.get(content)?.undo.splice(0) ?? []) it();
+}
+
 /**
  * Without moving focus into it. The browser would choose the first thing in there, and
  * whoever listens to focus would hear of that one as well.
@@ -47,7 +51,7 @@ export function showModal(content: HTMLElement) {
 
 export function closeModal(content: HTMLElement) {
   if ((content as HTMLDialogElement).open) (content as HTMLDialogElement).close();
-  for (const it of surroundings.get(content)?.undo ?? []) it();
+  letGo(content);
   surroundings.delete(content);
 }
 
@@ -129,7 +133,12 @@ function watch(content: HTMLElement, onHidden: () => void): () => void {
   let isLost = false;
   let isChanged = false;
   let frame = requestAnimationFrame(update);
-  const changes = new MutationObserver(() => (isChanged = true));
+  const changes = new MutationObserver((records) => {
+    isChanged = true;
+    // The product may want it hidden now, and must not be overruled.
+    const isOther = records.some(({ attributeName }) => attributeName !== "style");
+    if (isOther) letGo(content);
+  });
   for (let it = drawnParent(content); it; it = drawnParent(it)) {
     changes.observe(it, { attributes: true });
   }

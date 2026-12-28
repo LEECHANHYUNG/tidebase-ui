@@ -1,4 +1,4 @@
-import { drawnParent, findHidden } from "./drawn.ts";
+import { drawnParent, findHidden, isSeen } from "./drawn.ts";
 import { isFocusLost } from "./elements.ts";
 import { focusedElement, isReachable, tryFocus } from "./reachable.ts";
 
@@ -60,7 +60,8 @@ function focusAround(element: Element): boolean {
   while (around && (!around.checkVisibility() || isReachable(around))) around = drawnParent(around);
   if (!(around instanceof HTMLElement) || around === document.body) return false;
   const target = around;
-  if (!target.hasAttribute("tabindex")) {
+  const isAdded = !target.hasAttribute("tabindex");
+  if (isAdded) {
     target.tabIndex = -1;
     const clean = () => {
       // It still has it when the user only goes to another window.
@@ -70,7 +71,10 @@ function focusAround(element: Element): boolean {
     };
     target.addEventListener("blur", clean);
   }
-  return tryFocus(target, { mayScroll: false });
+  const isDone = tryFocus(target, { mayScroll: false });
+  // It is behind another dialog.
+  if (isAdded && !isDone) target.removeAttribute("tabindex");
+  return isDone;
 }
 
 export interface WayBack {
@@ -109,7 +113,9 @@ export function createWayBack(
     const row = place?.[at - 1];
     // It is what covers the page that is gone, and not something in there.
     const isShown = parent && !findHidden(parent);
-    if (!watched || !isShown) return around?.goBack() ?? false;
+    if (!watched || !parent) return around?.goBack() ?? false;
+    // It can also be a button that shows only while the mouse is there.
+    if (!isShown) return around?.goBack() || focusAround(parent);
     if (!row) return focusAround(drawnParent(parent) ?? parent);
     if (isReplaced(row)) return false;
     const next = findNextOpener(watched, row.element, row.siblings);
@@ -135,6 +141,13 @@ export function createWayBack(
       observer.observe(root, { childList: true, subtree: true });
     }
     signal.addEventListener("abort", () => observer.disconnect());
+    // One that shows only with the mouse can go a moment after the dialog that was in there.
+    const onBlur = () =>
+      queueMicrotask(() => {
+        const isHidden = element.isConnected && !isSeen(element);
+        if (!signal.aborted && isHidden && isFocusLost()) goOn({ mayScroll: false });
+      });
+    element.addEventListener("blur", onBlur, { signal });
     const always = { capture: true, signal };
     document.addEventListener("focusin", () => focusedElement() !== element && stop(), always);
     document.addEventListener("pointerdown", stop, always);

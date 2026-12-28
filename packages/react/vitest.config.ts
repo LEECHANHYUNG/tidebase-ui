@@ -76,20 +76,22 @@ export const glideMouse: BrowserCommand<
   }
 };
 
-/** Presses the only match, and what comes to that place, as often as asked and without a pause. */
-export const pressOften: BrowserCommand<[selector: string, times: number, delay?: number]> = async (
-  { page, iframe },
-  selector,
-  times,
-  delay = 60,
-) => {
+/**
+ * Presses the only match, and what comes to that place, as often as asked and without a pause.
+ * As with a real mouse, the browser begins to count again after three, or if the mouse moves.
+ */
+export const pressOften: BrowserCommand<
+  [selector: string, times: number, isShaky?: boolean]
+> = async ({ page, iframe }, selector, times, isShaky = false) => {
   const box = await iframe.locator(selector).boundingBox();
   if (!box) throw new Error(`${selector} is not on the page.`);
-  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
-  for (let clickCount = 1; clickCount <= times; clickCount++) {
+  const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
+  for (let count = 0; count < times; count++) {
+    const clickCount = isShaky ? 1 : (count % 3) + 1;
+    await page.mouse.move(x + (isShaky ? (count % 2) * 6 : 0), y);
     await page.mouse.down({ clickCount });
     await page.mouse.up({ clickCount });
-    await page.waitForTimeout(delay);
+    await page.waitForTimeout(60);
   }
 };
 

@@ -13,7 +13,7 @@ import {
 } from "@tidebase-ui/react/experimental";
 import { type CSSProperties, type ReactNode, StrictMode, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { beforeEach, describe, expect, test, vi } from "vitest";
+import { describe, expect, test, vi } from "vitest";
 import { commands, page, userEvent } from "vitest/browser";
 import { TAB } from "./keys.ts";
 import { container, render } from "./render.tsx";
@@ -63,9 +63,6 @@ async function tapOften(x: number, y: number, times: number, delay = 60) {
 }
 
 describe("pressing often and fast", () => {
-  // The last press of the test before was at the same place.
-  beforeEach(() => userEvent.keyboard("{Shift}"));
-
   const Remove = ({ onDelete, behind }: { onDelete: () => void; behind?: () => void }) => (
     <>
       {behind && (
@@ -102,6 +99,8 @@ describe("pressing often and fast", () => {
     ["the mouse", 2],
     ["the mouse", 3],
     ["the mouse", 6],
+    ["a mouse that moves a little", 2],
+    ["a mouse that moves a little", 6],
     ["a finger", 2],
     ["a finger", 3],
     ["a finger", 6],
@@ -109,7 +108,8 @@ describe("pressing often and fast", () => {
     const onDelete = vi.fn();
     render(<Remove onDelete={onDelete} />);
     await expect.element(button("Delete")).toBeVisible();
-    if (by === "the mouse") await commands.pressOften("[data-delete]", times);
+    const isMouse = by.includes("mouse");
+    if (isMouse) await commands.pressOften("[data-delete]", times, by !== "the mouse");
     else await tapOften(20, 20, times);
     expect(shown()).toHaveLength(1);
     expect(onDelete).not.toHaveBeenCalled();
@@ -117,9 +117,70 @@ describe("pressing often and fast", () => {
     await expect.element(button("Cancel")).toHaveFocus();
     // After a pause it is a press of its own.
     await settle(550);
-    if (by === "the mouse") await commands.pressOften("#yes", 1);
+    if (isMouse) await commands.pressOften("#yes", 1);
     else await tapOften(20, 20, 1);
     expect(onDelete).toHaveBeenCalledTimes(1);
+  });
+
+  test("Shift between two presses does not make the second one count", async () => {
+    const onDelete = vi.fn();
+    render(<Remove onDelete={onDelete} />);
+    await expect.element(button("Delete")).toBeVisible();
+    await tapOften(20, 20, 1, 0);
+    await expect.poll(() => shown().length).toBe(1);
+    await userEvent.keyboard("{Shift}");
+    await tapOften(20, 20, 1, 0);
+    expect(onDelete).not.toHaveBeenCalled();
+  });
+
+  test("a press after one that scrolled or did nothing counts, also a quick one", async () => {
+    const pressed = vi.fn();
+    render(
+      <Dialog defaultOpen>
+        <DialogContent aria-label="Text">
+          <button style={CORNER} onClick={pressed}>
+            Go
+          </button>
+        </DialogContent>
+      </Dialog>,
+    );
+    await expect.poll(shown).toEqual(["Text"]);
+    // It presses nothing, such as a finger that scrolls.
+    const touch = { bubbles: true, clientX: 20, clientY: 20, pointerType: "touch" };
+    button("Go").element().dispatchEvent(new PointerEvent("pointerdown", touch));
+    button("Go").element().dispatchEvent(new PointerEvent("pointercancel", touch));
+    await settle(150);
+    await tapOften(20, 20, 1);
+    expect(pressed).toHaveBeenCalledTimes(1);
+  });
+
+  test("a double click that closes it is none on what lies behind", async () => {
+    const opened = vi.fn();
+    render(
+      <>
+        <button style={CORNER} onDoubleClick={opened}>
+          Row
+        </button>
+        <Dialog defaultOpen>
+          <DialogContent aria-label="Text">
+            <DialogClose
+              render={
+                <button data-close-it="" style={CORNER}>
+                  Close
+                </button>
+              }
+            />
+          </DialogContent>
+        </Dialog>
+      </>,
+    );
+    await expect.poll(shown).toEqual(["Text"]);
+    await commands.pressOften("[data-close-it]", 2);
+    expect(shown()).toEqual([]);
+    expect(opened).not.toHaveBeenCalled();
+    await settle(550);
+    await button("Row").dblClick();
+    expect(opened).toHaveBeenCalledTimes(1);
   });
 
   test.each(["the mouse", "a finger"])("on the way out, with %s: nothing behind", async (by) => {
@@ -515,6 +576,75 @@ test("buttons that show while the mouse is on their row: a dialog in there stays
   await expect.poll(shown).toEqual([]);
   expect(isLocked()).toBe(false);
   expect(container.querySelector("[style]:not(.row, dialog)")).toBeNull();
+  // The button cannot be seen any more, but what it is in can.
+  await expect.poll(() => document.activeElement?.className).toBe("row");
+  await userEvent.keyboard("{Enter}");
+  expect(shown()).toEqual([]);
+});
+
+test("the product hides what shows only with the mouse: the dialog does not stay", async () => {
+  const changed = vi.fn();
+  render(
+    <Held initial={false}>
+      {(isHidden) => (
+        <>
+          <style>{".act { display: none } .row:hover .act:not([hidden]) { display: flex }"}</style>
+          <div className="row" style={{ padding: 20 }}>
+            <span>Rent</span>
+            <div className="act" hidden={isHidden}>
+              <Dialog onOpenChange={changed}>
+                <DialogTrigger>Edit</DialogTrigger>
+                <DialogContent aria-label="Edit it">Text</DialogContent>
+              </Dialog>
+            </div>
+          </div>
+        </>
+      )}
+    </Held>,
+  );
+  await page.getByText("Rent").hover();
+  await button("Edit").click();
+  await expect.poll(shown).toEqual(["Edit it"]);
+  await commands.glideMouse([20, 20], [300, 300], 50);
+  await settle();
+  expect(shown()).toEqual(["Edit it"]);
+  set(true);
+  await expect.poll(shown).toEqual([]);
+  expect(isLocked()).toBe(false);
+  expect(changed).toHaveBeenLastCalledWith(false, expect.anything());
+});
+
+test("a step that hides while another dialog is above leaves nothing on the page", async () => {
+  render(
+    <Held initial={{ isHidden: false, open: false }}>
+      {({ isHidden, open }) => (
+        <main>
+          <Dialog defaultOpen>
+            <DialogContent aria-label="Lower">
+              <div hidden={isHidden}>
+                <button onClick={() => set({ isHidden: false, open: true })}>More</button>
+              </div>
+            </DialogContent>
+          </Dialog>
+          <Dialog open={open}>
+            <DialogContent aria-label="Upper">
+              <button onClick={() => set({ isHidden: true, open: false })}>Done</button>
+            </DialogContent>
+          </Dialog>
+        </main>
+      )}
+    </Held>,
+  );
+  await button("More").click();
+  await settle(550);
+  await button("Done").click();
+  await expect.poll(shown).toEqual(["Lower"]);
+  await settle();
+  expect(container.querySelector("dialog")!.contains(document.activeElement)).toBe(true);
+  await userEvent.keyboard("{Escape}");
+  await expect.poll(shown).toEqual([]);
+  await settle();
+  expect(container.querySelector("main")!.hasAttribute("tabindex")).toBe(false);
 });
 
 test.each([false, true])(
