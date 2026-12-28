@@ -53,6 +53,7 @@ import {
   MenuSub,
   MenuSubTrigger,
   MenuTrigger,
+  Toast,
 } from "@tidebase-ui/react/experimental";
 import {
   Bus,
@@ -850,6 +851,7 @@ export const fixtures = {
   rows: <Rows />,
   bottomTabs: <MainTabs />,
   tabs: <TabStates />,
+  toast: <Toast />,
   bars: <Bars />,
   loading: <Loading />,
   nothing: <Nothing />,

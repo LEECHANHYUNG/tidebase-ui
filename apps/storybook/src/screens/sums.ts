@@ -2,10 +2,12 @@ export const add = (amounts: number[]) => amounts.reduce((sum, it) => sum + it, 
 
 /**
  * The share of each amount in whole percents that add up to 100. Rounding each by itself can
- * give 101. So all are rounded down, and what is missing goes to those that lost the most.
+ * give 101. So all are rounded down, and what is missing goes to those that lost the most. When
+ * there is nothing to share, all are 0.
  */
 export function toPercents(amounts: number[]): number[] {
   const sum = add(amounts);
+  if (sum === 0) return amounts.map(() => 0);
   const exact = amounts.map((it) => (it / sum) * 100);
   const percents = exact.map(Math.floor);
   const losers = exact

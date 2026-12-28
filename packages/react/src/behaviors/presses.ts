@@ -2,39 +2,80 @@ import { isTextField } from "./elements.ts";
 
 /**
  * Presses at the same place that follow each other faster than this, in ms, are one gesture.
- * `detail` alone does not tell: it begins again after three, or once the mouse moves a little.
+ * So is the same key again. `detail` alone does not tell: it begins again after three, or once
+ * the mouse moves a little.
  */
 const PAUSE = 500;
+/**
+ * For how long, in ms, presses that do nothing can follow one that did something. Whoever goes
+ * on after that means what is there now, such as a button that adds one each time.
+ */
+const LIMIT = 1000;
 /** How far apart a finger or a mouse lands that means the same place, in px. */
 const REACH = 40;
 /** What has to wait longer than this, in ms, was pressed while the page stood still. */
 const STILL = 50;
 
 interface Press {
-  /** Nothing if it came before this file did, as when a press has loaded it. */
-  at?: { x: number; y: number };
   /** When anything was last heard of it. */
   time: number;
-  /** It has begun before anyone could see what is there now, or goes on with one that has. */
+  /** When the last one of its gesture that was not ignored has ended. */
+  counted: number;
+  /** Where its gesture has begun. Nothing for the page. */
+  on: EventTarget | undefined;
+  /** The one before it, if that was not long ago. */
+  before: (Press & { isLate?: boolean }) | undefined;
+  isIgnored: boolean;
+}
+
+interface PointerPress extends Press {
+  /** Nothing if it came before this file did, as when a press has loaded it. */
+  pointer: number | undefined;
+  /** Where it has begun and ended, as far as that is known. */
+  at: { x: number; y: number }[];
+  /**
+   * It has begun before anyone could see what a dialog has changed, or goes on with one that
+   * has. It presses nothing, wherever that is and however long it goes on.
+   */
   isLate: boolean;
-  /** The one before it was late. */
-  isAfterLate: boolean;
+  /** It has clicked, and nothing more comes of it. */
+  isOver: boolean;
 }
 
 /** The last press. None if a key came after it: whoever uses a key has let go of the mouse. */
-let last: Press | undefined;
+let last: PointerPress | undefined;
+let lastKey: (Press & { key: string }) | undefined;
 /** These go together with a press. */
 const MODIFIERS = new Set(["Shift", "Control", "Alt", "Meta"]);
-/** A dialog has opened or closed, and nobody has pressed anything anew since then. */
-let isWaiting = false;
-/** When that was, and when it came on the screen: `Infinity` until it does. */
+/** Keys that press something. */
+const PRESSES = new Set(["Enter", " "]);
+/** Keys that press something, or close it. */
+const HELD = new Set([...PRESSES, "Escape"]);
+
+/** When a dialog has last opened or closed, and when that came on the screen. */
 let changedAt = 0;
+/** `Infinity` until it does. */
 let paintedAt = 0;
 let frame = 0;
 
-function isSameGesture({ at, time }: Press, event: MouseEvent): boolean {
+const places = new WeakSet<EventTarget>();
+const placeOf = (event: Event) => event.composedPath().find((it) => places.has(it));
+
+/**
+ * For what comes and goes above the page, such as a toast. Only a press that has begun on this
+ * very element can press what is in there, and such a press cannot press anything else once the
+ * element is gone, however fast someone presses twice.
+ */
+export function keepPresses(element: Element) {
+  places.add(element);
+}
+
+const pointOf = ({ clientX: x, clientY: y }: MouseEvent) => ({ x, y });
+
+function isSameGesture({ at, time }: PointerPress, event: MouseEvent): boolean {
   if (event.timeStamp - Math.max(time, paintedAt) > PAUSE) return false;
-  return !at || Math.hypot(event.clientX - at.x, event.clientY - at.y) <= REACH;
+  const { x, y } = pointOf(event);
+  return at.length === 0 || at.some((it) => Math.hypot(x - it.x, y - it.y) <= REACH);
 }
 
 /**
@@ -45,83 +86,172 @@ function isSameGesture({ at, time }: Press, event: MouseEvent): boolean {
 const isUnseen = ({ timeStamp }: Event) =>
   timeStamp < changedAt || (timeStamp < paintedAt && performance.now() - timeStamp > STILL);
 
-/** Pressed from the keyboard, or by a script, `detail` is 0. */
-const isLatePress = (event: MouseEvent) =>
-  event.detail > 0 &&
-  // Several fingers that had to wait can all be down before the first click comes.
-  (isUnseen(event) ||
-    (isWaiting &&
-      last !== undefined &&
-      // The system can be set to wait longer for the second half of a double click.
-      ((last.isLate && isSameGesture(last, event)) || (last.isAfterLate && event.detail > 1))));
+function ignore(event: Event) {
+  event.preventDefault();
+  event.stopImmediatePropagation();
+}
 
-/** From the start: a dialog can come to the page only with the press that opens it. */
+/**
+ * Runs once when the finger or the mouse of `event` is let go. A finger stays with what it began
+ * on. Once that is off the page, nothing else hears of the end.
+ */
+export function onRelease(event: PointerEvent, listener: (time: number) => void) {
+  const listening = new AbortController();
+  const always = { capture: true, signal: listening.signal };
+  const stop = (end: Event) => {
+    listening.abort();
+    listener(end.timeStamp);
+  };
+  for (const target of [window, event.target as EventTarget]) {
+    for (const type of ["pointerup", "pointercancel"]) {
+      target.addEventListener(
+        type,
+        (end) => (end as PointerEvent).pointerId === event.pointerId && stop(end),
+        always,
+      );
+    }
+    for (const type of ["touchend", "touchcancel"]) {
+      target.addEventListener(
+        type,
+        (end) => (end as TouchEvent).touches.length === 0 && stop(end),
+        always,
+      );
+    }
+  }
+}
+
+function begin(event: Event, previous: Press | undefined, isSame: boolean): Press {
+  const [time, place] = [event.timeStamp, placeOf(event)];
+  const before = previous && time - previous.counted <= LIMIT ? previous : undefined;
+  // Or else each one would keep all that came before it.
+  if (before) before.before = undefined;
+  const on = before && isSame ? before.on : place;
+  const isIgnored = on !== place;
+  return { time, counted: before && isIgnored ? before.counted : time, on, before, isIgnored };
+}
+
+function hear(press: Press & { isLate?: boolean }, time: number) {
+  press.time = time;
+  if (!press.isIgnored && !press.isLate) press.counted = time;
+}
+
+function onPointerDown(event: PointerEvent) {
+  const isSame = last !== undefined && isSameGesture(last, event);
+  const press: PointerPress = {
+    ...begin(event, last, isSame),
+    pointer: event.pointerId,
+    at: [pointOf(event)],
+    isLate: isUnseen(event) || (isSame && last?.isLate === true),
+    isOver: false,
+  };
+  // However long ago, the next click can still say that the two are one.
+  if (last?.isLate) {
+    last.before = undefined;
+    press.before = last;
+  }
+  if (press.isLate && last) press.counted = last.counted;
+  last = press;
+  onRelease(event, (time) => hear(press, time));
+  if (press.isIgnored) ignore(event);
+}
+
+function onPointerUp(event: PointerEvent) {
+  if (!last || (last.pointer ?? event.pointerId) !== event.pointerId) return;
+  last.time = event.timeStamp;
+  last.at.push(pointOf(event));
+  // Whoever has heard the start, such as of dragging, also has to hear the end.
+  if (last.isIgnored) ignore(event);
+}
+
+function onMouse(event: MouseEvent) {
+  // From the keyboard, a screen reader or a script, `detail` is 0 or there was no press.
+  if (event.detail === 0) return;
+  // Several fingers that had to wait can all be down before the first click comes.
+  const isLate = isUnseen(event);
+  if (isLate && last) last.isLate = true;
+  if (!isLate && (!last || !isSameGesture(last, event))) return;
+  if (last) {
+    last.time = event.timeStamp;
+    if (event.type === "click") last.isOver = true;
+    // The system can be set to wait longer for the second half of a double click.
+    const { before } = last;
+    if (event.detail > 1 && before) {
+      if (last.on !== before.on) last.counted = before.counted;
+      last.on = before.on;
+      if (before.isLate) last.isLate = true;
+    }
+    if (last.on !== placeOf(event)) {
+      last.isIgnored = true;
+      ignore(event);
+      return;
+    }
+    if (!last.isLate) return;
+  }
+  // Or else it moves focus, and the next Enter presses what nobody has chosen. What only listens,
+  // such as for a finger, still hears that it has begun.
+  if (event.type === "mousedown") event.preventDefault();
+  else ignore(event);
+}
+
+/**
+ * The browser itself closes a dialog with `closedby="any"` for a press outside of it. It asks
+ * before the click, and with Escape only after the key, which has ended the press by then.
+ */
+function onCancel(event: Event) {
+  if (!(event.target instanceof HTMLDialogElement) || !last || last.isOver) return;
+  if (!last.isIgnored && !last.isLate) return;
+  if (event.timeStamp - last.time <= PAUSE) ignore(event);
+}
+
+function onKey(event: KeyboardEvent) {
+  const { key, type, repeat, timeStamp: time } = event;
+  if (type === "keydown") {
+    if (!repeat && !MODIFIERS.has(key)) last = undefined;
+    const isSame = lastKey?.key === key;
+    if (!isSame || !repeat) {
+      lastKey = {
+        key,
+        ...begin(event, lastKey, isSame && time - (lastKey?.time ?? 0) <= PAUSE),
+      };
+    }
+  }
+  if (lastKey?.key !== key || !PRESSES.has(key)) return;
+  // A space that is typed presses nothing, and the text has one missing without it.
+  const isTyped = key === " " && isTextField(event.composedPath()[0] ?? null);
+  if (type === "keydown" && !repeat && isUnseen(event) && !isTyped) {
+    lastKey.isIgnored = true;
+    ignoreHeldKey();
+    ignore(event);
+    return;
+  }
+  // One that is held down is a single press, however long that takes.
+  hear(lastKey, time);
+  // Firefox clicks a button when Space is let go, whatever was done to the start.
+  if (lastKey.on !== placeOf(event)) ignore(event);
+}
+
+/** From the start: the press that brings something to the page comes before it. */
 function listen() {
   const always = { capture: true };
-  if (navigator.userActivation?.isActive)
-    last = { time: performance.now(), isLate: true, isAfterLate: false };
-  document.addEventListener(
-    "pointerdown",
-    (event) => {
-      const isAfterLate = isWaiting && last?.isLate === true;
-      last = {
-        at: { x: event.clientX, y: event.clientY },
-        time: event.timeStamp,
-        isLate:
-          isUnseen(event) || (isAfterLate && last !== undefined && isSameGesture(last, event)),
-        isAfterLate,
-      };
-    },
-    always,
-  );
-  document.addEventListener(
-    "pointerup",
-    (event) => {
-      if (last)
-        Object.assign(last, { at: { x: event.clientX, y: event.clientY }, time: event.timeStamp });
-    },
-    always,
-  );
-  document.addEventListener(
-    "keydown",
-    (event) => {
-      if (event.repeat) return;
-      if (!MODIFIERS.has(event.key)) last = undefined;
-      if (!(event.key === "Enter" || event.key === " ") || !isUnseen(event)) return;
-      // It presses nothing there, and the rest of the text has a space missing without it.
-      if (event.key === " " && isTextField(event.composedPath()[0] ?? null)) return;
-      ignoreHeldKey();
-      event.preventDefault();
-      event.stopImmediatePropagation();
-    },
-    always,
-  );
-  // Or else it moves focus, and the next Enter presses what nobody has chosen.
-  document.addEventListener(
-    "mousedown",
-    (event) => isLatePress(event) && event.preventDefault(),
-    always,
-  );
-  const ignore = (event: MouseEvent) => {
-    if (!isLatePress(event)) return false;
-    if (last) Object.assign(last, { time: event.timeStamp, isLate: true });
-    event.preventDefault();
-    event.stopImmediatePropagation();
-    return true;
-  };
-  document.addEventListener(
-    "click",
-    (event) => {
-      if (!ignore(event) && event.detail > 0) isWaiting = false;
-    },
-    always,
-  );
-  document.addEventListener("dblclick", ignore, always);
+  if (navigator.userActivation?.isActive) {
+    const now = performance.now();
+    const [on, before] = [undefined, undefined];
+    const press = { time: now, counted: now, on, before, isIgnored: false };
+    last = { ...press, pointer: undefined, at: [], isLate: false, isOver: false };
+  }
+  document.addEventListener("pointerdown", onPointerDown, always);
+  document.addEventListener("pointerup", onPointerUp, always);
+  for (const type of ["mousedown", "click", "dblclick"] as const) {
+    document.addEventListener(type, onMouse, always);
+  }
+  document.addEventListener("cancel", onCancel, always);
+  document.addEventListener("mouseup", (event) => last?.isIgnored && ignore(event), always);
+  for (const type of ["keydown", "keypress", "keyup"] as const) {
+    document.addEventListener(type, onKey, always);
+  }
 }
 if (typeof document !== "undefined") listen();
 
-/** Keys that press something, or close it. */
-const PRESSES = new Set(["Enter", " ", "Escape"]);
 let ignoring: AbortController | undefined;
 
 /**
@@ -139,7 +269,7 @@ export function ignoreHeldKey(): AbortSignal {
     "keydown",
     (event) => {
       if (!event.repeat) return stop();
-      if (!PRESSES.has(event.key)) return;
+      if (!HELD.has(event.key)) return;
       event.preventDefault();
       event.stopImmediatePropagation();
     },
@@ -148,7 +278,7 @@ export function ignoreHeldKey(): AbortSignal {
   document.addEventListener(
     "keyup",
     (event) => {
-      if (!PRESSES.has(event.key)) return;
+      if (!HELD.has(event.key)) return;
       event.preventDefault();
       stop();
     },
@@ -162,12 +292,10 @@ export function ignoreHeldKey(): AbortSignal {
 /** What is still to come of the press that opens or closes something must not press again. */
 export function ignoreRestOfPress() {
   // The second half of the same key press, which clicks. It goes to what has focus by then.
-  document.addEventListener(
-    "keypress",
-    (event) => PRESSES.has(event.key) && event.preventDefault(),
-    { capture: true, signal: ignoreHeldKey() },
-  );
-  isWaiting = true;
+  document.addEventListener("keypress", (event) => HELD.has(event.key) && event.preventDefault(), {
+    capture: true,
+    signal: ignoreHeldKey(),
+  });
   if (last) last.isLate = true;
 }
 

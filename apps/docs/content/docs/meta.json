@@ -25,6 +25,7 @@
     "dialog",
     "tabs",
     "bottom-tabs",
+    "toast",
     "progress-bar",
     "skeleton",
     "empty-state",

@@ -1,0 +1,17 @@
+.search {
+  margin-block-end: 12px;
+}
+
+.chips {
+  margin-block-end: 16px;
+}
+
+/* Only for screen readers. */
+.status {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}

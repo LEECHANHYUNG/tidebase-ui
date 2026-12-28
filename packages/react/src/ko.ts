@@ -6,6 +6,7 @@ export const koMessages: Messages = {
   important: "중요",
   info: "안내",
   loading: "불러오는 중",
+  notification: "알림",
   over100: "100% 넘음",
   pending: "처리 중",
   required: "필수",

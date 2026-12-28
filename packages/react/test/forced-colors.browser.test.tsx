@@ -27,6 +27,7 @@ import {
   Textarea,
   TextField,
 } from "@tidebase-ui/react";
+import { closeToast, showToast, Toast } from "@tidebase-ui/react/experimental";
 import { Plus } from "lucide-react";
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
 import { commands, page, server, userEvent } from "vitest/browser";
@@ -671,6 +672,31 @@ describe.skipIf(server.browser === "webkit")("high contrast mode", () => {
         expect([read("Canvas"), "rgba(0, 0, 0, 0)"]).not.toContain(outlineColor);
       }
     });
+  });
+
+  test("a toast: its edge, the text, the icon and the focus ring show", async () => {
+    render(<Toast />);
+    showToast({ title: "Deleted", action: { label: "Undo", onSelect() {} } });
+    const region = page.getByRole("region", { name: "Notification" });
+    try {
+      await expect.element(region).toBeVisible();
+      const invisible = [read("Canvas"), "rgba(0, 0, 0, 0)"];
+      const card = getComputedStyle(region.element().firstElementChild!);
+      expect([card.outlineStyle, card.outlineWidth]).toEqual(["solid", "1px"]);
+      expect(invisible).not.toContain(card.outlineColor);
+      expect(getComputedStyle(region.getByText("Deleted").element()).color).toBe(
+        read("CanvasText"),
+      );
+      const close = page.getByRole("button", { name: "Close" }).element();
+      expect(getComputedStyle(close.querySelector("path")!).stroke).toBe(read("ButtonText"));
+      await userEvent.keyboard("{F6}");
+      await expect.element(region).toHaveFocus();
+      const ring = getComputedStyle(region.element());
+      expect([ring.outlineStyle, ring.outlineWidth]).toEqual(["solid", "3px"]);
+      expect(invisible).not.toContain(ring.outlineColor);
+    } finally {
+      closeToast();
+    }
   });
 
   describe("a bar, a banner and what is loading", () => {
