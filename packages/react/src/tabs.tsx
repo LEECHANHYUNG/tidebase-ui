@@ -20,6 +20,7 @@ import {
 } from "./create-react-parts.tsx";
 import { join } from "./join.ts";
 import { resolveRender, useMergedRefs, useRender } from "./render.ts";
+import { PASSES_FOCUS_ON } from "./restore-focus.ts";
 import * as styles from "./tabs.css.ts";
 
 interface Options {
@@ -154,6 +155,7 @@ export function TabsList({ className, style, hidden, children, ...props }: TabsL
       hidden={hidden}
       // Firefox would have Tab stop at whatever scrolls. The tabs inside scroll it as well.
       tabIndex={-1}
+      {...{ [PASSES_FOCUS_ON]: "" }}
     >
       <Group {...props} className={styles.list[orientation]}>
         {children}
