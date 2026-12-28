@@ -25,10 +25,21 @@ export const hasFocus = (element: HTMLElement) => element.contains(focusedIn(ele
 export const focusedIn = (element: HTMLElement) =>
   (element.getRootNode() as Document | ShadowRoot).activeElement as HTMLElement | null;
 
+/** The browser drops focus to the body when it removes or hides what has it. */
+export const isFocusLost = () =>
+  !document.activeElement || document.activeElement === document.body;
+
 /** The parent in what is drawn: out of a shadow root to its host, and into a slot. */
 export function drawnParent(element: Element): Element | null {
   if (element.assignedSlot) return element.assignedSlot;
   return element.parentElement ?? (element.getRootNode() as Partial<ShadowRoot>).host ?? null;
+}
+
+/** Is everything around it on the screen? What only holds others has no box of its own. */
+export function isDrawnAround(element: Element): boolean {
+  let around = drawnParent(element);
+  while (around && getComputedStyle(around).display === "contents") around = drawnParent(around);
+  return around?.checkVisibility() ?? true;
 }
 
 /** Does it say anything to a screen reader? Not all of how names are computed, but close. */

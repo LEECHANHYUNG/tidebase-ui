@@ -9,11 +9,12 @@ export interface PartAttributes {
   tabindex?: number;
   disabled?: true | undefined;
   popover?: "manual";
-  "aria-haspopup"?: "menu";
+  "aria-haspopup"?: "menu" | "dialog";
   "aria-expanded"?: boolean;
   "aria-controls"?: string;
   "aria-label"?: string | undefined;
   "aria-labelledby"?: string | undefined;
+  "aria-describedby"?: string | undefined;
   "aria-checked"?: boolean | undefined;
   "aria-pressed"?: boolean;
   "aria-disabled"?: true | undefined;

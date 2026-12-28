@@ -1,15 +1,23 @@
 import { isComposing } from "../composition.ts";
-import { hasFocus } from "./elements.ts";
+import { hasFocus, isFocusLost } from "./elements.ts";
+import { enterAtEnd, keepTabInside } from "./reachable.ts";
 
 /** Something that is open on top of the page. */
 export interface Layer {
-  trigger: HTMLElement;
+  /** What it was opened from. */
+  trigger: HTMLElement | undefined;
   content: HTMLElement;
-  dismiss(reason: "escape" | "tab" | "outside-press"): void;
+  /** It covers everything below, so nothing there can have focus or be pressed. */
+  isModal: boolean;
+  dismiss(reason: "escape" | "tab" | "outside-press" | "content-hidden"): void;
+  /** Takes it off the screen until what it lies in can be seen again. */
+  suspend(): void;
   /** Moves focus into it, for an arrow key that is pressed while focus is elsewhere. */
-  enter(to: "first" | "last"): void;
+  enter?(to: "first" | "last"): void;
   /** Runs when focus has moved somewhere on the page. */
   noteFocus(): void;
+  /** Moves focus to what opened it. True if that worked. */
+  goBack(): boolean;
 }
 
 /** A finger that moves further than this is scrolling, not pressing. */
@@ -20,13 +28,35 @@ const layers: Layer[] = [];
 let listening: AbortController | undefined;
 
 /** Only the one on top reacts to a key, so that each one closes one of them. */
-const topLayer = () => layers.findLast(({ content }) => content.isConnected);
+export const topLayer = () => layers.findLast(({ content }) => content.isConnected);
+
+/** Those that nothing covers. If there is a modal, it is the first one. */
+const uncovered = () =>
+  layers.slice(
+    Math.max(
+      0,
+      layers.findLastIndex((it) => it.isModal),
+    ),
+  );
+
+/** The closest one that the element is in. */
+export const layerAround = (element: Element | undefined) =>
+  element && layers.findLast(({ content }) => content.contains(element));
+
+/** The ones whose content lies in there, the one on top first. */
+export const layersInside = (content: HTMLElement) =>
+  layers.filter((it) => it.content !== content && content.contains(it.content)).reverse();
 
 /** Returns a function that takes it away again. */
 export function addLayer(layer: Layer): () => void {
   layers.push(layer);
   listening ??= listen();
+  const { content } = layer;
+  // Not on the document: Safari on iOS sends no click there from what is no button.
+  const onClick = (event: MouseEvent) => finishBackdropPress(layer, event);
+  if (layer.isModal) content.addEventListener("click", onClick);
   return () => {
+    content.removeEventListener("click", onClick);
     layers.splice(layers.indexOf(layer), 1);
     if (layers.length > 0) return;
     listening?.abort();
@@ -34,35 +64,63 @@ export function addLayer(layer: Layer): () => void {
   };
 }
 
+const isFrom = ({ trigger }: Layer, content: HTMLElement) =>
+  trigger !== undefined && content.contains(trigger);
+
 /** Is it in the layer, or in one that was opened from there? */
 export function isWithin(layer: Pick<Layer, "trigger" | "content">, node: Node): boolean {
   const { trigger, content } = layer;
   return (
     content.contains(node) ||
-    trigger.contains(node) ||
-    layers.some((it) => it !== layer && content.contains(it.trigger) && isWithin(it, node))
+    trigger?.contains(node) === true ||
+    layers.some((it) => it !== layer && isFrom(it, content) && isWithin(it, node))
   );
 }
 
 /** A press on the trigger, or on a <label> of it, toggles. That is not a press outside. */
 function isInside(layer: Layer, event: Event): boolean {
   const { trigger, content } = layer;
-  const labels = (trigger as Partial<HTMLButtonElement>).labels ?? [];
+  const labels = (trigger as Partial<HTMLButtonElement> | undefined)?.labels ?? [];
   const path = event.composedPath();
   return (
-    [content, trigger, ...labels].some((it) => path.includes(it)) ||
+    [content, trigger, ...labels].some((it) => it && path.includes(it)) ||
     // Neither is one on something that was opened from there.
-    layers.some((it) => it !== layer && content.contains(it.trigger) && isInside(it, event))
+    layers.some((it) => it !== layer && isFrom(it, content) && isInside(it, event))
   );
 }
 
-/** All that a press is outside of, the one on top first. */
+/** All that a press is outside of, the one on top first. A modal has a backdrop for that. */
 const outsideOf = (event: Event) =>
-  layers.filter((it) => it.content.isConnected && !isInside(it, event)).reverse();
+  uncovered()
+    .filter((it) => !it.isModal && it.content.isConnected && !isInside(it, event))
+    .reverse();
 
-function dismissAll(pressed: Layer[]) {
+/** The backdrop belongs to the dialog, so the browser says that the dialog itself was pressed. */
+function isOnBackdrop({ content }: Layer, event: MouseEvent): boolean {
+  if (event.composedPath()[0] !== content) return false;
+  const { left, top, right, bottom } = content.getBoundingClientRect();
+  const { clientX: x, clientY: y } = event;
+  return x < left || x > right || y < top || y > bottom;
+}
+
+/** The modal on top, if a press has begun on its backdrop. */
+let pressed: Layer | undefined;
+
+/**
+ * A press on the backdrop closes the dialog with its click, the last event there is. After
+ * the first one, the others would go to what is behind it. Both ends have to be on the
+ * backdrop: selecting text can begin in the dialog and end out there.
+ */
+function finishBackdropPress(layer: Layer, event: MouseEvent) {
+  const isPress = pressed === layer && isOnBackdrop(layer, event);
+  if (event.target !== layer.content) return;
+  pressed = undefined;
+  if (isPress && topLayer() === layer) layer.dismiss("outside-press");
+}
+
+function dismissAll(outside: Layer[]) {
   // One of them may have taken others with it.
-  for (const it of pressed) if (layers.includes(it)) it.dismiss("outside-press");
+  for (const it of outside) if (layers.includes(it)) it.dismiss("outside-press");
 }
 
 /**
@@ -87,6 +145,9 @@ function listen(): AbortController {
     "pointerdown",
     (event) => {
       press = undefined;
+      const top = topLayer();
+      const isPress = event.isPrimary && event.button === 0;
+      pressed = isPress && top?.isModal && isOnBackdrop(top, event) ? top : undefined;
       const outside = outsideOf(event);
       if (event.pointerType === "mouse") dismissAll(outside);
       else if (event.isPrimary) {
@@ -110,15 +171,37 @@ function listen(): AbortController {
   );
   // The browser took the touch over, usually to scroll.
   document.addEventListener("pointercancel", () => (press = undefined), always);
+  // Focus would move to the dialog itself.
+  document.addEventListener(
+    "mousedown",
+    (event) => {
+      const [bottom] = uncovered();
+      if (bottom?.isModal && isOnBackdrop(bottom, event)) event.preventDefault();
+    },
+    always,
+  );
+
+  /** Held down, it closes only one: the user has seen no more than that. */
+  const onEscape = (layer: Layer, event: KeyboardEvent) => {
+    // Or else the browser closes the dialog below as well.
+    event.preventDefault();
+    if (!event.repeat) layer.dismiss("escape");
+  };
 
   document.addEventListener(
     "keydown",
     (event) => {
+      const [modal] = uncovered();
+      if (event.key === "Tab" && modal?.isModal) {
+        // Safari can pass over buttons, so that it leaves before the last one.
+        setTimeout(() => {
+          if (layers.includes(modal) && isFocusLost()) enterAtEnd(event, modal.content);
+        });
+      }
       const layer = topLayer();
-      if (!layer || isComposing(event)) return;
+      if (!layer || layer.isModal || isComposing(event)) return;
       if (event.key === "Escape") {
-        event.preventDefault();
-        layer.dismiss("escape");
+        onEscape(layer, event);
       } else if (event.key === "Tab") {
         // Not prevented: the browser moves on from the trigger, which gets
         // focus back first.
@@ -126,12 +209,28 @@ function listen(): AbortController {
       } else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
         // With one of these, the key selects or jumps in the text field that has focus.
         if (event.shiftKey || event.ctrlKey || event.metaKey || event.altKey) return;
-        if (layers.some(({ content }) => hasFocus(content))) return;
+        if (uncovered().some((it) => !it.isModal && hasFocus(it.content))) return;
         event.preventDefault();
-        layer.enter(event.key === "ArrowDown" ? "first" : "last");
+        layer.enter?.(event.key === "ArrowDown" ? "first" : "last");
       }
     },
     always,
+  );
+  // Later than the others, also those of React: what is in a dialog can need the key itself.
+  document.addEventListener(
+    "keydown",
+    (event) => {
+      const layer = topLayer();
+      if (!layer?.isModal || event.defaultPrevented) return;
+      if (event.key === "Tab" && !event.ctrlKey && !event.metaKey) {
+        return keepTabInside(event, layer.content);
+      }
+      if (event.key !== "Escape") return;
+      // The key ends what is being written, and the browser would close the dialog.
+      if (isComposing(event)) event.preventDefault();
+      else onEscape(layer, event);
+    },
+    { signal: controller.signal },
   );
   return controller;
 }
