@@ -1130,6 +1130,45 @@ describe("a row that the user has scrolled", () => {
     expect(isInSight("12월")).toBe(true);
   });
 
+  test.each([
+    ["6", "end", 9999],
+    ["12", "start", 0],
+  ])(
+    "a phone that is turned and turned back shows tab %s again, from the %s",
+    async (value, _side, left) => {
+      await page.viewport(200, 664);
+      render(<Months value={value} />);
+      await expect.element(tab(`${value}월`)).toBeInTheDocument();
+      await document.fonts.ready;
+      await settle();
+      scroller().scrollLeft = left;
+      await settle();
+      expect(isInSight(`${value}월`)).toBe(false);
+      await page.viewport(1000, 664);
+      await settle();
+      expect(scroller().scrollWidth).toBe(scroller().clientWidth);
+      await page.viewport(200, 664);
+      await settle();
+      expect(isInSight(`${value}월`)).toBe(true);
+    },
+  );
+
+  test("stays there on a screen that shows only a part of the chosen tab", async () => {
+    const name = "A long name for a month";
+    render(<Months first={name} />);
+    await expect.element(tab(name)).toBeVisible();
+    await document.fonts.ready;
+    await settle();
+    scroller().scrollLeft = 9999;
+    await settle();
+    // Wider than the row is now, so the tab can never be in sight as a whole.
+    await page.viewport(120, 664);
+    await settle();
+    expect(boxOf(tab(name).element()).width).toBeGreaterThan(boxOf(scroller()).width);
+    expect(isInSight(name)).toBe(false);
+    expect(scroller().scrollLeft).toBeGreaterThan(300);
+  });
+
   test("a narrower screen does not push the chosen tab out", async () => {
     render(<Months value="5" />);
     await expect.element(tab("5월")).toBeVisible();

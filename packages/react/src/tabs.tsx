@@ -223,14 +223,17 @@ function findMark(scroller: HTMLElement | null) {
   };
 }
 
-/** Is a part of the tab outside, although all of it would fit? */
-function isCutOff(scroller: HTMLElement, tab: Element | null) {
-  if (!tab) return false;
+function isInSight(scroller: HTMLElement, tab: Element) {
   const box = tab.getBoundingClientRect();
   const around = scroller.getBoundingClientRect();
   // Places are not always whole pixels.
-  const isOutside = box.left < around.left - 1 || box.right > around.right + 1;
-  return isOutside && box.width <= around.width;
+  return box.left >= around.left - 1 && box.right <= around.right + 1;
+}
+
+/** Is a part of the tab outside, although all of it would fit? */
+function isCutOff(scroller: HTMLElement, tab: Element | null) {
+  if (!tab || isInSight(scroller, tab)) return false;
+  return tab.getBoundingClientRect().width <= scroller.getBoundingClientRect().width;
 }
 
 /** Scrolls only as far as it takes to see the tab, and never the page. */
@@ -317,8 +320,9 @@ function useMark(scroller: RefObject<HTMLElement | null>, pressed: Pressed) {
     // The browser scrolls by itself to what gets focus, but may leave a part of it outside. A
     // tab that is pressed must not move, or the press would end on another one.
     const findFocused = () => node.querySelector("[role=tab]:focus-visible");
+    const findKept = () => findFocused() ?? findChosen();
     const note = () => {
-      isAway.current = isCutOff(node, findFocused() ?? findChosen());
+      isAway.current = isCutOff(node, findKept());
       left.current = node.scrollLeft;
     };
     const onFocusIn = () => {
@@ -331,6 +335,9 @@ function useMark(scroller: RefObject<HTMLElement | null>, pressed: Pressed) {
     };
     const observer = new ResizeObserver(() => {
       onScroll();
+      // A wider screen can bring the tab back. From then on it is kept in sight again.
+      const kept = findKept();
+      if (kept && isInSight(node, kept)) isAway.current = false;
       if (!isAway.current) {
         reveal(node, findChosen());
         reveal(node, findFocused());
