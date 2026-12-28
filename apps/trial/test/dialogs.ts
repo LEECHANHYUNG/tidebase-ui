@@ -89,10 +89,11 @@ export function checkDialogs(mode: "dev" | "start") {
     "pressed often and fast with %s, the button that comes there is not pressed",
     async (_by, isPhone) => {
       const { page, problems, close } = await open("/dialog", isPhone);
+      // All of the dialog is in sight, or the button would not be where it was the next time.
+      await page.setViewportSize({ width: 500, height: 2400 });
       await button(page, "안내").click();
       await expect.poll(() => countOpen(page)).toBe(1);
       const end = page.locator("dialog:modal").getByRole("button", { name: "확인", exact: true });
-      await end.scrollIntoViewIfNeeded();
       const box = (await end.boundingBox())!;
       await page.keyboard.press("Escape");
       await expect.poll(() => countOpen(page)).toBe(0);
@@ -108,8 +109,11 @@ export function checkDialogs(mode: "dev" | "start") {
       }, box);
       const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
       const press = async (times: number) => {
-        if (!isPhone) return page.mouse.click(x, y, { clickCount: times });
-        for (let count = 0; count < times; count++) await page.touchscreen.tap(x, y);
+        for (let count = 0; count < times; count++) {
+          if (isPhone) await page.touchscreen.tap(x, y);
+          // A real mouse moves a little, and then every press is the first one.
+          else await page.mouse.click(x + (count % 2) * 6, y);
+        }
       };
       await press(5);
       await page.waitForTimeout(600);
@@ -127,7 +131,7 @@ export function checkDialogs(mode: "dev" | "start") {
     try {
       const page = await withBars.newPage({ viewport: NARROW });
       await page.goto(`${server.url}/dialog`, { waitUntil: "networkidle" });
-      const width = () => page.evaluate(() => document.body.getBoundingClientRect().width);
+      const width = () => page.locator("main").evaluate((it) => it.getBoundingClientRect().width);
       const before = await width();
       expect(before).toBeLessThan(NARROW.width);
       for (let times = 0; times < 2; times++) {
