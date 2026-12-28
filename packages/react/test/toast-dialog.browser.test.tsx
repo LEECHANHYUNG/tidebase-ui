@@ -247,7 +247,7 @@ describe("a toast while a dialog is open", () => {
 describe("Yes, which deletes and shows a toast", () => {
   const pointers =
     server.browser === "chromium" ? (["mouse", "touch"] as const) : ["mouse" as const];
-  test.each(pointers.flatMap((by) => [1, 12].map((more) => ({ by, more }))))(
+  test.each(pointers.flatMap((by) => [1, 14].map((more) => ({ by, more }))))(
     "$by: $more more fast presses there do not undo it",
     async ({ by, more }) => {
       const { Undo: at } = await findPlaces();
@@ -257,7 +257,7 @@ describe("Yes, which deletes and shows a toast", () => {
       await expect.poll(opened).toBe(1);
       await settle();
       await wait(550);
-      // The last of twelve comes more than a second after the first.
+      // The last of them comes 1.7 s after the first. A toast alone would take it by then.
       const presses = Array.from({ length: more + 1 }, (_, it) => ({ after: it * 120, by, at }));
       await commands.pressOnTime(presses);
       await expect.poll(text).toBe("Deleted");

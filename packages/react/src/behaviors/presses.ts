@@ -309,7 +309,15 @@ export function ignoreLatePresses() {
   changedAt = performance.now();
   paintedAt = Number.POSITIVE_INFINITY;
   cancelAnimationFrame(frame);
-  frame = requestAnimationFrame(() => {
-    paintedAt = performance.now();
+  // That runs before the browser draws, and what else there is in the frame can take long. A
+  // message comes right after it.
+  const id = requestAnimationFrame(() => {
+    const { port1, port2 } = new MessageChannel();
+    port1.onmessage = () => {
+      port1.close();
+      if (id === frame) paintedAt = performance.now();
+    };
+    port2.postMessage(0);
   });
+  frame = id;
 }

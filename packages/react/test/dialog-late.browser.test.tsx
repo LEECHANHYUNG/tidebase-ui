@@ -33,15 +33,25 @@ const OPENER: [number, number] = [50, 30];
 const OTHER: [number, number] = [50, 230];
 const NOTHING: [number, number] = [50, 430];
 
+/** When the page went on, and when the last press or key began. */
+let wentOnAt = 0;
+let beganAt = 0;
+for (const type of ["pointerdown", "keydown"] as const)
+  window.addEventListener(type, (event) => (beganAt = event.timeStamp), { capture: true });
+
 function standStill(ms: number) {
   const end = performance.now() + ms;
   while (performance.now() < end);
+  wentOnAt = performance.now();
 }
 
 interface LateProps {
   still?: number;
-  /** Before the dialog opens, or when it has but the screen does not show it yet. */
-  when?: "before" | "after";
+  /**
+   * Before the dialog opens, or when it has but the screen does not show it yet: at once, or in
+   * the first frame, while the browser is about to draw it.
+   */
+  when?: "before" | "after" | "in a frame" | "in a resize observer";
   /** Where the button is that must not be pressed. */
   yes?: [number, number];
   onYes?: () => void;
@@ -85,6 +95,7 @@ function Late({
             Yes
           </button>
           {when === "after" && open && <Slow still={still} />}
+          {when.startsWith("in ") && open && <SlowFrame still={still} when={when} />}
         </DialogContent>
       </Dialog>
     </>
@@ -93,6 +104,28 @@ function Late({
 
 function Slow({ still }: { still: number }) {
   useEffect(() => standStill(still), [still]);
+  return null;
+}
+
+/** Ends once the first frame has stood still. */
+let stood: Promise<void> | undefined;
+let endStill = () => {};
+
+function SlowFrame({ still, when }: { still: number; when: string }) {
+  useEffect(() => {
+    const run = () => {
+      observer.disconnect();
+      standStill(still);
+      endStill();
+    };
+    const observer = new ResizeObserver(run);
+    if (when === "in a resize observer") observer.observe(document.body);
+    const frame = when === "in a frame" ? requestAnimationFrame(run) : 0;
+    return () => {
+      observer.disconnect();
+      cancelAnimationFrame(frame);
+    };
+  }, [still, when]);
   return null;
 }
 
@@ -131,6 +164,7 @@ async function replay(inputs: Input[]) {
     }
     // React draws what comes of it. The screen does not.
     for (let turn = 0; turn < 20; turn++) await Promise.resolve();
+    await stood;
   }
 }
 
@@ -142,6 +176,12 @@ function press(inputs: Input[]) {
 }
 
 async function renderLate(props: LateProps) {
+  stood = undefined;
+  if (props.when?.startsWith("in ")) {
+    stood = new Promise((done) => {
+      endStill = done;
+    });
+  }
   render(<Late {...props} />);
   await expect.element(button("Open")).toBeVisible();
   container.querySelector<HTMLElement>("#opener")?.focus();
@@ -152,6 +192,8 @@ describe.each([
   [900, "before"],
   [300, "after"],
   [900, "after"],
+  [300, "in a frame"],
+  [300, "in a resize observer"],
 ] as const)("the page stands still for %i ms, %s it opens", (still, when) => {
   const pointers = (["mouse", "touch"] as const).flatMap<[string, [number, number], Input[]]>(
     (by) => [
@@ -212,15 +254,25 @@ describe.each([
     ] satisfies [string, [number, number], Input[]],
     ...keys,
   ])("%s: nothing says yes", async (_name, yes, inputs) => {
-    const [onYes, onOther] = [vi.fn(), vi.fn()];
     const isAlert = inputs.some(({ at }) => at);
-    await renderLate({ still, when, yes, onYes, onOther, isAlert });
-    await press(inputs);
-    await expect.poll(isShown).toBe(true);
-    await settle(200);
-    expect(onYes).not.toHaveBeenCalled();
-    expect(onOther).not.toHaveBeenCalled();
-    expect(isShown()).toBe(true);
+    // On a busy machine an input can come too late. Then it is a new press, which says yes.
+    for (let tries = 0; tries < 3; tries++) {
+      const [onYes, onOther] = [vi.fn(), vi.fn()];
+      await renderLate({ still, when, yes, onYes, onOther, isAlert });
+      await press(inputs);
+      await expect.poll(isShown).toBe(true);
+      await settle(200);
+      if (beganAt > wentOnAt - 50) {
+        render(null);
+        await settle(600);
+        continue;
+      }
+      expect(onYes).not.toHaveBeenCalled();
+      expect(onOther).not.toHaveBeenCalled();
+      expect(isShown()).toBe(true);
+      return;
+    }
+    throw new Error("The inputs came after the page stood still, three times.");
   });
 
   test.each<[string, Input]>([
@@ -284,6 +336,23 @@ describe("what is no late press", () => {
       await renderLate({ onOther });
       await press([0, 60, 120, 180, 240].map((after) => ({ after, by, at: OTHER })));
       await expect.poll(() => onOther.mock.calls.length).toBe(5);
+    },
+  );
+
+  test.each(["mouse", "touch"] as const)(
+    "%s, for 1.7 s where Yes comes: only one that begins after a pause says yes",
+    async (by) => {
+      const onYes = vi.fn();
+      await renderLate({ onYes, yes: OPENER });
+      for (let times = 0; times < 15; times++) {
+        await press([{ after: 0, by, at: OPENER }]);
+        await settle(110);
+      }
+      expect(isShown()).toBe(true);
+      expect(onYes).not.toHaveBeenCalled();
+      await settle(550);
+      await press([{ after: 0, by, at: OPENER }]);
+      await expect.poll(() => onYes.mock.calls.length).toBe(1);
     },
   );
 
